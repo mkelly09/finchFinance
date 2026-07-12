@@ -53,9 +53,9 @@ class TransactionImportForm(forms.Form):
     - withholding_category: which withholding bucket to adjust
     """
     ENTRY_TYPE_CHOICES = [
-        ("expense", "Expense"),
-        ("income", "Income"),
-        ("transfer", "Transfer"),
+        ("expense", "E"),
+        ("income", "I"),
+        ("transfer", "T"),
     ]
 
     # Hidden flag used when you click "Skip" in the UI (wired in the template)
@@ -69,8 +69,8 @@ class TransactionImportForm(forms.Form):
         choices=ENTRY_TYPE_CHOICES,
         widget=forms.Select(attrs={
             "class": "form-select",
-            # make the type box wider so you can see the full text
-            "style": "min-width: 10rem;",
+            # single-letter labels (E/I/T) so the type box can stay narrow
+            "style": "min-width: 4rem;",
         }),
     )
 
@@ -78,19 +78,28 @@ class TransactionImportForm(forms.Form):
         widget=forms.DateInput(attrs={
             "type": "date",
             "class": "form-control",
+            # keep just enough room for the value + native calendar icon
+            "style": "max-width: 8.5rem;",
         })
     )
 
     vendor_name = forms.CharField(
         max_length=255,
-        widget=forms.TextInput(attrs={"class": "form-control"}),
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            # widen so the full payee/description is readable
+            "style": "min-width: 18rem;",
+        }),
         help_text="Description / payee as shown on the bank statement.",
     )
 
     amount = forms.DecimalField(
         max_digits=10,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={"class": "form-control"}),
+        widget=forms.NumberInput(attrs={
+            "class": "form-control",
+            "style": "min-width: 7rem;",
+        }),
         help_text="Use positive numbers; we'll treat income vs expense based on entry type.",
     )
 

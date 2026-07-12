@@ -27,6 +27,12 @@ DEBUG = config('DEBUG', default=True, cast=bool)
 
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv())
 
+# The CSV import review page posts a formset with ~17 fields per transaction row,
+# so a large bank statement easily exceeds Django's default 1000-field cap and
+# raises TooManyFieldsSent. Raise the limit to comfortably fit large imports
+# (incl. split rows). Kept bounded rather than None to retain some DoS guard.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 50000
+
 
 # Application definition
 
