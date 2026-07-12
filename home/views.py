@@ -917,6 +917,52 @@ def category_progress(request):
 
     SAVINGS_BUCKETS = []  # No longer used — all withholding contributions are treated uniformly
 
+    # All-time derived balance per bucket, matching the Withholdings page
+    # (home/views.py withholding_overview): transfers INTO the bucket's account
+    # minus transfers OUT minus bucket-funded expenses. The legacy
+    # WithholdingTransaction ledger (WithholdingCategory.balance) is intentionally
+    # NOT used here — it diverges from the transfer/expense source of truth.
+    bucket_ids = list(buckets.values_list("id", flat=True))
+
+    alltime_transfers = (
+        Transfer.objects
+        .filter(withholding_category_id__in=bucket_ids)
+        .values("withholding_category_id")
+        .annotate(
+            in_total=Sum(
+                Case(
+                    When(to_account_id=F("withholding_category__account_id"), then=F("amount")),
+                    default=Value(0),
+                    output_field=DecimalField(max_digits=12, decimal_places=2),
+                )
+            ),
+            out_total=Sum(
+                Case(
+                    When(from_account_id=F("withholding_category__account_id"), then=F("amount")),
+                    default=Value(0),
+                    output_field=DecimalField(max_digits=12, decimal_places=2),
+                )
+            ),
+        )
+    )
+    alltime_transfers_map = {row["withholding_category_id"]: row for row in alltime_transfers}
+
+    alltime_expenses = (
+        Expense.objects
+        .filter(withholding_category_id__in=bucket_ids)
+        .values("withholding_category_id")
+        .annotate(exp_total=Sum("amount", output_field=DecimalField(max_digits=12, decimal_places=2)))
+    )
+    alltime_expenses_map = {row["withholding_category_id"]: row["exp_total"] for row in alltime_expenses}
+
+    derived_balances = {}
+    for _bid in bucket_ids:
+        _tr = alltime_transfers_map.get(_bid, {})
+        _in = _tr.get("in_total") or Decimal("0.00")
+        _out = _tr.get("out_total") or Decimal("0.00")
+        _exp = alltime_expenses_map.get(_bid) or Decimal("0.00")
+        derived_balances[_bid] = _in - _out - _exp
+
     # Build target overrides from snapshots for closed months
     _withholding_snaps = (
         month_close_record.withholding_snapshots.all()
@@ -949,9 +995,9 @@ def category_progress(request):
         payout = month_payouts.get(bucket.id, Decimal("0.00"))
         net = contrib - payout
 
-        balance = bucket.balance                # legacy ledger still used for now for balance
+        balance = derived_balances.get(bucket.id, Decimal("0.00"))  # transfers/expenses-derived (matches Withholdings page)
         overall_target = bucket.target_amount   # yearly/overall target
-        remaining = bucket.remaining_to_target()
+        remaining = overall_target - balance    # keep consistent with the derived balance above
 
         # Track realized contributions (money already set aside this month)
         total_withholding_actual += contrib
