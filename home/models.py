@@ -1368,15 +1368,27 @@ class NetWorthSnapshot(models.Model):
         max_digits=12,
         decimal_places=2,
         default=0,
-        help_text="Real estate and property values"
+        help_text="Gross real estate market value (mortgages counted separately in liabilities)"
     )
 
     # Liabilities
+    property_mortgage = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text="Total outstanding property mortgage balances"
+    )
+    credit_card_debt = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text="Total credit card debt"
+    )
     liabilities = models.DecimalField(
         max_digits=12,
         decimal_places=2,
         default=0,
-        help_text="Loans, credit cards, mortgages"
+        help_text="Total liabilities (property mortgages + credit card debt)"
     )
 
     snapshot_date = models.DateTimeField(auto_now_add=True)
@@ -1387,6 +1399,49 @@ class NetWorthSnapshot(models.Model):
 
     def __str__(self):
         return f"{self.month_close.month_display}: ${self.total_net_worth}"
+
+
+class PropertyValueSnapshot(models.Model):
+    """
+    Per-property snapshot at month-end: gross market value, mortgage balance,
+    and equity. Captures property history going forward so equity growth and
+    mortgage paydown can be charted over time.
+    """
+    month_close = models.ForeignKey(
+        MonthEndClose,
+        on_delete=models.CASCADE,
+        related_name='property_snapshots'
+    )
+    property = models.ForeignKey(
+        'RentalProperty',
+        on_delete=models.CASCADE,
+        related_name='value_snapshots'
+    )
+    market_value = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        help_text="Estimated market value at month-end"
+    )
+    mortgage_balance = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text="Outstanding mortgage balance at month-end"
+    )
+    equity = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        help_text="market_value - mortgage_balance"
+    )
+    snapshot_date = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-snapshot_date']
+        unique_together = ['month_close', 'property']
+
+    def __str__(self):
+        return f"{self.property.name} - {self.month_close.month_display}: ${self.equity}"
 
 
 class MonthEndExpenseCategorySnapshot(models.Model):

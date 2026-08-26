@@ -186,6 +186,32 @@
     </div>
   </div>
 
+  <!-- Net Worth Trends -->
+  {% if trends %}
+  <div class="summary-card">
+    <div class="summary-header gradient-blue">
+      <h5 class="mb-0">📈 How Your Net Worth Is Trending</h5>
+    </div>
+    <div class="metric-grid">
+      {% for t in trends %}
+      <div class="metric-item">
+        <div class="metric-label">{{ t.label }}</div>
+        <div class="metric-value">
+          <span class="change-indicator {% if t.positive %}positive{% else %}negative{% endif %}">
+            {% if t.positive %}▲{% else %}▼{% endif %}
+            ${{ t.change_abs|floatformat:0|intcomma }}
+            <small>({{ t.percent|floatformat:1 }}%)</small>
+          </span>
+        </div>
+        <small class="text-muted" style="font-size: 0.7rem;">
+          since {{ t.from_display }} (${{ t.from_value|floatformat:0|intcomma }})
+        </small>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   <!-- Asset Allocation -->
   <div class="row mb-4">
     <div class="col-lg-8">
@@ -379,7 +405,7 @@
             <th>Month</th>
             <th class="text-end">Liquid</th>
             <th class="text-end">Investment</th>
-            <th class="text-end">Property</th>
+            <th class="text-end">Property (Market)</th>
             <th class="text-end">Liabilities</th>
             <th class="text-end">Net Worth</th>
             <th class="text-end">Change</th>
@@ -416,12 +442,57 @@
   </div>
   {% endif %}
 
+  <!-- Per-Property Progress -->
+  {% if property_charts %}
+  <h3 class="mt-5 mb-3">🏠 Property Progress</h3>
+  <p class="text-muted" style="margin-top:-8px;">
+    Mortgage balance and principal paid are reconstructed from your transactions.
+    Equity history begins at your first month-end close under the new model and grows as you close more months.
+  </p>
+  <div class="row">
+    {% for pc in property_charts %}
+    <div class="col-lg-6">
+      <div class="summary-card">
+        <div class="summary-header gradient-green">
+          <h5 class="mb-0">{{ pc.name }}</h5>
+        </div>
+        <div style="padding: 16px 24px 4px;">
+          <div class="row text-center">
+            <div class="col">
+              <div class="metric-label">Market Value</div>
+              <div style="font-weight:700;">${{ pc.current_market_value|default:0|floatformat:0|intcomma }}</div>
+            </div>
+            <div class="col">
+              <div class="metric-label">Mortgage</div>
+              <div style="font-weight:700;color:#dc3545;">${{ pc.current_mortgage|default:0|floatformat:0|intcomma }}</div>
+            </div>
+            <div class="col">
+              <div class="metric-label">Equity</div>
+              <div style="font-weight:700;color:#198754;">${{ pc.current_equity|default:0|floatformat:0|intcomma }}</div>
+            </div>
+            <div class="col">
+              <div class="metric-label">LTV</div>
+              <div style="font-weight:700;">{% if pc.current_ltv is not None %}{{ pc.current_ltv|floatformat:1 }}%{% else %}—{% endif %}</div>
+            </div>
+          </div>
+        </div>
+        <div class="chart-container" style="height:300px;">
+          <canvas id="propertyChart{{ forloop.counter }}"></canvas>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <div class="mt-4">
     <a class="btn btn-outline-secondary" href="{% url 'dashboard' %}">
       ← Back to Dashboard
     </a>
   </div>
 </div>
+
+{{ property_charts_json|json_script:"property-charts-data" }}
 
 <!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
@@ -512,8 +583,8 @@
           {
             label: 'Liquid Assets',
             data: {{ chart_liquid|safe }},
-            borderColor: '#36a2eb',
-            backgroundColor: 'rgba(54, 162, 235, 0.5)',
+            borderColor: '#2a78d6',
+            backgroundColor: 'rgba(42, 120, 214, 0.45)',
             borderWidth: 2,
             fill: true,
             tension: 0.4
@@ -521,17 +592,17 @@
           {
             label: 'Investment Assets',
             data: {{ chart_investment|safe }},
-            borderColor: '#ff6384',
-            backgroundColor: 'rgba(255, 99, 132, 0.5)',
+            borderColor: '#1baf7a',
+            backgroundColor: 'rgba(27, 175, 122, 0.45)',
             borderWidth: 2,
             fill: true,
             tension: 0.4
           },
           {
-            label: 'Property Equity',
+            label: 'Property (Market Value)',
             data: {{ chart_property|safe }},
-            borderColor: '#ffce56',
-            backgroundColor: 'rgba(255, 206, 86, 0.5)',
+            borderColor: '#eda100',
+            backgroundColor: 'rgba(237, 161, 0, 0.45)',
             borderWidth: 2,
             fill: true,
             tension: 0.4
@@ -539,8 +610,8 @@
           {
             label: 'Liabilities',
             data: {{ chart_liabilities|safe }},
-            borderColor: '#ff6384',
-            backgroundColor: 'rgba(255, 99, 132, 0.3)',
+            borderColor: '#e34948',
+            backgroundColor: 'rgba(227, 73, 72, 0.3)',
             borderWidth: 2,
             borderDash: [5, 5],
             fill: false,
@@ -575,6 +646,77 @@
     });
   }
   {% endif %}
+
+  // Per-Property Progress Charts
+  (function () {
+    const dataEl = document.getElementById('property-charts-data');
+    if (!dataEl) return;
+    let propertyCharts = [];
+    try { propertyCharts = JSON.parse(dataEl.textContent) || []; } catch (e) { return; }
+
+    const money = function (value) { return '$' + Number(value).toLocaleString(); };
+
+    propertyCharts.forEach(function (pc, i) {
+      const ctx = document.getElementById('propertyChart' + (i + 1));
+      if (!ctx) return;
+      new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: pc.labels,
+          datasets: [
+            {
+              label: 'Mortgage Balance',
+              data: pc.mortgage,
+              borderColor: '#2a78d6',
+              backgroundColor: 'rgba(42, 120, 214, 0.10)',
+              borderWidth: 2,
+              spanGaps: true,
+              tension: 0.3
+            },
+            {
+              label: 'Principal Paid',
+              data: pc.principal_paid,
+              borderColor: '#eb6834',
+              backgroundColor: 'rgba(235, 104, 52, 0.10)',
+              borderWidth: 2,
+              spanGaps: true,
+              tension: 0.3
+            },
+            {
+              label: 'Equity',
+              data: pc.equity,
+              borderColor: '#1baf7a',
+              backgroundColor: 'rgba(27, 175, 122, 0.10)',
+              borderWidth: 2,
+              spanGaps: true,
+              tension: 0.3
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top' },
+            tooltip: {
+              callbacks: {
+                label: function (c) {
+                  return c.dataset.label + ': ' + (c.parsed.y == null ? 'n/a' : money(c.parsed.y));
+                }
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: false,
+              ticks: { callback: function (v) { return money(v); } }
+            }
+          }
+        }
+      });
+    });
+  })();
 </script>
 
 {% endblock %}

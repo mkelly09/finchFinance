@@ -685,8 +685,39 @@
 
     <div class="alert alert-info mb-4">
       <strong>📈 Net worth calculation</strong>
-      <p class="mb-0 mt-2">Your total net worth including all assets and liabilities.</p>
+      <p class="mb-0 mt-2">Each property counts its full market value as an asset and its
+        mortgage as a liability; equity is the difference. Total net worth = assets − liabilities.</p>
     </div>
+
+    {% if property_rows %}
+    <h5 class="mb-2">🏠 Properties</h5>
+    <table class="account-snapshot-table mb-4">
+      <thead>
+        <tr>
+          <th>Property</th>
+          <th class="text-end">Market Value</th>
+          <th class="text-end">Mortgage</th>
+          <th class="text-end">Equity</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in property_rows %}
+        <tr>
+          <td>{{ r.name }}</td>
+          <td class="text-end">${{ r.market_value|floatformat:2|intcomma }}</td>
+          <td class="text-end text-danger">${{ r.mortgage_balance|floatformat:2|intcomma }}</td>
+          <td class="text-end"><strong>${{ r.equity|floatformat:2|intcomma }}</strong></td>
+        </tr>
+        {% endfor %}
+        <tr style="background: #f8fafc;">
+          <td><strong>Total</strong></td>
+          <td class="text-end"><strong>${{ property_value|floatformat:2|intcomma }}</strong></td>
+          <td class="text-end text-danger"><strong>${{ property_mortgage|floatformat:2|intcomma }}</strong></td>
+          <td class="text-end"><strong>${{ property_equity|floatformat:2|intcomma }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+    {% endif %}
 
     <table class="account-snapshot-table">
       <tr>
@@ -698,20 +729,21 @@
         <td class="text-end">${{ investment_assets|floatformat:2|intcomma }}</td>
       </tr>
       <tr>
-        <td>
-          Property Value
-          {% if property_notes %}
-            <br><small class="text-muted">
-              {% for note in property_notes %}
-                {{ note }}{% if not forloop.last %}<br>{% endif %}
-              {% endfor %}
-            </small>
-          {% endif %}
-        </td>
+        <td>Property Market Value</td>
         <td class="text-end">${{ property_value|floatformat:2|intcomma }}</td>
       </tr>
       <tr>
-        <td>Liabilities</td>
+        <td class="ps-4">− Property Mortgages</td>
+        <td class="text-end text-danger">${{ property_mortgage|floatformat:2|intcomma }}</td>
+      </tr>
+      {% if credit_card_debt %}
+      <tr>
+        <td class="ps-4">− Credit Card Debt</td>
+        <td class="text-end text-danger">${{ credit_card_debt|floatformat:2|intcomma }}</td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td>Total Liabilities</td>
         <td class="text-end text-danger">${{ liabilities|floatformat:2|intcomma }}</td>
       </tr>
       <tr style="background: #f0f9ff;">

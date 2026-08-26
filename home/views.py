@@ -5764,7 +5764,41 @@ def month_end_wizard(request):
     import os
     import json
     from django.core.management import call_command
-    from .models import MonthEndClose, AccountSnapshot, NetWorthSnapshot, RentalProperty
+    from .models import MonthEndClose, AccountSnapshot, NetWorthSnapshot, RentalProperty, PropertyValueSnapshot
+
+    def _property_components():
+        """Gross property + per-property breakdown for all active properties
+        that have a market value. Returns (property_value, property_mortgage,
+        rows) where rows is a list of dicts per property."""
+        property_value = Decimal('0')
+        property_mortgage = Decimal('0')
+        rows = []
+        for prop in RentalProperty.objects.filter(is_active=True):
+            if prop.estimated_value is None:
+                continue
+            market_value = prop.estimated_value
+            mortgage_balance = prop.total_mortgage_balance or Decimal('0')
+            equity = market_value - mortgage_balance
+            property_value += market_value
+            property_mortgage += mortgage_balance
+            rows.append({
+                'property': prop,
+                'name': prop.name,
+                'market_value': market_value,
+                'mortgage_balance': mortgage_balance,
+                'equity': equity,
+            })
+        return property_value, property_mortgage, rows
+
+    def _credit_card_debt():
+        """Total credit card debt (abs of negative balances), matching the
+        live net worth tracker."""
+        total = Decimal('0')
+        for acc in BankAccount.objects.filter(is_active=True, account_type='CREDIT_CARD'):
+            balance = acc.current_balance or Decimal('0')
+            if balance < 0:
+                total += abs(balance)
+        return total
 
     step = request.GET.get('step', '1')
     month_str = request.GET.get('month', '')
@@ -6179,26 +6213,15 @@ def month_end_wizard(request):
             else:
                 liquid_assets += balance
 
-        # Property equity - check if before or after Foxview purchase
-        property_equity = Decimal('0')
-        property_notes = []
+        # Property: gross market value as asset, mortgage as liability.
+        property_value, property_mortgage, property_rows = _property_components()
+        credit_card_debt = _credit_card_debt()
+        total_liabilities = property_mortgage + credit_card_debt
 
-        # Arnprior (always include if exists)
-        arnprior = RentalProperty.objects.filter(name__icontains='Arnprior', is_active=True).first()
-        if arnprior and arnprior.equity:
-            property_equity += arnprior.equity
-            property_notes.append(f'Arnprior: ${arnprior.equity:,.2f}')
-
-        # Foxview (only if Feb 2026 or later)
-        if month_first_day >= date(2026, 2, 1):
-            foxview = RentalProperty.objects.filter(name__icontains='Foxview', is_active=True).first()
-            if foxview and foxview.equity:
-                property_equity += foxview.equity
-                property_notes.append(f'Foxview: ${foxview.equity:,.2f}')
-        else:
-            property_notes.append('Foxview: N/A (purchased Feb 1, 2026)')
-
-        total_net_worth = liquid_assets + investment_assets + property_equity
+        property_equity = property_value - property_mortgage
+        total_net_worth = (
+            liquid_assets + investment_assets + property_value - total_liabilities
+        )
 
         context = {
             'step': 4,
@@ -6206,9 +6229,12 @@ def month_end_wizard(request):
             'month_display': month_display,
             'liquid_assets': liquid_assets,
             'investment_assets': investment_assets,
-            'property_value': property_equity,
-            'property_notes': property_notes,
-            'liabilities': Decimal('0'),
+            'property_value': property_value,
+            'property_mortgage': property_mortgage,
+            'property_equity': property_equity,
+            'property_rows': property_rows,
+            'credit_card_debt': credit_card_debt,
+            'liabilities': total_liabilities,
             'total_net_worth': total_net_worth,
         }
         return render(request, 'month_end_wizard.html', context)
@@ -6347,31 +6373,42 @@ def month_end_wizard(request):
                     else:
                         liquid_assets += balance
 
-                property_equity = Decimal('0')
-                property_notes_list = []
+                # Property: gross market value as asset, mortgage as liability.
+                property_value, property_mortgage, property_rows = _property_components()
+                credit_card_debt = _credit_card_debt()
+                total_liabilities = property_mortgage + credit_card_debt
 
-                arnprior = RentalProperty.objects.filter(name__icontains='Arnprior', is_active=True).first()
-                if arnprior and arnprior.equity:
-                    property_equity += arnprior.equity
-                    property_notes_list.append(f'Arnprior: ${arnprior.equity:,.2f}')
-
-                if month_first_day >= date(2026, 2, 1):
-                    foxview = RentalProperty.objects.filter(name__icontains='Foxview', is_active=True).first()
-                    if foxview and foxview.equity:
-                        property_equity += foxview.equity
-                        property_notes_list.append(f'Foxview: ${foxview.equity:,.2f}')
-                else:
-                    property_notes_list.append('Foxview excluded (purchased Feb 1, 2026)')
+                property_notes_list = [
+                    f"{r['name']}: value ${r['market_value']:,.2f}, "
+                    f"mortgage ${r['mortgage_balance']:,.2f}, "
+                    f"equity ${r['equity']:,.2f}"
+                    for r in property_rows
+                ]
 
                 NetWorthSnapshot.objects.create(
                     month_close=month_close,
-                    total_net_worth=liquid_assets + investment_assets + property_equity,
+                    total_net_worth=(
+                        liquid_assets + investment_assets
+                        + property_value - total_liabilities
+                    ),
                     liquid_assets=liquid_assets,
                     investment_assets=investment_assets,
-                    property_value=property_equity,
-                    liabilities=Decimal('0'),
+                    property_value=property_value,
+                    property_mortgage=property_mortgage,
+                    credit_card_debt=credit_card_debt,
+                    liabilities=total_liabilities,
                     notes='; '.join(property_notes_list),
                 )
+
+                # Per-property snapshots (going forward) for equity/mortgage charts
+                for r in property_rows:
+                    PropertyValueSnapshot.objects.create(
+                        month_close=month_close,
+                        property=r['property'],
+                        market_value=r['market_value'],
+                        mortgage_balance=r['mortgage_balance'],
+                        equity=r['equity'],
+                    )
 
                 # Expense category snapshots
                 print(f"[MONTH-END] Creating category snapshots...")
@@ -6457,7 +6494,8 @@ def net_worth_tracker(request):
     - Breakdown by asset type (liquid, investment, property)
     - Property details with market value and mortgages
     """
-    from .models import MonthEndClose, NetWorthSnapshot, RentalProperty, AccountSnapshot
+    from .models import MonthEndClose, NetWorthSnapshot, RentalProperty, AccountSnapshot, PropertyValueSnapshot, PropertyMortgage
+    from calendar import monthrange
 
     # ============================================
     # CURRENT NET WORTH (Real-time)
@@ -6554,6 +6592,8 @@ def net_worth_tracker(request):
                 'liquid_assets': snapshot.liquid_assets,
                 'investment_assets': snapshot.investment_assets,
                 'property_value': snapshot.property_value,
+                'property_mortgage': snapshot.property_mortgage,
+                'credit_card_debt': snapshot.credit_card_debt,
                 'liabilities': snapshot.liabilities,
                 'total_net_worth': snapshot.total_net_worth,
                 'change': change
@@ -6561,37 +6601,172 @@ def net_worth_tracker(request):
 
             prev_net_worth = snapshot.total_net_worth
 
-    # Calculate month-over-month changes
+    # ============================================
+    # NET WORTH TRENDS (multi-period, by actual month date)
+    # ============================================
+    # Map first-of-month date -> snapshot net worth, for robust date-offset lookups
+    # (index-based lookups break when months are skipped).
+    nw_by_month = {item['month']: item['total_net_worth'] for item in historical_data}
+
+    def _add_months(d, delta):
+        """Return the first-of-month date `delta` months before/after `d`."""
+        total = (d.year * 12 + (d.month - 1)) + delta
+        return date(total // 12, (total % 12) + 1, 1)
+
+    def _value_on_or_before(target_month):
+        """Snapshot net worth for target_month, or the nearest earlier month."""
+        candidates = [m for m in nw_by_month if m <= target_month]
+        if not candidates:
+            return None, None
+        m = max(candidates)
+        return m, nw_by_month[m]
+
+    trends = []
+    latest_net_worth = None
+    latest_month_display = None
+    # Back-compat single values still consumed by the summary tile.
     month_over_month_change = Decimal('0')
     month_over_month_change_abs = Decimal('0')
     month_over_month_percent = Decimal('0')
-    latest_month_display = None
     previous_month_display = None
-    latest_net_worth = None
     previous_net_worth = None
-    year_over_year_change = Decimal('0')
-    year_over_year_change_abs = Decimal('0')
-    year_over_year_percent = Decimal('0')
 
-    if len(historical_data) >= 2:
+    if historical_data:
         latest = historical_data[-1]
-        previous = historical_data[-2]
-        month_over_month_change = latest['total_net_worth'] - previous['total_net_worth']
-        month_over_month_change_abs = abs(month_over_month_change)
-        latest_month_display = latest['month_display']
-        previous_month_display = previous['month_display']
         latest_net_worth = latest['total_net_worth']
-        previous_net_worth = previous['total_net_worth']
-        if previous['total_net_worth'] != 0:
-            month_over_month_percent = (month_over_month_change / previous['total_net_worth']) * 100
+        latest_month_display = latest['month_display']
+        latest_month = latest['month']
 
-    if len(historical_data) >= 13:
-        latest = historical_data[-1]
-        year_ago = historical_data[-13]
-        year_over_year_change = latest['total_net_worth'] - year_ago['total_net_worth']
-        year_over_year_change_abs = abs(year_over_year_change)
-        if year_ago['total_net_worth'] != 0:
-            year_over_year_percent = (year_over_year_change / year_ago['total_net_worth']) * 100
+        # (label, target month for the comparison baseline)
+        periods = [
+            ('1 Month', _add_months(latest_month, -1)),
+            ('3 Months', _add_months(latest_month, -3)),
+            ('6 Months', _add_months(latest_month, -6)),
+            ('YTD', date(latest_month.year - 1, 12, 1)),
+            ('1 Year', _add_months(latest_month, -12)),
+        ]
+
+        for label, target in periods:
+            from_month, from_value = _value_on_or_before(target)
+            if from_value is None or from_month == latest_month:
+                # No baseline yet (not enough history) — skip this tile.
+                continue
+            change = latest_net_worth - from_value
+            percent = (change / from_value * 100) if from_value != 0 else Decimal('0')
+            trends.append({
+                'label': label,
+                'change': change,
+                'change_abs': abs(change),
+                'percent': percent,
+                'positive': change >= 0,
+                'from_display': from_month.strftime('%b %Y'),
+                'from_value': from_value,
+            })
+
+        # Keep the existing month-over-month summary tile working.
+        mom = next((t for t in trends if t['label'] == '1 Month'), None)
+        if mom:
+            month_over_month_change = mom['change']
+            month_over_month_change_abs = mom['change_abs']
+            month_over_month_percent = mom['percent']
+            previous_month_display = mom['from_display']
+            previous_net_worth = mom['from_value']
+
+    # ============================================
+    # PER-PROPERTY HISTORY (mortgage paydown, principal paid, equity growth)
+    # ============================================
+    # Monthly timeline: from the earliest mortgage tracking/origination month
+    # through the current month. Mortgage & principal history are reconstructed
+    # from transactions; market value / equity come from PropertyValueSnapshot
+    # (populated going forward) plus the current live estimate.
+    property_charts = []
+    active_props = list(RentalProperty.objects.filter(is_active=True))
+
+    # Determine timeline start from the earliest known mortgage date.
+    start_candidates = []
+    for m in PropertyMortgage.objects.filter(is_active=True):
+        d = m.tracking_start_date or m.origination_date
+        if d:
+            start_candidates.append(date(d.year, d.month, 1))
+    today = date.today()
+    current_month = date(today.year, today.month, 1)
+    timeline = []
+    if start_candidates:
+        cursor = min(start_candidates)
+        while cursor <= current_month:
+            timeline.append(cursor)
+            cursor = _add_months(cursor, 1)
+
+    for prop in active_props:
+        mortgages = list(prop.mortgages.filter(is_active=True))
+        # Base principal for cumulative-principal-paid = sum of starting balances.
+        base_principal = Decimal('0')
+        for m in mortgages:
+            base_principal += (m.tracking_start_principal or m.original_principal or Decimal('0'))
+
+        # Snapshot market values/equity by month for this property.
+        snap_by_month = {}
+        for s in PropertyValueSnapshot.objects.filter(property=prop).select_related('month_close'):
+            snap_by_month[date(s.month_close.month.year, s.month_close.month.month, 1)] = s
+
+        labels = []
+        mortgage_series = []
+        principal_paid_series = []
+        equity_series = []
+
+        for month in timeline:
+            last_day = date(month.year, month.month, monthrange(month.year, month.month)[1])
+            # Reconstruct mortgage balance as of month-end.
+            bal = Decimal('0')
+            has_started = False
+            for m in mortgages:
+                start = m.origination_date or m.tracking_start_date
+                if start and date(start.year, start.month, 1) > month:
+                    continue  # property/mortgage not owned yet this month
+                mb = m.principal_balance_as_of(last_day)
+                if mb is not None:
+                    bal += mb
+                    has_started = True
+
+            labels.append(month.strftime('%b %Y'))
+            if has_started:
+                mortgage_series.append(float(bal))
+                principal_paid_series.append(float(base_principal - bal))
+            else:
+                mortgage_series.append(None)
+                principal_paid_series.append(None)
+
+            # Equity / market value from snapshot, or live value for current month.
+            if month in snap_by_month:
+                equity_series.append(float(snap_by_month[month].equity))
+            elif month == current_month and prop.equity is not None:
+                equity_series.append(float(prop.equity))
+            else:
+                equity_series.append(None)
+
+        property_charts.append({
+            'name': prop.name,
+            'labels': labels,
+            'mortgage_series': mortgage_series,
+            'principal_paid_series': principal_paid_series,
+            'equity_series': equity_series,
+            'current_market_value': prop.estimated_value,
+            'current_mortgage': prop.total_mortgage_balance,
+            'current_equity': prop.equity,
+            'current_ltv': prop.ltv_pct,
+        })
+
+    # JSON-serializable payload for the per-property charts (floats/strings only).
+    property_charts_json = [
+        {
+            'name': pc['name'],
+            'labels': pc['labels'],
+            'mortgage': pc['mortgage_series'],
+            'principal_paid': pc['principal_paid_series'],
+            'equity': pc['equity_series'],
+        }
+        for pc in property_charts
+    ]
 
     # Prepare chart data (JSON serializable)
     chart_labels = [item['month_display'] for item in historical_data]
@@ -6633,6 +6808,7 @@ def net_worth_tracker(request):
 
         # Historical Data
         'historical_data': historical_data,
+        'trends': trends,
         'month_over_month_change': month_over_month_change,
         'month_over_month_change_abs': month_over_month_change_abs,
         'month_over_month_percent': month_over_month_percent,
@@ -6640,9 +6816,6 @@ def net_worth_tracker(request):
         'previous_month_display': previous_month_display,
         'latest_net_worth': latest_net_worth,
         'previous_net_worth': previous_net_worth,
-        'year_over_year_change': year_over_year_change,
-        'year_over_year_change_abs': year_over_year_change_abs,
-        'year_over_year_percent': year_over_year_percent,
 
         # Chart Data (for JavaScript)
         'chart_labels': chart_labels,
@@ -6651,6 +6824,8 @@ def net_worth_tracker(request):
         'chart_investment': chart_investment,
         'chart_property': chart_property,
         'chart_liabilities': chart_liabilities,
+        'property_charts': property_charts,
+        'property_charts_json': property_charts_json,
     }
 
     return render(request, 'net_worth_tracker.html', context)
