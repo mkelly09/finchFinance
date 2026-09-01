@@ -28,6 +28,18 @@
             font-weight: 700;
             background: #f8f9fa;
         }
+        /* Bootstrap's .collapse sets display:block, which breaks table rows */
+        tr.alloc-subrow.collapse.show {
+            display: table-row;
+        }
+        .alloc-subrow td {
+            background: #fbfbfc;
+            font-size: 0.9rem;
+        }
+        .alloc-subtoggle {
+            font-size: 0.8rem;
+            text-decoration: none;
+        }
     </style>
 
 <div class="container my-4">
@@ -171,9 +183,12 @@
                 <thead class="table-light">
                 <tr>
                     <th>CRA expense category</th>
-                    <th style="width: 180px;">Total expenses</th>
-                    <th style="width: 220px;">Personal portion of total expenses</th>
-                    <th style="width: 220px;">Rental portion of total expenses</th>
+                    <th style="width: 160px;">Total expenses</th>
+                    {% if has_allocation_rules %}
+                        <th style="width: 180px;">Jenna's business portion</th>
+                    {% endif %}
+                    <th style="width: 180px;">Personal portion of total expenses</th>
+                    <th style="width: 200px;">Rental portion {% if has_allocation_rules %}(deductible){% endif %}</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -183,16 +198,47 @@
                             <a href="{% url 'rental_tax_category_detail' property.id r.cat.id %}?year={{ year }}">
                                 {{ r.cat.name }}
                             </a>
+                            {% if r.subrows %}
+                                <button class="btn btn-sm btn-link p-0 ms-2 alloc-subtoggle"
+                                        type="button"
+                                        data-bs-toggle="collapse"
+                                        data-bs-target=".alloc-sub-{{ r.cat.id }}"
+                                        aria-expanded="false">
+                                    breakdown
+                                </button>
+                            {% endif %}
                         </td>
                         <td>${{ r.total_raw|floatformat:2|intcomma }}</td>
+                        {% if has_allocation_rules %}
+                            <td>${{ r.total_jenna|floatformat:2|intcomma }}</td>
+                        {% endif %}
                         <td>${{ r.total_personal|floatformat:2|intcomma }}</td>
                         <td><strong>${{ r.total_rental|floatformat:2|intcomma }}</strong></td>
                     </tr>
+                    {% for sub in r.subrows %}
+                        <tr class="collapse alloc-sub-{{ r.cat.id }} alloc-subrow">
+                            <td class="ps-4">
+                                ↳ {{ sub.budget_category.name }}
+                                <span class="cra-subtle">
+                                    ({{ sub.rule.jenna_pct|floatformat:0 }}/{{ sub.rule.personal_pct|floatformat:0 }}/{{ sub.rule.rental_pct|floatformat:0 }})
+                                </span>
+                            </td>
+                            <td>${{ sub.raw|floatformat:2|intcomma }}</td>
+                            {% if has_allocation_rules %}
+                                <td>${{ sub.jenna|floatformat:2|intcomma }}</td>
+                            {% endif %}
+                            <td>${{ sub.personal|floatformat:2|intcomma }}</td>
+                            <td>${{ sub.rental|floatformat:2|intcomma }}</td>
+                        </tr>
+                    {% endfor %}
                 {% endfor %}
 
                 <tr class="cra-total-row">
                     <td>Total expenses</td>
                     <td>${{ total_expenses_raw|floatformat:2|intcomma }}</td>
+                    {% if has_allocation_rules %}
+                        <td>${{ total_expenses_jenna|floatformat:2|intcomma }}</td>
+                    {% endif %}
                     <td>${{ total_expenses_personal|floatformat:2|intcomma }}</td>
                     <td>${{ total_expenses_rental|floatformat:2|intcomma }}</td>
                 </tr>
@@ -200,10 +246,80 @@
             </table>
         </div>
 
-        <div class="mt-2 cra-subtle">
-            Personal portion is computed as: <code>amount - (amount * rental_business_use_pct/100)</code>.
-            If <code>rental_business_use_pct</code> is blank, it defaults to 100% rental (0% personal).
-        </div>
+        {% if has_allocation_rules %}
+            <div class="mt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <button class="btn btn-sm btn-outline-dark d-flex align-items-center gap-1"
+                        type="button"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#allocationRules"
+                        aria-expanded="false"
+                        aria-controls="allocationRules"
+                        id="allocationRulesToggleBtn">
+                    <span class="arrow" style="transition: transform 0.2s;">▸</span>
+                    <span class="label">Show allocation rules</span>
+                </button>
+                <a class="btn btn-sm btn-outline-primary"
+                   href="{% url 'rental_tax_allocation_rules' property.id %}?year={{ year }}">
+                    ⚙ Edit allocation rules
+                </a>
+            </div>
+
+            <div class="collapse" id="allocationRules">
+                <div class="card card-body mt-2">
+                    <div class="cra-subtle mb-2">
+                        Each expense uses the finest matching rule:
+                        <strong>budget category → CRA category → property default</strong>.
+                        Jenna's business share comes off the top; what's left splits personal/rental.
+                        <br>
+                        <code>personal% = (100 − jenna%) × (1 − rental-share%)</code> ·
+                        <code>rental% = (100 − jenna%) × rental-share%</code>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                            <tr>
+                                <th>Applies to</th>
+                                <th style="width: 110px;">Jenna's business</th>
+                                <th style="width: 110px;">Personal</th>
+                                <th style="width: 110px;">Rental</th>
+                                <th>Why</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {% for rule in allocation_rules %}
+                                <tr>
+                                    <td>
+                                        {{ rule.scope_label }}
+                                        {% if rule.budget_category_id %}
+                                            <span class="badge bg-light text-dark">utility sub-split</span>
+                                        {% elif not rule.cra_category_id %}
+                                            <span class="badge bg-light text-dark">fallback</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ rule.jenna_pct|floatformat:2 }}%</td>
+                                    <td>{{ rule.personal_pct|floatformat:2 }}%</td>
+                                    <td><strong>{{ rule.rental_pct|floatformat:2 }}%</strong></td>
+                                    <td class="cra-subtle">{{ rule.note|default:"—" }}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <div class="mt-2 cra-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    This property has no allocation rules, so expenses are treated as
+                    <strong>100% rental</strong> unless an expense sets its own
+                    <code>rental_business_use_pct</code>.
+                </div>
+                <a class="btn btn-sm btn-outline-primary"
+                   href="{% url 'rental_tax_allocation_rules' property.id %}?year={{ year }}">
+                    ⚙ Set up allocation rules
+                </a>
+            </div>
+        {% endif %}
     </div>
 
     <!-- Missing Receipts Warning -->
@@ -284,23 +400,28 @@
 </div>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-    const collapseEl = document.getElementById("missingCraExpenses");
-    const toggleBtn = document.getElementById("missingCraToggleBtn");
+    function wireToggle(collapseId, btnId, showText, hideText) {
+        const collapseEl = document.getElementById(collapseId);
+        const toggleBtn = document.getElementById(btnId);
+        if (!collapseEl || !toggleBtn) return;
 
-    if (!collapseEl || !toggleBtn) return;
+        const arrow = toggleBtn.querySelector(".arrow");
+        const label = toggleBtn.querySelector(".label");
 
-    const arrow = toggleBtn.querySelector(".arrow");
-    const label = toggleBtn.querySelector(".label");
+        collapseEl.addEventListener("show.bs.collapse", function () {
+            arrow.style.transform = "rotate(90deg)";
+            label.textContent = hideText;
+        });
 
-    collapseEl.addEventListener("show.bs.collapse", function () {
-        arrow.style.transform = "rotate(90deg)";
-        label.textContent = "Hide expenses";
-    });
+        collapseEl.addEventListener("hide.bs.collapse", function () {
+            arrow.style.transform = "rotate(0deg)";
+            label.textContent = showText;
+        });
+    }
 
-    collapseEl.addEventListener("hide.bs.collapse", function () {
-        arrow.style.transform = "rotate(0deg)";
-        label.textContent = "Show expenses";
-    });
+    wireToggle("missingCraExpenses", "missingCraToggleBtn", "Show expenses", "Hide expenses");
+    wireToggle("allocationRules", "allocationRulesToggleBtn",
+               "Show allocation rules", "Hide allocation rules");
 });
 
 // Upload receipt modal

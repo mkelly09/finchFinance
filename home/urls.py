@@ -32,6 +32,11 @@ urlpatterns = [
     path("rental-properties/<int:property_id>/tax-summary/", views.rental_tax_summary, name="rental_tax_summary"),
     path("rental-properties/<int:property_id>/tax-summary/export/", views.rental_tax_export, name="rental_tax_export"),
     path(
+        "rental-properties/<int:property_id>/tax-summary/rules/",
+        views.rental_tax_allocation_rules,
+        name="rental_tax_allocation_rules",
+    ),
+    path(
         "rental-properties/<int:property_id>/tax-summary/<int:cra_category_id>/",
         views.rental_tax_category_detail,
         name="rental_tax_category_detail",

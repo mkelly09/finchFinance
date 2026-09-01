@@ -1,0 +1,258 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block content %}
+
+<style>
+    .rule-subtle {
+        color: #6c757d;
+        font-size: 0.85rem;
+    }
+    .pct-input {
+        max-width: 110px;
+    }
+    .derived-split {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+</style>
+
+<div class="container my-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb finch-breadcrumb">
+            <li class="breadcrumb-item finch-breadcrumb-item">
+                <a href="{{ summary_url }}">Tax Summary</a>
+            </li>
+            <li class="breadcrumb-item finch-breadcrumb-item active" aria-current="page">Allocation rules</li>
+        </ol>
+    </nav>
+
+    <h1 class="finch-page-header">⚙ Allocation rules — {{ property.name }}</h1>
+    <p class="finch-page-subtitle">
+        How expenses split between Jenna's business, personal use, and the rental unit
+    </p>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} mb-3">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="finch-card mb-4">
+        <div class="cra-subtle rule-subtle">
+            Enter two numbers per rule: the <strong>business %</strong> (taken off the top) and
+            the <strong>rental share of what's left</strong>. Everything else is personal.
+            <br>
+            <code>personal% = (100 − business%) × (1 − rental-share%)</code> ·
+            <code>rental% = (100 − business%) × rental-share%</code>
+            <br>
+            The finest matching rule wins: <strong>budget category → CRA category → default</strong>.
+            A property with no rules is treated as 100% rental.
+        </div>
+    </div>
+
+    <!-- Existing rules -->
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="year" value="{{ year }}">
+
+        <div class="finch-card mb-4">
+            <div class="finch-card-header gradient-red">
+                <h5 class="mb-0">📐 Current rules</h5>
+            </div>
+
+            {% if rules %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                        <tr>
+                            <th>Applies to</th>
+                            <th style="width: 140px;">Jenna's business %</th>
+                            <th style="width: 160px;">Rental % of remainder</th>
+                            <th style="width: 190px;">Resulting split (J / P / R)</th>
+                            <th>Note</th>
+                            <th style="width: 90px;"></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {% for rule in rules %}
+                            <tr>
+                                <td>
+                                    <strong>{{ rule.scope_label }}</strong>
+                                    {% if rule.budget_category_id %}
+                                        <span class="badge bg-light text-dark">utility sub-split</span>
+                                    {% elif not rule.cra_category_id %}
+                                        <span class="badge bg-light text-dark">fallback</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <input type="number" step="0.01" min="0" max="100"
+                                           class="form-control form-control-sm pct-input"
+                                           name="jenna_{{ rule.id }}"
+                                           value="{{ rule.jenna_business_pct }}">
+                                </td>
+                                <td>
+                                    <input type="number" step="0.01" min="0" max="100"
+                                           class="form-control form-control-sm pct-input"
+                                           name="rental_{{ rule.id }}"
+                                           value="{{ rule.rental_pct_of_remainder }}">
+                                </td>
+                                <td class="derived-split">
+                                    {{ rule.jenna_pct|floatformat:2 }}% /
+                                    {{ rule.personal_pct|floatformat:2 }}% /
+                                    <strong>{{ rule.rental_pct|floatformat:2 }}%</strong>
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control form-control-sm"
+                                           name="note_{{ rule.id }}" maxlength="255"
+                                           value="{{ rule.note }}">
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            type="submit"
+                                            form="remove-rule-{{ rule.id }}">
+                                        Remove
+                                    </button>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-flex gap-2 mt-3">
+                    <button class="btn btn-primary finch-btn" type="submit">💾 Save changes</button>
+                    <a class="btn btn-outline-secondary finch-btn" href="{{ summary_url }}">Cancel</a>
+                </div>
+            {% else %}
+                <div class="finch-empty-state">
+                    <div class="finch-empty-icon">📐</div>
+                    <h3>No rules yet</h3>
+                    <p>
+                        This property is treated as 100% rental. Add a default rule below to split
+                        its expenses between Jenna's business, personal use, and the rental.
+                    </p>
+                </div>
+            {% endif %}
+        </div>
+    </form>
+
+    <!-- Remove forms (kept outside the save form so they post their own action) -->
+    {% for rule in rules %}
+        <form method="post" id="remove-rule-{{ rule.id }}" class="d-none">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="remove">
+            <input type="hidden" name="rule_id" value="{{ rule.id }}">
+            <input type="hidden" name="year" value="{{ year }}">
+        </form>
+    {% endfor %}
+
+    <!-- Add a rule -->
+    <div class="finch-card mb-4">
+        <div class="finch-card-header gradient-green">
+            <h5 class="mb-0">➕ Add a rule</h5>
+        </div>
+
+        <form method="post" class="row g-3 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add">
+            <input type="hidden" name="year" value="{{ year }}">
+
+            <div class="col-md-3">
+                <label class="finch-form-label" for="scope">Applies to</label>
+                <select class="form-select" id="scope" name="scope">
+                    {% if not has_default_rule %}
+                        <option value="default">Property default (all other expenses)</option>
+                    {% endif %}
+                    <option value="cra">A CRA category</option>
+                    <option value="budget">A budget category (utility sub-split)</option>
+                </select>
+            </div>
+
+            <div class="col-md-4" id="cra-picker">
+                <label class="finch-form-label" for="cra_category">CRA category</label>
+                <select class="form-select" id="cra_category" name="cra_category">
+                    <option value="">— select —</option>
+                    {% for c in available_cra %}
+                        <option value="{{ c.id }}">{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-4 d-none" id="budget-picker">
+                <label class="finch-form-label" for="budget_category">Budget category</label>
+                <select class="form-select" id="budget_category" name="budget_category">
+                    <option value="">— select —</option>
+                    {% for c in available_budget %}
+                        <option value="{{ c.id }}">{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="finch-form-label" for="new_jenna">Jenna's business %</label>
+                <input type="number" step="0.01" min="0" max="100" class="form-control"
+                       id="new_jenna" name="new_jenna" value="0">
+            </div>
+
+            <div class="col-md-2">
+                <label class="finch-form-label" for="new_rental">Rental % of remainder</label>
+                <input type="number" step="0.01" min="0" max="100" class="form-control"
+                       id="new_rental" name="new_rental" value="50">
+            </div>
+
+            <div class="col-md-9">
+                <label class="finch-form-label" for="new_note">Note (shown on the tax summary)</label>
+                <input type="text" class="form-control" id="new_note" name="new_note" maxlength="255">
+            </div>
+
+            <div class="col-md-3">
+                <button class="btn btn-success finch-btn w-100" type="submit">Add rule</button>
+            </div>
+        </form>
+    </div>
+
+    {% if inactive_rules %}
+        <div class="finch-card mb-4">
+            <div class="finch-card-header">
+                <h5 class="mb-0">🗄 Removed rules</h5>
+            </div>
+            <div class="rule-subtle mb-2">
+                These are inactive and ignored. Re-adding the same scope above will bring one back.
+            </div>
+            <ul class="mb-0">
+                {% for rule in inactive_rules %}
+                    <li>
+                        {{ rule.scope_label }} —
+                        {{ rule.jenna_pct|floatformat:2 }}% /
+                        {{ rule.personal_pct|floatformat:2 }}% /
+                        {{ rule.rental_pct|floatformat:2 }}%
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <a class="btn btn-outline-secondary finch-btn" href="{{ summary_url }}">← Back to tax summary</a>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const scope = document.getElementById("scope");
+    const craPicker = document.getElementById("cra-picker");
+    const budgetPicker = document.getElementById("budget-picker");
+    if (!scope) return;
+
+    function sync() {
+        const val = scope.value;
+        craPicker.classList.toggle("d-none", val !== "cra");
+        budgetPicker.classList.toggle("d-none", val !== "budget");
+    }
+
+    scope.addEventListener("change", sync);
+    sync();
+});
+</script>
+
+{% endblock %}

@@ -10,6 +10,7 @@ from .models import (
     ExpenseAttachment,
     Income,
     RentalProperty,
+    PropertyExpenseAllocationRule,
     PropertyMortgage,
     Transfer,
     MonthEndClose,
@@ -130,6 +131,26 @@ class RentalPropertyAdmin(admin.ModelAdmin):
 
     equity_display.short_description = "Equity"
 
+
+@admin.register(PropertyExpenseAllocationRule)
+class PropertyExpenseAllocationRuleAdmin(admin.ModelAdmin):
+    list_display = (
+        "property",
+        "cra_category",
+        "budget_category",
+        "jenna_business_pct",
+        "rental_pct_of_remainder",
+        "split_display",
+        "is_active",
+    )
+    list_filter = ("property", "is_active", "cra_category")
+    search_fields = ("note", "cra_category__name", "budget_category__name")
+    autocomplete_fields = ("budget_category",)
+
+    def split_display(self, obj):
+        return f"{obj.jenna_pct:.0f} / {obj.personal_pct:.0f} / {obj.rental_pct:.0f}"
+
+    split_display.short_description = "Jenna / Personal / Rental"
 
 
 @admin.register(PropertyMortgage)

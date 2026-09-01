@@ -10,7 +10,7 @@ from django.db import IntegrityError, transaction
 
 
 from django.contrib import messages
-from django.db.models import Sum, F, Value, DecimalField, ExpressionWrapper, Case, When, Count
+from django.db.models import Sum, F, Value, DecimalField, Case, When, Count
 from django import forms
 from django.forms import ModelForm, formset_factory
 from django.http import HttpResponseBadRequest, JsonResponse
@@ -39,6 +39,7 @@ from .models import (
     RentalProperty,
     RentalUnit,
     CRARentalExpenseCategory,
+    PropertyExpenseAllocationRule,
     PropertyMortgage,
 
     # ✅ Month-end close + category snapshots
@@ -49,6 +50,11 @@ from .models import (
 
     # ✅ Forecast worksheet persistence
     ForecastWorksheet,
+)
+from .allocation import (
+    RuleLookup,
+    allocate_queryset,
+    compute_property_allocation,
 )
 
 
@@ -1504,6 +1510,11 @@ def rental_properties(request):
             equity_as_of = None
             ltv_as_of = None
 
+        # Three-way split of the CRA-categorized (deductible) expenses, for
+        # mixed-use properties with allocation rules. Raw totals above are unchanged.
+        allocation = compute_property_allocation(prop, range_start, range_end)
+        alloc_totals = allocation["totals"]
+
         rows.append({
             "property": prop,
             "mortgage": mortgage_info,
@@ -1513,6 +1524,10 @@ def rental_properties(request):
             "income_total": income_total,
             "expense_total": expense_total,
             "net_total": net_total,
+            "has_allocation_rules": allocation["has_rules"],
+            "alloc_jenna": alloc_totals["jenna"],
+            "alloc_personal": alloc_totals["personal"],
+            "alloc_rental": alloc_totals["rental"],
         })
 
     # Generate year options (current year + 5 years back)
@@ -1926,8 +1941,10 @@ def rental_tax_summary(request, property_id):
       - Expenses: list ALL CRA categories (even if $0)
       - For each CRA category:
           Total expenses (raw)
-          Personal portion (raw - rental portion)
-          Rental portion (after rental_business_use_pct; default 100%)
+          Jenna's business / Personal / Rental portions, per the property's
+          allocation rules (see home/allocation.py). Properties with no rules
+          stay on the old behaviour: 100% rental unless the expense itself
+          carries a rental_business_use_pct.
       - Drilldown link per CRA category
     """
     prop = get_object_or_404(RentalProperty, pk=property_id)
@@ -1981,77 +1998,10 @@ def rental_tax_summary(request, property_id):
         or Decimal("0.00")
     )
 
-    # ---- Expenses: only those with CRA category set (for summary table) ----
-    expense_qs = (
-        Expense.objects
-        .filter(
-            date__year=year,
-            rental_unit__property=prop,
-            cra_category__isnull=False,
-        )
-        .select_related("cra_category", "rental_unit")
-    )
-
-    # Rental %: default 100 if null
-    pct = Case(
-        When(rental_business_use_pct__isnull=False, then=F("rental_business_use_pct")),
-        default=Value(100),
-        output_field=DecimalField(max_digits=5, decimal_places=2),
-    )
-
-    rental_portion_expr = ExpressionWrapper(
-        F("amount") * pct / Value(100),
-        output_field=DecimalField(max_digits=12, decimal_places=2),
-    )
-
-    personal_portion_expr = ExpressionWrapper(
-        F("amount") - (F("amount") * pct / Value(100)),
-        output_field=DecimalField(max_digits=12, decimal_places=2),
-    )
-
-    # Aggregate by CRA category id so we can join to the full category list (including zeros)
-    aggregates = (
-        expense_qs.values("cra_category_id")
-        .annotate(
-            total_raw=Sum("amount"),
-            total_rental=Sum(rental_portion_expr),
-            total_personal=Sum(personal_portion_expr),
-        )
-    )
-
-    agg_map = {
-        row["cra_category_id"]: row
-        for row in aggregates
-    }
-
-    # ---- Build rows for ALL CRA categories (even if zero) ----
-    cra_categories = list(
-        CRARentalExpenseCategory.objects
-        .filter(is_active=True)
-        .order_by("sort_order", "name")
-    )
-
-    rows = []
-    total_expenses_raw = Decimal("0.00")
-    total_expenses_rental = Decimal("0.00")
-    total_expenses_personal = Decimal("0.00")
-
-    for cat in cra_categories:
-        data = agg_map.get(cat.id) or {}
-        raw = data.get("total_raw") or Decimal("0.00")
-        rental = data.get("total_rental") or Decimal("0.00")
-        personal = data.get("total_personal") or Decimal("0.00")
-
-        total_expenses_raw += raw
-        total_expenses_rental += rental
-        total_expenses_personal += personal
-
-        rows.append({
-            "cat": cat,
-            "total_raw": raw,
-            "total_rental": rental,
-            "total_personal": personal,
-        })
+    # ---- Expenses: allocated three ways by the shared engine (rows include $0 categories) ----
+    allocation = compute_property_allocation(prop, date(year, 1, 1), date(year, 12, 31))
+    rows = allocation["rows"]
+    totals = allocation["totals"]
 
     # How many expenses are missing CRA category (for cleanup)
     missing_cra_count = (
@@ -2093,15 +2043,172 @@ def rental_tax_summary(request, property_id):
         "unit_count": unit_count,
         "income_total": income_total,
         "rows": rows,
-        "total_expenses_raw": total_expenses_raw,
-        "total_expenses_rental": total_expenses_rental,
-        "total_expenses_personal": total_expenses_personal,
+        "total_expenses_raw": totals["raw"],
+        "total_expenses_rental": totals["rental"],
+        "total_expenses_personal": totals["personal"],
+        "total_expenses_jenna": totals["jenna"],
+        "allocation_rules": allocation["rules"],
+        "has_allocation_rules": allocation["has_rules"],
         "missing_cra_count": missing_cra_count,
         "missing_cra_expenses": missing_cra_expenses,
         "expenses_missing_receipts": expenses_missing_receipts,
         "missing_receipts_count": missing_receipts_count,
     }
     return render(request, "rental_tax_summary.html", context)
+
+
+def _parse_allocation_pct(raw):
+    """Parse a 0–100 percentage from form input. Returns None if invalid."""
+    if raw is None:
+        return None
+    try:
+        val = Decimal(str(raw).strip())
+    except (InvalidOperation, ValueError):
+        return None
+    if val < 0 or val > 100:
+        return None
+    return val.quantize(Decimal("0.01"))
+
+
+def rental_tax_allocation_rules(request, property_id):
+    """
+    In-app editor for a property's expense allocation rules.
+
+    GET  – editable list of rules (property default, CRA-category, budget-category).
+    POST – action=save (update percentages/notes), action=add (new rule),
+           action=remove (deactivate a rule). Redirects back to the tax summary.
+    """
+    prop = get_object_or_404(RentalProperty, pk=property_id)
+
+    try:
+        year = int(request.POST.get("year") or request.GET.get("year") or date.today().year)
+    except ValueError:
+        year = date.today().year
+
+    rules_url = f"{reverse('rental_tax_allocation_rules', args=[prop.id])}?year={year}"
+    summary_url = f"{reverse('rental_tax_summary', args=[prop.id])}?year={year}"
+
+    if request.method == "POST":
+        action = request.POST.get("action") or "save"
+
+        if action == "save":
+            saved = 0
+            errors = []
+            for rule in prop.allocation_rules.select_related("cra_category", "budget_category"):
+                jenna_raw = request.POST.get(f"jenna_{rule.id}")
+                rental_raw = request.POST.get(f"rental_{rule.id}")
+                if jenna_raw is None and rental_raw is None:
+                    continue
+
+                jenna = _parse_allocation_pct(jenna_raw)
+                rental = _parse_allocation_pct(rental_raw)
+                if jenna is None or rental is None:
+                    errors.append(rule.scope_label)
+                    continue
+
+                rule.jenna_business_pct = jenna
+                rule.rental_pct_of_remainder = rental
+                rule.note = (request.POST.get(f"note_{rule.id}") or "").strip()[:255]
+                rule.save()
+                saved += 1
+
+            if errors:
+                messages.error(
+                    request,
+                    "Percentages must be between 0 and 100 — skipped: " + ", ".join(errors),
+                )
+            if saved:
+                messages.success(request, f"Updated {saved} allocation rule(s).")
+            return redirect(rules_url if errors else summary_url)
+
+        if action == "add":
+            scope = request.POST.get("scope") or "cra"
+            cra_cat = None
+            budget_cat = None
+
+            if scope == "cra":
+                cra_id = request.POST.get("cra_category")
+                if not cra_id:
+                    messages.error(request, "Pick a CRA category for the new rule.")
+                    return redirect(rules_url)
+                cra_cat = get_object_or_404(CRARentalExpenseCategory, pk=cra_id)
+            elif scope == "budget":
+                budget_id = request.POST.get("budget_category")
+                if not budget_id:
+                    messages.error(request, "Pick a budget category for the new rule.")
+                    return redirect(rules_url)
+                budget_cat = get_object_or_404(Category, pk=budget_id)
+
+            jenna = _parse_allocation_pct(request.POST.get("new_jenna"))
+            rental = _parse_allocation_pct(request.POST.get("new_rental"))
+            if jenna is None or rental is None:
+                messages.error(request, "Percentages must be between 0 and 100.")
+                return redirect(rules_url)
+
+            rule, created = PropertyExpenseAllocationRule.objects.update_or_create(
+                property=prop,
+                cra_category=cra_cat,
+                budget_category=budget_cat,
+                defaults={
+                    "jenna_business_pct": jenna,
+                    "rental_pct_of_remainder": rental,
+                    "note": (request.POST.get("new_note") or "").strip()[:255],
+                    "is_active": True,
+                },
+            )
+            messages.success(
+                request,
+                f"{'Added' if created else 'Updated'} allocation rule for {rule.scope_label}.",
+            )
+            return redirect(rules_url)
+
+        if action == "remove":
+            rule = get_object_or_404(
+                PropertyExpenseAllocationRule, pk=request.POST.get("rule_id"), property=prop
+            )
+            rule.is_active = False
+            rule.save(update_fields=["is_active"])
+            messages.success(request, f"Removed allocation rule for {rule.scope_label}.")
+            return redirect(rules_url)
+
+        return HttpResponseBadRequest("Unknown action")
+
+    # ---- GET ----
+    lookup = RuleLookup(prop)
+    active_rules = lookup.ordered_rules()
+    inactive_rules = list(
+        prop.allocation_rules
+        .filter(is_active=False)
+        .select_related("cra_category", "budget_category")
+    )
+
+    used_cra_ids = {r.cra_category_id for r in active_rules if r.cra_category_id}
+    used_budget_ids = {r.budget_category_id for r in active_rules if r.budget_category_id}
+
+    available_cra = [
+        c for c in CRARentalExpenseCategory.objects.filter(is_active=True).order_by("sort_order", "name")
+        if c.id not in used_cra_ids
+    ]
+    # Budget categories actually seen on this property's expenses — keeps the list short
+    available_budget = (
+        Category.objects
+        .filter(expense__rental_unit__property=prop)
+        .exclude(id__in=used_budget_ids)
+        .distinct()
+        .order_by("name")
+    )
+
+    context = {
+        "property": prop,
+        "year": year,
+        "rules": active_rules,
+        "inactive_rules": inactive_rules,
+        "has_default_rule": lookup.default is not None,
+        "available_cra": available_cra,
+        "available_budget": available_budget,
+        "summary_url": summary_url,
+    }
+    return render(request, "rental_tax_allocation_rules.html", context)
 
 
 def rental_tax_export(request, property_id):
@@ -2126,21 +2233,6 @@ def rental_tax_export(request, property_id):
     except ValueError:
         year = date.today().year
 
-    # ---- Shared ORM expressions (same as tax_summary view) ----
-    pct = Case(
-        When(rental_business_use_pct__isnull=False, then=F("rental_business_use_pct")),
-        default=Value(100),
-        output_field=DecimalField(max_digits=5, decimal_places=2),
-    )
-    rental_portion_expr = ExpressionWrapper(
-        F("amount") * pct / Value(100),
-        output_field=DecimalField(max_digits=12, decimal_places=2),
-    )
-    personal_portion_expr = ExpressionWrapper(
-        F("amount") - (F("amount") * pct / Value(100)),
-        output_field=DecimalField(max_digits=12, decimal_places=2),
-    )
-
     # Income
     income_total = (
         Income.objects
@@ -2157,7 +2249,18 @@ def rental_tax_export(request, property_id):
         .count()
     )
 
-    # Expenses with CRA category
+    # Expenses with CRA category — allocated by the shared engine so the workbook
+    # matches the on-screen tax summary exactly.
+    allocation = compute_property_allocation(prop, date(year, 1, 1), date(year, 12, 31))
+    rows = allocation["rows"]
+    totals = allocation["totals"]
+    total_raw = totals["raw"]
+    total_rental = totals["rental"]
+    total_personal = totals["personal"]
+    total_jenna = totals["jenna"]
+    allocation_rules = allocation["rules"]
+    has_allocation_rules = allocation["has_rules"]
+
     expense_qs = (
         Expense.objects
         .filter(date__year=year, rental_unit__property=prop, cra_category__isnull=False)
@@ -2166,41 +2269,9 @@ def rental_tax_export(request, property_id):
         .order_by("cra_category__sort_order", "cra_category__name", "date")
     )
 
-    # Aggregate totals by CRA category
-    # Must call .order_by() first to clear the queryset ordering — otherwise Django
-    # includes the order_by fields (e.g. "date") in GROUP BY, splitting rows incorrectly.
-    aggregates = (
-        expense_qs.order_by()
-        .values("cra_category_id")
-        .annotate(
-            total_raw=Sum("amount"),
-            total_rental=Sum(rental_portion_expr),
-            total_personal=Sum(personal_portion_expr),
-        )
-    )
-    agg_map = {row["cra_category_id"]: row for row in aggregates}
-
-    cra_categories = list(
-        CRARentalExpenseCategory.objects.filter(is_active=True).order_by("sort_order", "name")
-    )
-
-    rows = []
-    total_raw = Decimal("0.00")
-    total_rental = Decimal("0.00")
-    total_personal = Decimal("0.00")
-    for cat in cra_categories:
-        data = agg_map.get(cat.id) or {}
-        r = data.get("total_raw") or Decimal("0.00")
-        rn = data.get("total_rental") or Decimal("0.00")
-        rp = data.get("total_personal") or Decimal("0.00")
-        total_raw += r
-        total_rental += rn
-        total_personal += rp
-        rows.append({"cat": cat, "total_raw": r, "total_rental": rn, "total_personal": rp})
-
-    # Group individual expenses by CRA category id
+    # Group individual expenses by CRA category id (with their three-way splits)
     expenses_by_cat = defaultdict(list)
-    for exp in expense_qs:
+    for exp in allocate_queryset(expense_qs, prop, lookup=allocation["lookup"]):
         expenses_by_cat[exp.cra_category_id].append(exp)
 
     # ---- Income detail rows ----
@@ -2282,7 +2353,7 @@ def rental_tax_export(request, property_id):
     thin_side  = Side(style="thin")
     thin_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
 
-    col_widths = [40, 18, 25, 25, 20, 20, 30]
+    col_widths = [40, 18, 22, 22, 22, 20, 20, 20, 30]
     for i, w in enumerate(col_widths, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
 
@@ -2304,14 +2375,14 @@ def rental_tax_export(request, property_id):
         return r
 
     # Title
-    ws.merge_cells(f"A{row}:G{row}")
+    ws.merge_cells(f"A{row}:I{row}")
     title_cell = ws.cell(row=row, column=1, value=f"Rental Tax Summary — {prop.name} — {year}")
     title_cell.font = Font(bold=True, size=15)
     title_cell.alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[row].height = 24
     row += 1
 
-    ws.merge_cells(f"A{row}:G{row}")
+    ws.merge_cells(f"A{row}:I{row}")
     gen_cell = ws.cell(row=row, column=1, value=f"Generated: {generated_str}")
     gen_cell.font = Font(italic=True, size=10, color="888888")
     gen_cell.alignment = Alignment(horizontal="center", vertical="center")
@@ -2320,7 +2391,7 @@ def rental_tax_export(request, property_id):
     blue_fill   = PatternFill("solid", fgColor="1A5276")
 
     # ---- Part 3: Income ----
-    ws.merge_cells(f"A{row}:G{row}")
+    ws.merge_cells(f"A{row}:I{row}")
     c = ws.cell(row=row, column=1, value="PART 3 — INCOME")
     c.font = h2()
     c.fill = green_fill
@@ -2376,7 +2447,7 @@ def rental_tax_export(request, property_id):
 
     # ---- Mortgage Payments ----
     if mortgage_sections:
-        ws.merge_cells(f"A{row}:G{row}")
+        ws.merge_cells(f"A{row}:I{row}")
         c = ws.cell(row=row, column=1, value="MORTGAGE PAYMENTS")
         c.font = h2()
         c.fill = blue_fill
@@ -2391,7 +2462,7 @@ def rental_tax_export(request, property_id):
                 label = f"{m.lender_name} — {label}"
 
             # Mortgage name sub-header
-            ws.merge_cells(f"A{row}:G{row}")
+            ws.merge_cells(f"A{row}:I{row}")
             c = ws.cell(row=row, column=1, value=label)
             c.font = Font(bold=True, color="FFFFFF")
             c.fill = PatternFill("solid", fgColor="555555")
@@ -2434,7 +2505,7 @@ def rental_tax_export(request, property_id):
             row += 2
 
     # ---- Part 4: Summary table ----
-    ws.merge_cells(f"A{row}:G{row}")
+    ws.merge_cells(f"A{row}:I{row}")
     c = ws.cell(row=row, column=1, value="PART 4 — EXPENSES SUMMARY")
     c.font = h2()
     c.fill = red_fill
@@ -2442,9 +2513,13 @@ def rental_tax_export(request, property_id):
     ws.row_dimensions[row].height = 20
     row += 1
 
-    # Header row
-    headers = ["CRA Expense Category", "Total Expenses", "Personal Portion", "Rental Portion", "", "", ""]
-    for col, val in enumerate(headers[:4], 1):
+    # Header row — the business column only appears for properties with allocation rules
+    if has_allocation_rules:
+        headers = ["CRA Expense Category", "Total Expenses", "Jenna's Business Portion",
+                   "Personal Portion", "Rental Portion (deductible)"]
+    else:
+        headers = ["CRA Expense Category", "Total Expenses", "Personal Portion", "Rental Portion"]
+    for col, val in enumerate(headers, 1):
         cell = ws.cell(row=row, column=col, value=val)
         cell.font = Font(bold=True)
         cell.fill = gray_fill
@@ -2452,16 +2527,44 @@ def rental_tax_export(request, property_id):
         cell.alignment = Alignment(horizontal="center", vertical="center")
     row += 1
 
+    def summary_amounts(raw, jenna, personal, rental):
+        if has_allocation_rules:
+            return [raw, jenna, personal, rental]
+        return [raw, personal, rental]
+
     for r in rows:
         ws.cell(row=row, column=1, value=r["cat"].name).border = thin_border
-        for col, val in [(2, r["total_raw"]), (3, r["total_personal"]), (4, r["total_rental"])]:
+        amounts = summary_amounts(
+            r["total_raw"], r["total_jenna"], r["total_personal"], r["total_rental"]
+        )
+        for col, val in enumerate(amounts, 2):
             cell = ws.cell(row=row, column=col, value=float(val))
             cell.number_format = '"$"#,##0.00'
             cell.border = thin_border
         row += 1
 
+        # Sub-breakdown (e.g. Utilities -> Heat / Hydro / Internet)
+        for sub in r["subrows"]:
+            cell = ws.cell(row=row, column=1, value=f"    ↳ {sub['budget_category'].name}")
+            cell.border = thin_border
+            cell.font = Font(italic=True)
+            for col, val in enumerate(
+                summary_amounts(sub["raw"], sub["jenna"], sub["personal"], sub["rental"]), 2
+            ):
+                cell = ws.cell(row=row, column=col, value=float(val))
+                cell.number_format = '"$"#,##0.00'
+                cell.border = thin_border
+                cell.font = Font(italic=True)
+            row += 1
+
     # Totals row
-    for col, val in [(1, "TOTAL"), (2, total_raw), (3, total_personal), (4, total_rental)]:
+    total_cells = [(1, "TOTAL")] + [
+        (col, val)
+        for col, val in enumerate(
+            summary_amounts(total_raw, total_jenna, total_personal, total_rental), 2
+        )
+    ]
+    for col, val in total_cells:
         cell = ws.cell(row=row, column=col, value=val if col == 1 else float(val))
         cell.font = Font(bold=True)
         cell.fill = total_fill
@@ -2470,8 +2573,53 @@ def rental_tax_export(request, property_id):
             cell.number_format = '"$"#,##0.00'
     row += 2
 
+    # ---- Allocation rules (so the numbers above can be back-calculated) ----
+    if has_allocation_rules:
+        ws.merge_cells(f"A{row}:I{row}")
+        c = ws.cell(row=row, column=1, value="ALLOCATION RULES USED")
+        c.font = h2()
+        c.fill = blue_fill
+        c.alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[row].height = 20
+        row += 1
+
+        rule_headers = ["Applies to", "Jenna's Business %", "Personal %", "Rental %", "Note"]
+        for col, h in enumerate(rule_headers, 1):
+            cell = ws.cell(row=row, column=col, value=h)
+            cell.font = Font(bold=True)
+            cell.fill = gray_fill
+            cell.border = thin_border
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+        row += 1
+
+        for rule in allocation_rules:
+            values = [
+                rule.scope_label,
+                float(rule.jenna_pct),
+                float(rule.personal_pct),
+                float(rule.rental_pct),
+                rule.note or "",
+            ]
+            for col, val in enumerate(values, 1):
+                cell = ws.cell(row=row, column=col, value=val)
+                cell.border = thin_border
+                if col in (2, 3, 4):
+                    cell.number_format = '0.00"%"'
+            row += 1
+
+        ws.merge_cells(f"A{row}:I{row}")
+        c = ws.cell(
+            row=row,
+            column=1,
+            value=("Formula: business % comes off the top; the remainder is split "
+                   "personal/rental. The finest matching rule wins "
+                   "(budget category → CRA category → property default)."),
+        )
+        c.font = Font(italic=True, size=9, color="666666")
+        row += 2
+
     # ---- Per-category transaction breakdown ----
-    ws.merge_cells(f"A{row}:G{row}")
+    ws.merge_cells(f"A{row}:I{row}")
     c = ws.cell(row=row, column=1, value="PART 4 — TRANSACTION DETAIL BY CATEGORY")
     c.font = h2()
     c.fill = red_fill
@@ -2479,7 +2627,15 @@ def rental_tax_export(request, property_id):
     ws.row_dimensions[row].height = 20
     row += 1
 
-    txn_headers = ["Date", "Vendor", "Category (internal)", "Rental Unit", "Amount", "Rental Portion", "Notes"]
+    if has_allocation_rules:
+        txn_headers = ["Date", "Vendor", "Category (internal)", "Rental Unit", "Amount",
+                       "Jenna's Business", "Personal", "Rental Portion", "Notes"]
+        money_cols = (5, 6, 7, 8)
+    else:
+        txn_headers = ["Date", "Vendor", "Category (internal)", "Rental Unit", "Amount",
+                       "Rental Portion", "Notes"]
+        money_cols = (5, 6)
+
     for cat_row in rows:
         cat = cat_row["cat"]
         expenses = expenses_by_cat.get(cat.id, [])
@@ -2487,7 +2643,7 @@ def rental_tax_export(request, property_id):
             continue
 
         # Category sub-header
-        ws.merge_cells(f"A{row}:G{row}")
+        ws.merge_cells(f"A{row}:I{row}")
         c = ws.cell(row=row, column=1, value=cat.name)
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="555555")
@@ -2505,12 +2661,14 @@ def rental_tax_export(request, property_id):
         row += 1
 
         cat_total_raw = Decimal("0.00")
+        cat_total_jenna = Decimal("0.00")
+        cat_total_personal = Decimal("0.00")
         cat_total_rental = Decimal("0.00")
         for exp in expenses:
-            pct_val = exp.rental_business_use_pct if exp.rental_business_use_pct is not None else Decimal("100")
-            rental_amt = (exp.amount * pct_val / 100).quantize(Decimal("0.01"))
             cat_total_raw += exp.amount
-            cat_total_rental += rental_amt
+            cat_total_jenna += exp.jenna_portion
+            cat_total_personal += exp.personal_portion
+            cat_total_rental += exp.rental_portion
 
             values = [
                 exp.date.strftime("%Y-%m-%d"),
@@ -2518,23 +2676,34 @@ def rental_tax_export(request, property_id):
                 exp.category.name if exp.category else "",
                 exp.rental_unit.name if exp.rental_unit else "",
                 float(exp.amount),
-                float(rental_amt),
-                exp.notes or "",
             ]
+            if has_allocation_rules:
+                values += [float(exp.jenna_portion), float(exp.personal_portion)]
+            values += [float(exp.rental_portion), exp.notes or ""]
+
             for col, val in enumerate(values, 1):
                 cell = ws.cell(row=row, column=col, value=val)
                 cell.border = thin_border
-                if col in (5, 6):
+                if col in money_cols:
                     cell.number_format = '"$"#,##0.00'
             row += 1
 
         # Category subtotal
-        for col, val in [(1, f"Subtotal — {cat.name}"), (5, float(cat_total_raw)), (6, float(cat_total_rental))]:
+        subtotal_cells = [(1, f"Subtotal — {cat.name}"), (5, float(cat_total_raw))]
+        if has_allocation_rules:
+            subtotal_cells += [
+                (6, float(cat_total_jenna)),
+                (7, float(cat_total_personal)),
+                (8, float(cat_total_rental)),
+            ]
+        else:
+            subtotal_cells += [(6, float(cat_total_rental))]
+        for col, val in subtotal_cells:
             cell = ws.cell(row=row, column=col, value=val)
             cell.font = Font(bold=True)
             cell.fill = sub_fill
             cell.border = thin_border
-            if col in (5, 6):
+            if col in money_cols:
                 cell.number_format = '"$"#,##0.00'
         row += 2
 
@@ -2657,25 +2826,16 @@ def rental_tax_category_detail(request, property_id, cra_category_id):
         .order_by("-date", "-id")
     )
 
-    pct = Case(
-        When(rental_business_use_pct__isnull=False, then=F("rental_business_use_pct")),
-        default=Value(100),
-        output_field=DecimalField(max_digits=5, decimal_places=2),
-    )
+    # Three-way split per expense, via the shared allocation engine
+    lookup = RuleLookup(prop)
+    expenses = allocate_queryset(qs, prop, lookup=lookup)
 
-    rental_portion_expr = ExpressionWrapper(
-        F("amount") * pct / Value(100),
-        output_field=DecimalField(max_digits=12, decimal_places=2),
-    )
-    personal_portion_expr = ExpressionWrapper(
-        F("amount") - (F("amount") * pct / Value(100)),
-        output_field=DecimalField(max_digits=12, decimal_places=2),
-    )
-
-    qs = qs.annotate(
-        rental_portion=rental_portion_expr,
-        personal_portion=personal_portion_expr,
-    )
+    cat_totals = {
+        "raw": sum((e.amount for e in expenses), Decimal("0.00")),
+        "jenna": sum((e.jenna_portion for e in expenses), Decimal("0.00")),
+        "personal": sum((e.personal_portion for e in expenses), Decimal("0.00")),
+        "rental": sum((e.rental_portion for e in expenses), Decimal("0.00")),
+    }
 
     # Context for modal form
     all_categories = Category.objects.filter(is_archived=False).order_by("name")
@@ -2687,7 +2847,9 @@ def rental_tax_category_detail(request, property_id, cra_category_id):
         "property": prop,
         "cra_category": cra_cat,
         "year": year,
-        "expenses": qs,
+        "expenses": expenses,
+        "cat_totals": cat_totals,
+        "has_allocation_rules": lookup.has_rules,
         "all_categories": all_categories,
         "accounts": accounts,
         "all_rental_units": all_rental_units,
@@ -5878,52 +6040,8 @@ def month_end_wizard(request):
     net_savings = total_income - total_expenses
     transaction_count = income_entries.count() + expense_entries.count() + transfer_entries.count()
 
-    # Step 2 POST: Save excess and create/update bucket
-    if step == '2' and request.method == 'POST':
-        if request.POST.get('save_excess') == '1':
-            excess_amount = Decimal(request.POST.get('excess_amount', '0'))
-            excess_account_id = request.POST.get('excess_account')
-
-            if excess_amount > 0 and excess_account_id:
-                try:
-                    account = BankAccount.objects.get(
-                        id=excess_account_id,
-                        is_withholding_account=True
-                    )
-
-                    # Get or create "Excess/Surplus" bucket
-                    bucket, created = WithholdingCategory.objects.get_or_create(
-                        account=account,
-                        name="Excess/Surplus",
-                        defaults={
-                            'monthly_target': None,
-                            'target_amount': Decimal('0.00'),
-                        }
-                    )
-
-                    # Create transfer INTO the excess bucket
-                    Transfer.objects.create(
-                        date=month_last_day,
-                        amount=excess_amount,
-                        description=f"Month-end excess savings for {month_display}",
-                        to_account=account,
-                        withholding_category=bucket,
-                        notes=f"Automatic excess savings from month-end close"
-                    )
-
-                    messages.success(
-                        request,
-                        f"Saved ${excess_amount} excess to {bucket.name} bucket in {account.name}"
-                    )
-
-                except BankAccount.DoesNotExist:
-                    messages.error(request, "Selected withholding account not found.")
-                    return redirect(f"month_end_wizard?step=2&month={month_str}")
-
-            # Continue to Step 3
-            return redirect(f"month_end_wizard?step=3&month={month_str}")
-
-    # Step 2 GET: Review Enhanced Financial Summary
+    # Step 2: Review Enhanced Financial Summary
+    # (A surplus is reported for information only — the wizard does not move money.)
     if step == '2':
         # Income breakdown by category (exclude Business Reimbursement)
         income_breakdown = []
@@ -6079,12 +6197,6 @@ def month_end_wizard(request):
             excess_to_save = Decimal('0.00')
             deficit_amount = abs(true_surplus) if true_surplus < 0 else Decimal('0.00')
 
-        # Get withholding accounts for excess bucket selection
-        withholding_accounts = BankAccount.objects.filter(
-            is_withholding_account=True,
-            is_active=True
-        ).order_by('name')
-
         context = {
             'step': 2,
             'month': month_str,
@@ -6132,7 +6244,6 @@ def month_end_wizard(request):
             'excess_to_save': excess_to_save,
             'planned_under_spend': planned_under_spend,
             'deficit_amount': deficit_amount,
-            'withholding_accounts': withholding_accounts,
         }
         return render(request, 'month_end_wizard.html', context)
 
@@ -6307,19 +6418,9 @@ def month_end_wizard(request):
                 ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
                 total_withholding_actual += contributions
 
-            # Excess saved (check if an excess transfer was created)
-            net_surplus = total_income - total_expenses
+            # The wizard no longer sweeps a surplus into a withholding bucket, so
+            # nothing is auto-saved at close. Kept on the record for history.
             excess_saved = Decimal('0.00')
-            if net_surplus > 0:
-                # Look for excess transfer created during Step 2
-                excess_bucket = WithholdingCategory.objects.filter(name="Excess/Surplus").first()
-                if excess_bucket:
-                    excess_transfer = transfer_entries.filter(
-                        withholding_category=excess_bucket,
-                        description__icontains="Month-end excess savings"
-                    ).first()
-                    if excess_transfer:
-                        excess_saved = excess_transfer.amount
 
             # Create comprehensive backup (JSON + DB + Media files, all zipped)
             print(f"[MONTH-END] Starting comprehensive backup...")

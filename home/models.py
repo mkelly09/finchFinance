@@ -1222,6 +1222,118 @@ class CRARentalExpenseCategory(models.Model):
         return self.name
 
 
+# Models with a `property` FK shadow the builtin inside their class body.
+builtin_property = property
+
+
+class AllocationPercentages:
+    """
+    Shared percentage math for expense allocation.
+
+    Two stored numbers drive a three-way split:
+        jenna_business_pct       -> the business share, off the top
+        rental_pct_of_remainder  -> how much of what's left is rental (rest is personal)
+
+    Mixed into the DB model below and into the fallback rule used when a property
+    has no rules configured (see home/allocation.py), so both display identically.
+    """
+    jenna_business_pct = Decimal("0.00")
+    rental_pct_of_remainder = Decimal("50.00")
+
+    @property
+    def jenna_pct(self):
+        return Decimal(self.jenna_business_pct or 0)
+
+    @property
+    def rental_pct(self):
+        remainder = Decimal("100") - self.jenna_pct
+        return remainder * Decimal(self.rental_pct_of_remainder or 0) / Decimal("100")
+
+    @property
+    def personal_pct(self):
+        return Decimal("100") - self.jenna_pct - self.rental_pct
+
+
+class PropertyExpenseAllocationRule(AllocationPercentages, models.Model):
+    """
+    How one property's expenses split three ways: Jenna's business / personal / rental.
+
+    Rules are per property and can be keyed at two grains — a CRA category, or a
+    budget Category (for utility sub-splits like Heat vs Hydro vs Internet). The
+    finer grain wins. A rule with both keys blank is the property default.
+
+    Properties with no rules keep the old behaviour (100% rental, or whatever
+    Expense.rental_business_use_pct says).
+    """
+    property = models.ForeignKey(
+        RentalProperty,
+        on_delete=models.CASCADE,
+        related_name="allocation_rules",
+    )
+    cra_category = models.ForeignKey(
+        CRARentalExpenseCategory,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="allocation_rules",
+        help_text="Applies to expenses in this CRA category. Blank + no budget category = property default.",
+    )
+    budget_category = models.ForeignKey(
+        Category,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="allocation_rules",
+        help_text="Finer grain: applies to expenses in this budget category (e.g. Foxview Hydro).",
+    )
+    jenna_business_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        help_text="Percent (0–100) attributable to Jenna's business, taken off the top.",
+    )
+    rental_pct_of_remainder = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("50.00"),
+        help_text="Percent (0–100) of what's left after the business share that is rental; the rest is personal.",
+    )
+    note = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Shown on the tax summary so the split can be explained/back-calculated.",
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["property__name", "cra_category__sort_order", "budget_category__name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["property", "cra_category", "budget_category"],
+                name="uniq_alloc_rule_per_property_scope",
+            )
+        ]
+
+    @builtin_property
+    def is_property_default(self):
+        return self.cra_category_id is None and self.budget_category_id is None
+
+    @builtin_property
+    def scope_label(self):
+        if self.budget_category_id:
+            return self.budget_category.name
+        if self.cra_category_id:
+            return self.cra_category.name
+        return "Default (all other expenses)"
+
+    def __str__(self):
+        return (
+            f"{self.property.name} – {self.scope_label}: "
+            f"{self.jenna_pct:.0f}/{self.personal_pct:.0f}/{self.rental_pct:.0f}"
+        )
+
+
 class MonthEndClose(models.Model):
     """
     Represents a closed month with locked transactions and financial snapshots.

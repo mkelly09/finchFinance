@@ -524,33 +524,10 @@
           </table>
         </div>
 
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="step" value="2">
-          <input type="hidden" name="month" value="{{ month }}">
-          <input type="hidden" name="save_excess" value="1">
-          <input type="hidden" name="excess_amount" value="{{ excess_to_save }}">
-
-          <div class="mb-3">
-            <label for="excess_account" class="form-label">
-              <strong>Save ${{ excess_to_save|floatformat:2|intcomma }} to which withholding account?</strong>
-            </label>
-            <select class="form-select" name="excess_account" id="excess_account" required>
-              <option value="">Select account...</option>
-              {% for account in withholding_accounts %}
-              <option value="{{ account.id }}">{{ account.name }} ({{ account.institution }})</option>
-              {% endfor %}
-            </select>
-            <div class="form-text">
-              This will create/contribute to an "Excess/Surplus" bucket in the selected account.
-            </div>
-          </div>
-
-          <div class="d-flex justify-content-between">
-            <a href="?step=1" class="btn btn-outline-secondary finch-btn">← Back</a>
-            <button type="submit" class="btn btn-primary finch-btn">Save & Continue →</button>
-          </div>
-        </form>
+        <div class="form-text">
+          For information only — closing the month doesn't move this anywhere.
+          Set it aside yourself if you want to, from the Withholdings page.
+        </div>
       </div>
     </div>
     {% else %}
@@ -600,12 +577,12 @@
         </table>
       </div>
     </div>
+    {% endif %}
 
     <div class="wizard-actions">
       <a href="?step=1" class="btn btn-outline-secondary finch-btn">← Back</a>
       <a href="?step=3&month={{ month }}" class="btn btn-primary finch-btn">Continue →</a>
     </div>
-    {% endif %}
   </div>
   {% endif %}
 

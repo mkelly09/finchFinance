@@ -144,6 +144,15 @@
   .fin-box.expense .fin-value { color: #dc3545; }
   .fin-box.net     .fin-value { color: #495057; }
 
+  /* Three-way split row for mixed-use properties */
+  .alloc-row { margin-bottom: 6px; }
+  .alloc-row .fin-box { background: #fdfdfe; }
+  .alloc-note {
+    font-size: 0.75rem;
+    color: #6c757d;
+    margin-bottom: 16px;
+  }
+
   /* Actions */
   .property-actions {
     display: flex;
@@ -271,6 +280,29 @@
               <div class="fin-value">${{ row.net_total|floatformat:0|intcomma }}</div>
             </div>
           </div>
+
+          <!-- Mixed-use split of the CRA-categorized (deductible) expenses -->
+          {% if row.has_allocation_rules %}
+          <div class="financials-row alloc-row">
+            <div class="fin-box">
+              <div class="fin-label">Jenna's Business</div>
+              <div class="fin-value">${{ row.alloc_jenna|floatformat:0|intcomma }}</div>
+            </div>
+            <div class="fin-box">
+              <div class="fin-label">Personal</div>
+              <div class="fin-value">${{ row.alloc_personal|floatformat:0|intcomma }}</div>
+            </div>
+            <div class="fin-box expense">
+              <div class="fin-label">Rental (deductible)</div>
+              <div class="fin-value">${{ row.alloc_rental|floatformat:0|intcomma }}</div>
+            </div>
+          </div>
+          <div class="alloc-note">
+            Split of CRA-categorized expenses per this property's
+            <a href="{% url 'rental_tax_allocation_rules' row.property.id %}">allocation rules</a>
+            (excludes mortgage principal and uncategorized items).
+          </div>
+          {% endif %}
 
         </div>
       </div>

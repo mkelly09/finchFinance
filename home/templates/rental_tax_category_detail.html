@@ -102,8 +102,14 @@
                 <th class="sortable" data-sort="vendor">Vendor <span class="sort-arrow"></span></th>
                 <th class="sortable" data-sort="rental-unit" style="width: 200px;">Rental Unit <span class="sort-arrow"></span></th>
                 <th class="sortable" data-sort="amount" style="width: 140px;">Amount <span class="sort-arrow"></span></th>
-                <th class="sortable" data-sort="personal" style="width: 160px;">Personal <span class="sort-arrow"></span></th>
-                <th class="sortable" data-sort="rental" style="width: 160px;">Rental <span class="sort-arrow"></span></th>
+                {% if has_allocation_rules %}
+                  <th class="sortable" data-sort="jenna" style="width: 150px;">Jenna's business <span class="sort-arrow"></span></th>
+                {% endif %}
+                <th class="sortable" data-sort="personal" style="width: 150px;">Personal <span class="sort-arrow"></span></th>
+                <th class="sortable" data-sort="rental" style="width: 150px;">Rental <span class="sort-arrow"></span></th>
+                {% if has_allocation_rules %}
+                  <th style="width: 200px;">Rule applied</th>
+                {% endif %}
                 <th class="sortable" data-sort="receipts" style="width: 180px;">Receipts <span class="sort-arrow"></span></th>
               </tr>
             </thead>
@@ -126,8 +132,19 @@
                   <td>{{ e.vendor_name }}</td>
                   <td>{% if e.rental_unit %}{{ e.rental_unit.property.name }} — {{ e.rental_unit.name }}{% else %}—{% endif %}</td>
                   <td><span class="amount-expense">${{ e.amount|floatformat:2|intcomma }}</span></td>
+                  {% if has_allocation_rules %}
+                    <td><span class="amount-expense">${{ e.jenna_portion|floatformat:2|intcomma }}</span></td>
+                  {% endif %}
                   <td><span class="amount-expense">${{ e.personal_portion|floatformat:2|intcomma }}</span></td>
                   <td><strong class="amount-expense">${{ e.rental_portion|floatformat:2|intcomma }}</strong></td>
+                  {% if has_allocation_rules %}
+                    <td class="small text-muted">
+                      {{ e.allocation_rule.scope_label }}
+                      <span class="d-block">
+                        {{ e.allocation_rule.jenna_pct|floatformat:0 }}/{{ e.allocation_rule.personal_pct|floatformat:0 }}/{{ e.allocation_rule.rental_pct|floatformat:0 }}
+                      </span>
+                    </td>
+                  {% endif %}
                   <td onclick="event.stopPropagation();">
                     {% if e.attachments.all %}
                       <div class="d-flex flex-wrap gap-2">
@@ -148,6 +165,21 @@
                 </tr>
               {% endfor %}
             </tbody>
+            <tfoot class="table-light">
+              <tr>
+                <th colspan="3">Total ({{ cra_category.name }})</th>
+                <th>${{ cat_totals.raw|floatformat:2|intcomma }}</th>
+                {% if has_allocation_rules %}
+                  <th>${{ cat_totals.jenna|floatformat:2|intcomma }}</th>
+                {% endif %}
+                <th>${{ cat_totals.personal|floatformat:2|intcomma }}</th>
+                <th>${{ cat_totals.rental|floatformat:2|intcomma }}</th>
+                {% if has_allocation_rules %}
+                  <th></th>
+                {% endif %}
+                <th></th>
+              </tr>
+            </tfoot>
           </table>
         </div>
       {% else %}
@@ -450,6 +482,19 @@
 
   // Initialize sorting for the expense table
   document.addEventListener('DOMContentLoaded', function() {
+    // Column indices shift when the Jenna's-business / Rule columns are shown
+    {% if has_allocation_rules %}
+    initTableSorting('expense-table', {
+      date: (row) => parseDate(getCellText(row, 0)),
+      vendor: (row) => getCellText(row, 1),
+      'rental-unit': (row) => getCellText(row, 2),
+      amount: (row) => parseCurrency(getCellText(row, 3)),
+      jenna: (row) => parseCurrency(getCellText(row, 4)),
+      personal: (row) => parseCurrency(getCellText(row, 5)),
+      rental: (row) => parseCurrency(getCellText(row, 6)),
+      receipts: (row) => countReceipts(row, 8)
+    });
+    {% else %}
     initTableSorting('expense-table', {
       date: (row) => parseDate(getCellText(row, 0)),
       vendor: (row) => getCellText(row, 1),
@@ -459,6 +504,7 @@
       rental: (row) => parseCurrency(getCellText(row, 5)),
       receipts: (row) => countReceipts(row, 6)
     });
+    {% endif %}
   });
 </script>
 
