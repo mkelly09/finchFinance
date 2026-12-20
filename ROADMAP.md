@@ -125,6 +125,15 @@ review doc (2026-12-20) linked from the Claude project.
   move with contributions now (Sunlife and Manulife unchanged Oct to Nov, WS RRSP exactly +$1,000 a month).
 - [ ] **FF-19 Import hygiene.** *(Data safety)* `transaction.atomic` around import save, decode CSV up front,
   duplicate match on date + amount + account with a confirm step; CIBC joint parser; multi-file upload.
+- [ ] **FF-38 Import from a screenshot of the bank ledger.** *(Feature)* On an account page, paste or upload a screenshot of
+  the bank's online ledger. The site sends it to the Claude API (a Haiku model, about US$0.0006 a screenshot) to read
+  date, description and amount per row, skipping pending transactions. A preview marks each row **New** or **Already
+  entered** (same account + date + amount, fuzzy description match); Mike ticks rows and imports. Reuse the CSV import's
+  row handling and duplicate check (today inline in `import_transactions` in `views.py`; pull it into a shared helper)
+  so category rules, transfer detection and import batches work the same. API key from an env var on prod (Mike tops
+  up ~$20 and sets a monthly spend limit in the Anthropic console); no key set means the feature is hidden.
+  *Privacy:* screenshots go to Anthropic. Decided against a local model (server too weak) and text copy-paste for now.
+  *Works best after:* FF-19 (atomic import, date + amount + account duplicate match).
 - [ ] **FF-20 Month-end checklist step.** *(Feature)* Before closing: possible duplicates, Misc items over $100,
   rental expenses without receipts, accounts not reconciled, reimbursements outstanding.
 - [ ] **FF-21 Real savings figure.** *(Insight)* Dashboard + close show income minus true spending (excluding mortgage
