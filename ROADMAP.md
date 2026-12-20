@@ -146,11 +146,16 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-26 12-month cash-flow forecast** *(Insight)* from recurring items and bucket schedules.
 - [ ] **FF-28 Split Miscellaneous** *(Insight)* (~$4.3k/month): cycling and fitness, home and maintenance, Amazon/household.
 - [ ] **FF-29 Subscriptions page:** *(Insight)* recurring vendors, annual cost, new ones and price changes. Builds on FF-15.
-- [ ] **FF-30 Registered accounts:** *(Feature)* TFSA/RRSP room, contributions this year, RRSP deadline.
+- [ ] **FF-30 Registered accounts: TFSA/RRSP room tracker.** *(Feature)* Enter each person's CRA contribution room once a
+  year (from CRA My Account / Notice of Assessment); the app subtracts contributions as they're recorded (transfers into
+  TFSA/RRSP accounts, e.g. the $43,032.76 moved into Wealthsimple TFSA Savings) and shows room left, contributions this
+  year and the RRSP deadline. Warns before a transfer would over-contribute. TFSA withdrawals add room back on Jan 1.
 - [ ] **FF-31 Activity filters and search** *(Feature)* (account, category, tag, date range, amount, text).
 - [ ] **FF-32 Year-in-review report** *(Insight)* (2026 is the first full year).
 - [ ] **FF-33 AI features.** *(Insight)* In this order: (a) suggest categories for vendors with no rule (after FF-16);
-  (b) monthly insight note after each close; (c) "ask your data" chat. Uses the Claude API; send summaries, not raw statements.
+  (b) monthly insight note after each close; (c) **Ask your finances:** type a plain-language question (e.g. "what did we
+  spend on Foxview utilities this year?") and get an answer from your own data via the Claude API, reusing FF-38's API key
+  setup (hidden when no key is set). Send summaries and query results, not raw statements.
 - [ ] **FF-34 Structural cleanup:** *(Cleanup)* split `views.py` by area once FF-06 tests exist; move hardcoded household values
   (e.g. the $4,000 Jenna expectation) to settings; remove one-off scripts and commands; fix `Income` quirks and the duplicate `CategoryForm` in `views.py`
   (duplicate `rental_unit`, `taxable` override); drop or auto-fill Location.
