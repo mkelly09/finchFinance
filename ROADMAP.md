@@ -58,6 +58,8 @@ review doc (2026-12-20) linked from the Claude project.
   `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS, `CSRF_TRUSTED_ORIGINS=https://finchfinance.ca`,
   `SECURE_PROXY_SSL_HEADER` for Cloudflare, `TIME_ZONE='America/Toronto'`, remove `@csrf_exempt` `update_expense`.
   *Done when:* `manage.py check --deploy` is clean with the prod `.env`.
+  *Status:* code is on branch `ff-01-harden-prod-settings`. Left for prod: set `SECRET_KEY` and
+  `SECURE_SSL_REDIRECT=True` in the prod `.env` (check Nginx's `X-Forwarded-Proto` first), then run the check there.
 - [ ] **FF-02 Protect receipts and logins.** Serve `/media/` only to logged-in users (login-checked view or
   Nginx `X-Accel-Redirect`); add login rate limiting (e.g. `django-axes`); keep `/admin/` off the public
   hostname or behind Cloudflare Access; one superuser. *Done when:* a receipt URL opened logged-out returns 403.
