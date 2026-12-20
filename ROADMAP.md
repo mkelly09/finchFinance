@@ -69,11 +69,18 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-35 Account ledger disagrees with the live balance.** The running balance on `/accounts/<id>/` starts from the
   Feb 2026 snapshot and counts recorded transactions only, so it misses balances typed in by hand before FF-03. It also
   lists both a split transfer and its parts. Re-base it on a bank-verified balance per account.
+- [ ] **FF-36 January close leaves out Foxview.** Foxview's mortgage started Jan 30 but the app treats it as owned
+  from Feb 1, so the Jan 2026 net worth snapshot skips it and the history shows a +$348,537 jump into February (really
+  about +$47K once Foxview counts from Jan 30). Count Foxview from Jan 30 and rebuild the January snapshot (TFSA/RRSP
+  also need moving from Liquid to Investments there). Also fix the Mar, Apr, Jun and Jul snapshots, whose property
+  totals are about $1,150 too high (e.g. $1,626,151.81 instead of $1,625,000).
 
 ### Next: correct numbers, less typing
 
 - [ ] **FF-12 Track the TD Visa as a credit card.** Account type Credit card, balance tracking on, card payments
   (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
+  *Watch out:* net worth (live and month-end close) puts every non-retirement account in Liquid, credit cards included,
+  and then counts card debt again as a liability. Leave credit cards out of Liquid so the card isn't counted twice.
 - [ ] **FF-13 Split Wealthsimple Cash into the new savings accounts.** Mike moved the Wedding bucket
   ($43,032.76) to **Wealthsimple TFSA Savings** and the rest ($53,514.79) to **Wealthsimple Savings**, so WS Cash
   is now about empty. Add both accounts (withholding accounts, balance tracking on), record the two moves as
@@ -109,6 +116,15 @@ review doc (2026-12-20) linked from the Claude project.
   Lines tick off as matching transactions arrive, like the spreadsheet's "x" and green cells. Reuse the
   `ForecastWorksheet` table for saved state; delete the old worksheet UI. *Works best after:* FF-12 (card balance),
   FF-17 (bucket funding), FF-25 (expected items); a first version can use typed amounts for those.
+- [ ] **FF-37 Net worth page says the same thing everywhere.** The live section counts the TFSA as Liquid, the history
+  table counts it as Investments (same label, $103K apart); pick one meaning. Show a "valued <date>" label next to each
+  property's market value (Mike revalues roughly every 5 years) and remove the FF-11 "over a year old" revaluation
+  prompt. Record account balances in the month-end close as of month-end, not on the day the close is run (closes
+  happen up to two weeks into the next month). Show the asset-allocation pie by equity as well as gross value.
+- [ ] **FF-27 Net worth explained** (moved up from Later)**:** each month's change split into cash saved, investment
+  contributions, market return, mortgage principal and property value (e.g. Nov 2026: +$16,001 = +$7,983 cash,
+  +$4,500 investments, +$3,518 principal). One investment-update form at month end, since the RRSP/TFSA balances only
+  move with contributions now (Sunlife and Manulife unchanged Oct to Nov, WS RRSP exactly +$1,000 a month).
 - [ ] **FF-19 Import hygiene.** `transaction.atomic` around import save, decode CSV up front,
   duplicate match on date + amount + account with a confirm step; CIBC joint parser; multi-file upload.
 - [ ] **FF-20 Month-end checklist step.** Before closing: possible duplicates, Misc items over $100,
@@ -123,7 +139,6 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-24 Bucket goals with due dates**, over-funding and shortfall alerts.
 - [ ] **FF-25 Recurring and expected items** (rent, mortgages, subscriptions, Jenna's contribution); import marks them matched.
 - [ ] **FF-26 12-month cash-flow forecast** from recurring items and bucket schedules.
-- [ ] **FF-27 Net worth explained:** savings vs principal vs market return vs property value; one investment-update form at month end.
 - [ ] **FF-28 Split Miscellaneous** (~$4.3k/month): cycling and fitness, home and maintenance, Amazon/household.
 - [ ] **FF-29 Subscriptions page:** recurring vendors, annual cost, new ones and price changes. Builds on FF-15.
 - [ ] **FF-30 Registered accounts:** TFSA/RRSP room, contributions this year, RRSP deadline.
