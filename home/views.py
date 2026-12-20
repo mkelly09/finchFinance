@@ -5920,18 +5920,21 @@ def month_end_wizard(request):
     from django.core.management import call_command
     from .models import MonthEndClose, AccountSnapshot, NetWorthSnapshot, RentalProperty, PropertyValueSnapshot
 
-    def _property_components():
-        """Gross property + per-property breakdown for all active properties
-        that have a market value. Returns (property_value, property_mortgage,
-        rows) where rows is a list of dicts per property."""
+    def _property_components(as_of):
+        """Gross property + per-property breakdown, with mortgages as of the given
+        date, for all active properties owned by then that have a market value.
+        Returns (property_value, property_mortgage, rows) where rows is a list of
+        dicts per property."""
         property_value = Decimal('0')
         property_mortgage = Decimal('0')
         rows = []
         for prop in RentalProperty.objects.filter(is_active=True):
             if prop.estimated_value is None:
                 continue
+            mortgage_balance = prop.mortgage_balance_as_of(as_of)
+            if mortgage_balance is None:
+                continue  # not owned yet
             market_value = prop.estimated_value
-            mortgage_balance = prop.total_mortgage_balance or Decimal('0')
             equity = market_value - mortgage_balance
             property_value += market_value
             property_mortgage += mortgage_balance
@@ -6317,7 +6320,7 @@ def month_end_wizard(request):
                 liquid_assets += balance
 
         # Property: gross market value as asset, mortgage as liability.
-        property_value, property_mortgage, property_rows = _property_components()
+        property_value, property_mortgage, property_rows = _property_components(month_last_day)
         credit_card_debt = _credit_card_debt()
         total_liabilities = property_mortgage + credit_card_debt
 
@@ -6467,7 +6470,7 @@ def month_end_wizard(request):
                         liquid_assets += balance
 
                 # Property: gross market value as asset, mortgage as liability.
-                property_value, property_mortgage, property_rows = _property_components()
+                property_value, property_mortgage, property_rows = _property_components(month_last_day)
                 credit_card_debt = _credit_card_debt()
                 total_liabilities = property_mortgage + credit_card_debt
 
@@ -6686,6 +6689,7 @@ def net_worth_tracker(request):
                 'investment_assets': snapshot.investment_assets,
                 'property_value': snapshot.property_value,
                 'property_mortgage': snapshot.property_mortgage,
+                'property_equity': snapshot.property_value - snapshot.property_mortgage,
                 'credit_card_debt': snapshot.credit_card_debt,
                 'liabilities': snapshot.liabilities,
                 'total_net_worth': snapshot.total_net_worth,
@@ -6809,20 +6813,11 @@ def net_worth_tracker(request):
 
         for month in timeline:
             last_day = date(month.year, month.month, monthrange(month.year, month.month)[1])
-            # Reconstruct mortgage balance as of month-end.
-            bal = Decimal('0')
-            has_started = False
-            for m in mortgages:
-                start = m.origination_date or m.tracking_start_date
-                if start and date(start.year, start.month, 1) > month:
-                    continue  # property/mortgage not owned yet this month
-                mb = m.principal_balance_as_of(last_day)
-                if mb is not None:
-                    bal += mb
-                    has_started = True
+            # Mortgage balance as of month-end (None if not owned yet).
+            bal = prop.mortgage_balance_as_of(last_day)
 
             labels.append(month.strftime('%b %Y'))
-            if has_started:
+            if bal is not None:
                 mortgage_series.append(float(bal))
                 principal_paid_series.append(float(base_principal - bal))
             else:
@@ -6837,12 +6832,20 @@ def net_worth_tracker(request):
             else:
                 equity_series.append(None)
 
+        # Growth since the first month with an equity figure.
+        known = [(label, value) for label, value in zip(labels, equity_series) if value is not None]
+        equity_gain = known[-1][1] - known[0][1] if len(known) > 1 else None
+        equity_gain_since = known[0][0] if known else None
+
         property_charts.append({
             'name': prop.name,
             'labels': labels,
             'mortgage_series': mortgage_series,
             'principal_paid_series': principal_paid_series,
             'equity_series': equity_series,
+            'principal_paid': next((v for v in reversed(principal_paid_series) if v is not None), None),
+            'equity_gain': equity_gain,
+            'equity_gain_since': equity_gain_since,
             'current_market_value': prop.estimated_value,
             'current_mortgage': prop.total_mortgage_balance,
             'current_equity': prop.equity,
@@ -6855,7 +6858,6 @@ def net_worth_tracker(request):
             'name': pc['name'],
             'labels': pc['labels'],
             'mortgage': pc['mortgage_series'],
-            'principal_paid': pc['principal_paid_series'],
             'equity': pc['equity_series'],
         }
         for pc in property_charts
@@ -6885,6 +6887,7 @@ def net_worth_tracker(request):
         'liquid_assets': liquid_assets,
         'retirement_assets': retirement_assets,
         'total_property_value': total_property_value,
+        'total_property_equity': total_property_equity,
         'liquid_accounts': liquid_accounts,
         'retirement_accounts': retirement_accounts,
 
@@ -6918,6 +6921,7 @@ def net_worth_tracker(request):
         'chart_property': chart_property,
         'chart_liabilities': chart_liabilities,
         'property_charts': property_charts,
+        'properties_needing_valuation': [p for p in active_props if p.needs_valuation],
         'property_charts_json': property_charts_json,
     }
 
