@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container">
+  <div class="row justify-content-center align-items-center" style="min-height: 70vh;">
+    <div class="col-md-5 col-lg-4">
+      <div class="finch-card">
+        <div class="finch-card-header gradient-purple text-center">
+          <h3 class="mb-0">🐦 Finch Finance</h3>
+        </div>
+        <div class="text-center">
+          <h5>Too many failed sign-ins</h5>
+          <p class="text-muted">Password sign-in is paused for 15 minutes. You can still use Face ID or a passkey.</p>
+          <a href="{% url 'login' %}" class="btn btn-outline-secondary w-100">Back to sign in</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
