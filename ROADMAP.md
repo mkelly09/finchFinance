@@ -86,8 +86,15 @@ review doc (2026-12-20) linked from the Claude project.
   Use month-end balances, backfill earlier months from the amortization, and prompt for a market value update yearly.
 - [ ] **FF-12 Track the TD Visa as a credit card.** Account type Credit card, balance tracking on, card payments
   (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
-- [ ] **FF-13 Add Wealthsimple Savings account.** Part of WS Cash moved to WS Savings for a better rate (Notion).
-  Add the account, decide which buckets now live there, and make bucket balances per-account correct.
+- [ ] **FF-13 Split Wealthsimple Cash into the new savings accounts.** Mike moved the Wedding bucket
+  ($43,032.76) to **Wealthsimple TFSA Savings** and the rest ($53,514.79) to **Wealthsimple Savings**, so WS Cash
+  is now about empty. Add both accounts (withholding accounts, balance tracking on), record the two moves as
+  transfers, and point each bucket at its new account (Wedding → TFSA Savings, all other WS Cash buckets → WS Savings).
+  *Design point:* bucket balances are derived from transfers to and from the bucket's own account, so simply changing
+  a bucket's account drops its history. Either let a bucket follow its money across accounts (count tagged transfers
+  between two withholding accounts as a move, not a contribution or payout) or close out the old account's buckets
+  with tagged transfers. *Done when:* every bucket shows the same balance as before the move, and the two new
+  accounts' bucket totals match their real balances.
 - [ ] **FF-14 One shared bucket-balance function.** Retire the legacy WithholdingTransaction ledger; fix the
   Bank Accounts "unallocated" column and `WithholdingCategory.balance`, which still read it.
 - [ ] **FF-15 Vendor aliases (fix vendor spellings).** Vendor table with aliases so "NOTION LABS",
@@ -97,9 +104,23 @@ review doc (2026-12-20) linked from the Claude project.
   that table (Notion). Builds on FF-15.
 - [ ] **FF-17 One-click bucket funding.** "Fund buckets" screen: every bucket with its monthly target, tick and
   adjust, create all transfers at once; mirror in Wealthsimple (Notion).
-- [ ] **FF-18 Simple month-end estimate (replace Forecast).** The Forecast tab goes unused; Mike uses a simple
-  spreadsheet instead. Rebuild Forecast to match that spreadsheet's layout, then retire the old worksheet.
-  *Needs:* a copy or screenshot of the spreadsheet.
+- [ ] **FF-18 Month-end cash plan (replaces Forecast).** The Forecast tab goes unused; Mike runs this
+  spreadsheet instead (screenshots shared 2026-12-20). Rebuild it in the app, one page per month, saved:
+  1. **Cash now:** TD chequing balance (from tracking).
+  2. **Still coming in this month:** each expected inflow not yet received (both rents, pay 1 and pay 2, business
+     reimbursements, trip reimbursements), editable, ticked off automatically when the income lands.
+  3. **Still going out:** remaining spend per budget category (limit minus spent so far: groceries, gas,
+     restaurants, bills), the credit card full balance, one-offs added by hand (e.g. Christmas gifts), and the
+     next month's first-of-month items that hit chequing early (Arnprior mortgage interest and principal, property
+     tax and rental income tax set-asides).
+  4. **Bucket funding:** each bucket's monthly target (RRSP, TFSA, Vacation, Jazz Dog, Big Expense, Foxview Winter
+     Utils, Baby Fund…), ticked when the transfer is made.
+  5. **Result:** delta = cash now + inflows − outflows − bucket funding; **gap to buffer** = delta − buffer
+     (buffer $8,500, a setting); savings target ($6,000, a setting) and how much of the gap is left to place, with a
+     one-click "send to bucket" for the surplus.
+  Lines tick off as matching transactions arrive, like the spreadsheet's "x" and green cells. Reuse the
+  `ForecastWorksheet` table for saved state; delete the old worksheet UI. *Works best after:* FF-12 (card balance),
+  FF-17 (bucket funding), FF-25 (expected items); a first version can use typed amounts for those.
 - [ ] **FF-19 Import hygiene.** `transaction.atomic` around import save, decode CSV up front,
   duplicate match on date + amount + account with a confirm step; CIBC joint parser; multi-file upload.
 - [ ] **FF-20 Month-end checklist step.** Before closing: possible duplicates, Misc items over $100,
