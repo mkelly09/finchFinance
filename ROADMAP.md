@@ -1,0 +1,173 @@
+# finchFinance Roadmap
+
+> **Source of truth for planning.** Ideas, bugs and priorities are discussed in the Claude project, then
+> recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
+> update it when something ships. Keep entries short; link commits or PRs when done.
+>
+> Last updated: 2026-12-20 (phased plan from the full code + usage review and the Notion Inbox).
+
+---
+
+## 1. What the app is
+
+A self-hosted Django personal/household finance tracker for Mike and Jenna. It does monthly
+budgeting by category, tracks bank/credit balances, manages "withholding" buckets (money set aside
+for future bills, taxes, savings), runs a monthly close with snapshots, tracks net worth, and handles
+rental property accounting through to an accountant-ready CRA tax export.
+
+**Stack:** Django (requirements pin `>=4.2,<5.0`), SQLite, Bootstrap/vanilla JS templates, Gunicorn +
+Nginx + Whitenoise, passkey (WebAuthn) login, PWA manifest for phone use.
+
+**Where it runs:** Ubuntu 22.04 VM (bhyve) on the home TrueNAS box, app at `/opt/finchfinance`,
+Gunicorn as a systemd service behind Nginx. Deploy by SSHing in and running `sudo /opt/finchfinance/deploy.sh`.
+`pull_prod.sh` copies the prod SQLite DB and media down to the dev machine. **Live on the internet at
+finchfinance.ca through a Cloudflare Tunnel** (see Notion page for VM/network notes; credentials are not kept here).
+
+**Code layout:** almost everything lives in the `home` app: `models.py` (~1.7k lines, 30 models),
+`views.py` (~7k lines, ~50 views), one template per page, `allocation.py` (rental expense split engine),
+and a few management commands.
+
+## 2. What's built
+
+| Area | What exists | Main views/URLs |
+|---|---|---|
+| Budget dashboard | Category targets vs spending, progress bars, withholding bucket balances, monthly health card | `/` (`category_progress`) |
+| Activity | Add/edit/delete expenses, income, transfers, balance adjustments; receipt uploads; redirect back with prefilled form + highlighted row | `/activity/` (`dashboard`) and `*/edit/` routes |
+| Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
+| Accounts | Bank/credit accounts, balance history, manual balance adjustments | `/bank-accounts/`, `/accounts/<id>/` |
+| CSV import | TD chequing / TD Aeroplan Visa CSV import with vendor-to-category rules, transfer detection, review table, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
+| Withholdings | Bucket balances derived from transfers and bucket-funded expenses, bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
+| Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm). Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
+| Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate | `/month-forecast/` |
+| Net worth | Live net worth, history from close snapshots, 1M/3M/6M/YTD/1Y trend tiles, per-property mortgage paydown and equity charts | `/net-worth/` |
+| Rental properties | Properties, units, mortgages (amortization, historical balance by year), CRA expense categories, three-way allocation rules (business / personal / rental), tax summary, CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
+| Auth & profile | Login required everywhere, passkeys, user profile | `/profile/`, `/webauthn/...` |
+| Mobile | Responsive tables, PWA install, camera capture for receipts | |
+
+## 3. Plan: Now, Next, Later
+
+Work goes top to bottom. Each item is one Claude Code session and one PR, with an ID to use in
+branch names and commit messages (e.g. `ff-03-balance-edits`). Pick the top unticked item in
+**Now**; when Now is empty, promote the top of **Next**. Phase order: make it safe (it is live on the
+internet), make the numbers trustworthy, cut manual work, then add insight. Full reasoning is in the
+review doc (2026-12-20) linked from the Claude project.
+
+### Now: safe and trustworthy
+
+- [ ] **FF-01 Harden prod settings.** `DEBUG` defaults to False, no committed `SECRET_KEY` fallback,
+  `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS, `CSRF_TRUSTED_ORIGINS=https://finchfinance.ca`,
+  `SECURE_PROXY_SSL_HEADER` for Cloudflare, `TIME_ZONE='America/Toronto'`, remove `@csrf_exempt` `update_expense`.
+  *Done when:* `manage.py check --deploy` is clean with the prod `.env`.
+- [ ] **FF-02 Protect receipts and logins.** Serve `/media/` only to logged-in users (login-checked view or
+  Nginx `X-Accel-Redirect`); add login rate limiting (e.g. `django-axes`); keep `/admin/` off the public
+  hostname or behind Cloudflare Access; one superuser. *Done when:* a receipt URL opened logged-out returns 403.
+- [ ] **FF-03 Balances follow edits.** Signals ignore edits, so changing an amount, date or account drifts
+  `current_balance`. Apply the difference on edit (pre_save) or recompute per account; make the balance field
+  read-only on the Accounts form (changes go through a BalanceAdjustment). Then run `recalculate_balances`.
+  *Done when:* tests cover create/edit/delete for each transaction type.
+- [ ] **FF-04 Enforce the month-end lock + reopen flow.** Every add/edit/delete/import path checks `is_locked`;
+  a Reopen button records who/why. (Jan and Jun 2026 changed by ~$2.5k each after close.)
+- [ ] **FF-05 Stop cascading deletes.** `Expense.category` and other money FKs to `PROTECT`; UI offers archive
+  instead of delete for categories, accounts and buckets.
+- [ ] **FF-06 Test harness + CI.** `home/tests/` with factories, a GitHub Action running tests on every PR.
+  Start with bucket balances, signals, allocation, month-end totals, TD CSV parsing. Delete stray `home/test.py`.
+- [ ] **FF-07 Upgrade to Django 5.2 LTS** (4.2 support ended April 2026). Pin exact versions in `requirements.txt`.
+- [ ] **FF-08 Get financial data out of git.** Add `backups/` and `import_statements/` to `.gitignore`,
+  `git rm --cached` them; month-end zips write to a TrueNAS path set in `.env`. Decide on history scrub.
+- [ ] **FF-09 Nightly off-box backup + restore test.** SQLite `.backup` + `media/` to the TrueNAS pool via cron.
+- [ ] **FF-10 Dev/ops quality of life.** `pull_prod.sh <vm-ip>` takes the IP as an argument and backs up the
+  local `db.sqlite3` with a timestamp first; DHCP reservation for the VM (outside the repo).
+
+### Next: correct numbers, less typing
+
+- [ ] **FF-11 Net worth: property equity looks flat.** Close snapshots use the mortgage balance as of the
+  close date, not month-end (Arnprior Sep and Oct snapshots are identical because the Oct 1 payment landed in
+  Sep's), market values have not changed since Feb 2026, and per-property snapshots only start Aug 2026.
+  Use month-end balances, backfill earlier months from the amortization, and prompt for a market value update yearly.
+- [ ] **FF-12 Track the TD Visa as a credit card.** Account type Credit card, balance tracking on, card payments
+  (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
+- [ ] **FF-13 Split Wealthsimple Cash into the new savings accounts.** Mike moved the Wedding bucket
+  ($43,032.76) to **Wealthsimple TFSA Savings** and the rest ($53,514.79) to **Wealthsimple Savings**, so WS Cash
+  is now about empty. Add both accounts (withholding accounts, balance tracking on), record the two moves as
+  transfers, and point each bucket at its new account (Wedding → TFSA Savings, all other WS Cash buckets → WS Savings).
+  *Design point:* bucket balances are derived from transfers to and from the bucket's own account, so simply changing
+  a bucket's account drops its history. Either let a bucket follow its money across accounts (count tagged transfers
+  between two withholding accounts as a move, not a contribution or payout) or close out the old account's buckets
+  with tagged transfers. *Done when:* every bucket shows the same balance as before the move, and the two new
+  accounts' bucket totals match their real balances.
+- [ ] **FF-14 One shared bucket-balance function.** Retire the legacy WithholdingTransaction ledger; fix the
+  Bank Accounts "unallocated" column and `WithholdingCategory.balance`, which still read it.
+- [ ] **FF-15 Vendor aliases (fix vendor spellings).** Vendor table with aliases so "NOTION LABS",
+  "NOTION AWTTHJW" and "Notion" are one vendor; normalise on import and add; one-time merge of existing names (Notion).
+- [ ] **FF-16 Learn category rules from edits.** When a category is changed during import review, save a
+  vendor→category rule; replace the hardcoded `EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES` and rent bands with
+  that table (Notion). Builds on FF-15.
+- [ ] **FF-17 One-click bucket funding.** "Fund buckets" screen: every bucket with its monthly target, tick and
+  adjust, create all transfers at once; mirror in Wealthsimple (Notion).
+- [ ] **FF-18 Month-end cash plan (replaces Forecast).** The Forecast tab goes unused; Mike runs this
+  spreadsheet instead (screenshots shared 2026-12-20). Rebuild it in the app, one page per month, saved:
+  1. **Cash now:** TD chequing balance (from tracking).
+  2. **Still coming in this month:** each expected inflow not yet received (both rents, pay 1 and pay 2, business
+     reimbursements, trip reimbursements), editable, ticked off automatically when the income lands.
+  3. **Still going out:** remaining spend per budget category (limit minus spent so far: groceries, gas,
+     restaurants, bills), the credit card full balance, one-offs added by hand (e.g. Christmas gifts), and the
+     next month's first-of-month items that hit chequing early (Arnprior mortgage interest and principal, property
+     tax and rental income tax set-asides).
+  4. **Bucket funding:** each bucket's monthly target (RRSP, TFSA, Vacation, Jazz Dog, Big Expense, Foxview Winter
+     Utils, Baby Fund…), ticked when the transfer is made.
+  5. **Result:** delta = cash now + inflows − outflows − bucket funding; **gap to buffer** = delta − buffer
+     (buffer $8,500, a setting); savings target ($6,000, a setting) and how much of the gap is left to place, with a
+     one-click "send to bucket" for the surplus.
+  Lines tick off as matching transactions arrive, like the spreadsheet's "x" and green cells. Reuse the
+  `ForecastWorksheet` table for saved state; delete the old worksheet UI. *Works best after:* FF-12 (card balance),
+  FF-17 (bucket funding), FF-25 (expected items); a first version can use typed amounts for those.
+- [ ] **FF-19 Import hygiene.** `transaction.atomic` around import save, decode CSV up front,
+  duplicate match on date + amount + account with a confirm step; CIBC joint parser; multi-file upload.
+- [ ] **FF-20 Month-end checklist step.** Before closing: possible duplicates, Misc items over $100,
+  rental expenses without receipts, accounts not reconciled, reimbursements outstanding.
+- [ ] **FF-21 Real savings figure.** Dashboard + close show income minus true spending (excluding mortgage
+  principal and bucket-funded bills), $ and %, 12-month trend. The current net savings was negative 8 of 11 months.
+
+### Later: insight
+
+- [ ] **FF-22 Reimbursement tracking.** Mark business expenses reimbursable; match reimbursements; show amount owed.
+- [ ] **FF-23 Tags for trips and projects** (Japan, Wedding, Roof) instead of one-off budget categories, with optional funding bucket.
+- [ ] **FF-24 Bucket goals with due dates**, over-funding and shortfall alerts.
+- [ ] **FF-25 Recurring and expected items** (rent, mortgages, subscriptions, Jenna's contribution); import marks them matched.
+- [ ] **FF-26 12-month cash-flow forecast** from recurring items and bucket schedules.
+- [ ] **FF-27 Net worth explained:** savings vs principal vs market return vs property value; one investment-update form at month end.
+- [ ] **FF-28 Split Miscellaneous** (~$4.3k/month): cycling and fitness, home and maintenance, Amazon/household.
+- [ ] **FF-29 Subscriptions page:** recurring vendors, annual cost, new ones and price changes. Builds on FF-15.
+- [ ] **FF-30 Registered accounts:** TFSA/RRSP room, contributions this year, RRSP deadline.
+- [ ] **FF-31 Activity filters and search** (account, category, tag, date range, amount, text).
+- [ ] **FF-32 Year-in-review report** (2026 is the first full year).
+- [ ] **FF-33 AI, in this order:** (a) suggest categories for vendors with no rule (after FF-16);
+  (b) monthly insight note after each close; (c) "ask your data" chat. Uses the Claude API; send summaries, not raw statements.
+- [ ] **FF-34 Structural cleanup:** split `views.py` by area once FF-06 tests exist; move hardcoded household values
+  (e.g. the $4,000 Jenna expectation) to settings; remove one-off scripts and commands; fix `Income` quirks and the duplicate `CategoryForm` in `views.py`
+  (duplicate `rental_unit`, `taxable` override); drop or auto-fill Location.
+
+### Older items still open (from Notion, unconfirmed)
+
+- [ ] Import transactions formatting needs fixing (may be covered by `250807f`; confirm).
+- [ ] Editing withholding bucket targets (modal fixed in `9b1e336`; confirm targets save).
+- [ ] Month-end report: printable summary of a closed month (fold into FF-32 if preferred).
+
+## 4. Recently done
+
+- 2026-09 Three-way mixed-use expense allocation for Foxview; single allocation engine (`4327af1`)
+- 2026-08 Gross property value + mortgage liability on net worth; per-property snapshots (`c52b641`)
+- 2026-07 Dashboard withholding balances now match Withholdings page (`aafed1c`)
+- 2026-07 CSV import review table readability; large-import submit fix (`250807f`)
+- Earlier (Notion "Done"): phone access/PWA, account balance tracking over time, rental tax export with receipts,
+  DB/code backup, transfer transaction type, mortgage details, pure withholding transactions, nav bar fixes, month selector fix.
+
+---
+
+## How to use this file
+
+- **Planning (Claude project):** add new items to section 3 with the next free FF number, in the phase where they belong.
+- **Coding (Claude Code):** before starting, find the item here. When it ships, tick it, move it to
+  "Recently done" with the commit hash, and update section 2 if the feature set changed. Branch names start with the item ID.
+- Notion's old finchFinance task list predates this file and is kept there as history. Notion now shows a
+  read-only mirror of this file, refreshed daily; new ideas from the Notion Inbox arrive here by PR. See `WORKFLOW.md`.
