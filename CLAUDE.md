@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## Workflow
+Follow `WORKFLOW.md`: it says where tasks live (`ROADMAP.md`), who does what, and how Notion is kept in sync.
+
 ## Roadmap
 `ROADMAP.md` is the shared source of truth for what's built, known bugs, in-progress work and next
 features. Read it before starting a task. When you finish one, tick it off, move it to "Recently done"

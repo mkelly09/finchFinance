@@ -114,5 +114,5 @@ Roughly in priority order. Move items up/down here as decisions are made.
 - **Planning (Claude project):** add ideas to section 5, bugs to section 4, with a line of context.
 - **Coding (Claude Code):** before starting, find the item here. When it ships, tick it, move it to
   "Recently done" with the commit hash, and update section 2 if the feature set changed.
-- Notion's finchFinance task list predates this file; treat this file as current and the Notion list as history
-  unless Mike decides otherwise.
+- Notion's old finchFinance task list predates this file and is kept there as history. Notion now shows a
+  read-only mirror of this file, refreshed daily; new ideas from the Notion Inbox arrive here by PR. See `WORKFLOW.md`.
