@@ -54,8 +54,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-05 Stop cascading deletes.** *(Data safety)* `Expense.category` and other money FKs to `PROTECT`; UI offers archive
-  instead of delete for categories, accounts and buckets.
 - [ ] **FF-06 Test harness + CI.** *(Ops)* `home/tests/` with factories, a GitHub Action running tests on every PR.
   Start with bucket balances, signals, allocation, month-end totals, TD CSV parsing. Delete stray `home/test.py`.
 - [ ] **FF-07 Upgrade to Django 5.2 LTS** *(Security)* (4.2 support ended April 2026). Pin exact versions in `requirements.txt`.
@@ -165,6 +163,8 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-05** Categories, accounts and buckets in use can't be deleted (money links are `PROTECT`); the page
+  says what uses them and suggests archiving. Income categories and buckets can be archived (`c816293`).
 - 2026-12 **FF-04** Closed months are locked: amounts, dates, accounts and categories can't change; notes, receipts
   and tax tags still can. Reopen on the Month-End Close page (records who/why); closing again keeps the original
   bank balances. Imports skip closed months (`da7f921`, pop-up messages fixed in `0e27511`). Jan/Jun 2026 drift from before the lock is not corrected.
