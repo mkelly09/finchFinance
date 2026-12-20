@@ -505,7 +505,7 @@ class MonthLockTests(TestCase):
     def test_dashboard_popup_blocks_amount_but_saves_notes(self):
         response = self.popup_edit(amount="41.00")
         self.assertEqual(response.status_code, 400)
-        self.assertIn("March 2026 is closed", response.json()["error"])
+        self.assertTrue(response.json()["error"].startswith("March 2026 is closed"))
         self.assertEqual(self.reload(self.expense).amount, Decimal("40.00"))
 
         response = self.popup_edit(notes="Client dinner")

@@ -2163,7 +2163,8 @@
     if (!container) return;
 
     const toast = document.createElement('div');
-    toast.className = `toast ${type}`;
+    // "show": Bootstrap 5 hides any .toast without it.
+    toast.className = `toast show ${type}`;
 
     const icons = {
       success: '✓',
@@ -2173,16 +2174,17 @@
 
     toast.innerHTML = `
       <div class="toast-icon">${icons[type] || icons.success}</div>
-      <div class="toast-message">${message}</div>
+      <div class="toast-message"></div>
       <button class="toast-close" onclick="dismissToast(this)">×</button>
     `;
 
+    toast.querySelector('.toast-message').textContent = message;
     container.appendChild(toast);
 
-    // Auto-dismiss after 3 seconds
+    // Auto-dismiss: errors stay long enough to read
     setTimeout(() => {
       dismissToast(toast.querySelector('.toast-close'));
-    }, 3000);
+    }, type === 'error' ? 10000 : 3000);
   }
 
   function dismissToast(button) {

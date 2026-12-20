@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from .month_lock import locked_months, month_start as lock_month_start
+from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
 from .forms import TransactionForm, CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
     Expense,
@@ -344,7 +344,7 @@ def dashboard(request):
                 except Exception as e:
                     if is_ajax:
                         return JsonResponse({
-                            'error': f'Error updating expense: {str(e)}'
+                            'error': str(e) if isinstance(e, MonthLockedError) else f'Error updating expense: {str(e)}'
                         }, status=400)
                     raise
 
@@ -437,7 +437,7 @@ def dashboard(request):
                 except Exception as e:
                     if is_ajax:
                         return JsonResponse({
-                            'error': f'Error updating income: {str(e)}'
+                            'error': str(e) if isinstance(e, MonthLockedError) else f'Error updating income: {str(e)}'
                         }, status=400)
                     raise
 
@@ -5577,7 +5577,7 @@ def handle_transfer_update(request, transfer, is_ajax=False):
     except Exception as e:
         if is_ajax:
             return JsonResponse({
-                'error': f'Error updating transfer: {str(e)}'
+                'error': str(e) if isinstance(e, MonthLockedError) else f'Error updating transfer: {str(e)}'
             }, status=400)
         raise
 
