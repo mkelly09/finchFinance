@@ -54,16 +54,11 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-01 Harden prod settings.** `DEBUG` defaults to False, no committed `SECRET_KEY` fallback,
-  `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS, `CSRF_TRUSTED_ORIGINS=https://finchfinance.ca`,
-  `SECURE_PROXY_SSL_HEADER` for Cloudflare, `TIME_ZONE='America/Toronto'`, remove `@csrf_exempt` `update_expense`.
-  *Done when:* `manage.py check --deploy` is clean with the prod `.env`.
-  *Status:* code is on branch `ff-01-harden-prod-settings`. Prod has its own `SECRET_KEY`, and
-  Cloudflare "Always Use HTTPS" is on (2026-12-20). Left: merge, deploy, confirm login at `https://finchfinance.ca`,
-  run the check on prod. Its W008 (`SECURE_SSL_REDIRECT`) warning is expected, since Cloudflare does the redirect.
 - [ ] **FF-02 Protect receipts and logins.** Serve `/media/` only to logged-in users (login-checked view or
   Nginx `X-Accel-Redirect`); add login rate limiting (e.g. `django-axes`); keep `/admin/` off the public
   hostname or behind Cloudflare Access; one superuser. *Done when:* a receipt URL opened logged-out returns 403.
+  *Status:* receipts are done on branch `ff-02-protect-receipts`: served at `/receipts/` after a login check (logged-out
+  visitors go to the login page). Still to do: login rate limiting, `/admin/`, one superuser.
 - [ ] **FF-03 Balances follow edits.** Signals ignore edits, so changing an amount, date or account drifts
   `current_balance`. Apply the difference on edit (pre_save) or recompute per account; make the balance field
   read-only on the Accounts form (changes go through a BalanceAdjustment). Then run `recalculate_balances`.
@@ -158,6 +153,7 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-01** Hardened prod settings: debug off, required secret key, secure cookies, HSTS, Toronto time zone (`b488579`, `bca8b96`)
 - 2026-09 Three-way mixed-use expense allocation for Foxview; single allocation engine (`4327af1`)
 - 2026-08 Gross property value + mortgage liability on net worth; per-property snapshots (`c52b641`)
 - 2026-07 Dashboard withholding balances now match Withholdings page (`aafed1c`)

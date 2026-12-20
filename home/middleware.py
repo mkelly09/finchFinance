@@ -1,5 +1,6 @@
 from django.shortcuts import redirect
 from django.conf import settings
+from django.utils.cache import add_never_cache_headers
 
 EXEMPT_URLS = [
     settings.LOGIN_URL,
@@ -22,5 +23,8 @@ class LoginRequiredMiddleware:
             path = request.path_info
             exempt = any(path.startswith(url) for url in EXEMPT_URLS)
             if not exempt:
-                return redirect(f"{settings.LOGIN_URL}?next={request.path}")
+                response = redirect(f"{settings.LOGIN_URL}?next={request.path}")
+                # Stop Cloudflare caching the login redirect for receipt URLs.
+                add_never_cache_headers(response)
+                return response
         return self.get_response(request)

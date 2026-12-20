@@ -15,7 +15,9 @@ from django import forms
 from django.forms import ModelForm, formset_factory
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST
+from django.views.static import serve as serve_file
 from django.conf import settings
 from django.urls import reverse
 from django.db.models.functions import Coalesce
@@ -4440,6 +4442,14 @@ def import_transactions(request):
         "upload_form": upload_form,
         "recent_batches": recent_batches,
     })
+
+@login_required
+def serve_receipt(request, path):
+    """Serve an uploaded file to a logged-in user."""
+    response = serve_file(request, path, document_root=settings.MEDIA_ROOT)
+    # Cloudflare caches .pdf/.png/.jpg by default, which would expose receipts without a login.
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 def withholding_overview(request):
     """
