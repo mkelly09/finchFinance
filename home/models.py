@@ -45,6 +45,11 @@ class IncomeCategory(models.Model):
         help_text="Default taxable setting for new income entries in this category.",
     )
 
+    is_archived = models.BooleanField(
+        default=False,
+        help_text="Archived items are hidden from menus for new entries but kept in history.",
+    )
+
     default_rental_unit = models.ForeignKey(
         "RentalUnit",
         null=True,
@@ -145,11 +150,16 @@ class WithholdingCategory(models.Model):
 
     account = models.ForeignKey(
         BankAccount,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="withholding_categories",
         limit_choices_to={"is_withholding_account": True},
     )
     name = models.CharField(max_length=100)
+
+    is_archived = models.BooleanField(
+        default=False,
+        help_text="Archived items are hidden from menus for new entries but kept in history.",
+    )
 
     # Optional: how much you aim to contribute each month
     monthly_target = models.DecimalField(
@@ -209,7 +219,7 @@ class WithholdingTransaction(models.Model):
 
     category = models.ForeignKey(
         WithholdingCategory,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="transactions",
     )
     date = models.DateField()
@@ -267,14 +277,14 @@ class ImportBatch(models.Model):
 class Expense(models.Model):
     date = models.DateField(default=dt_date.today)
     vendor_name = models.CharField(max_length=100, default="Unknown Vendor")
-    category = models.ForeignKey(Category, on_delete=models.CASCADE)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT)
     amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     location = models.CharField(max_length=100, default="Ottawa")
     notes = models.TextField(blank=True, default="")
 
     bank_account = models.ForeignKey(
         BankAccount,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="expenses",
@@ -311,7 +321,7 @@ class Expense(models.Model):
     # without faking those payouts as separate WithholdingTransaction rows.
     withholding_category = models.ForeignKey(
         "WithholdingCategory",
-        on_delete=SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="expenses",
@@ -425,7 +435,7 @@ class Transfer(models.Model):
 
     from_account = models.ForeignKey(
         "BankAccount",
-        on_delete=SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="outgoing_transfers",
@@ -434,7 +444,7 @@ class Transfer(models.Model):
 
     to_account = models.ForeignKey(
         "BankAccount",
-        on_delete=SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="incoming_transfers",
@@ -445,7 +455,7 @@ class Transfer(models.Model):
     # a contribution INTO or payout FROM a specific bucket.
     withholding_category = models.ForeignKey(
         "WithholdingCategory",
-        on_delete=SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="transfers",
@@ -542,7 +552,7 @@ class BalanceAdjustment(models.Model):
     """
     bank_account = models.ForeignKey(
         BankAccount,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='balance_adjustments',
         help_text='Account being adjusted',
     )
@@ -598,7 +608,7 @@ class Income(models.Model):
     )
     income_category = models.ForeignKey(
         "IncomeCategory",
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="incomes",
@@ -608,7 +618,7 @@ class Income(models.Model):
     notes = models.TextField(blank=True)
     bank_account = models.ForeignKey(
         BankAccount,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name="incomes",
@@ -1457,7 +1467,7 @@ class AccountSnapshot(models.Model):
     )
     bank_account = models.ForeignKey(
         'BankAccount',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='historical_snapshots'
     )
     balance = models.DecimalField(
@@ -1556,7 +1566,7 @@ class PropertyValueSnapshot(models.Model):
     )
     property = models.ForeignKey(
         'RentalProperty',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='value_snapshots'
     )
     market_value = models.DecimalField(

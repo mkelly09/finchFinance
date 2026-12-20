@@ -182,6 +182,9 @@ AXES_LOCKOUT_TEMPLATE = 'registration/locked_out.html'
 AXES_DISABLE_ACCESS_LOG = True
 
 LOGIN_URL = '/accounts/login/'
+
+# Bootstrap names its red alert "danger", not "error".
+MESSAGE_TAGS = {40: 'danger'}  # messages.ERROR
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
 

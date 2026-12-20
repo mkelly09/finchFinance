@@ -8,11 +8,6 @@
     {{ transfer.date|date:"Y-m-d" }} — {{ transfer.description|default:"(no description)" }} — <span class="amount-transfer">${{ transfer.amount|floatformat:2|intcomma }}</span>
   </p>
 
-  {% if messages %}
-    {% for message in messages %}
-      <div class="alert alert-{{ message.tags }} mb-3">{{ message }}</div>
-    {% endfor %}
-  {% endif %}
 
   <div class="finch-card mb-4">
     <div class="finch-card-header gradient-cyan">
