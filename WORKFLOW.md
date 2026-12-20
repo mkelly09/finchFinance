@@ -43,7 +43,8 @@ project in Claude Desktop, and Claude Code in PyCharm) follows these rules.
 A scheduled Claude task runs every morning and:
 
 1. **Repo → Notion (one way):** copies `ROADMAP.md` from `main` into the "Roadmap (mirror)" section
-   of the Notion finchFinance page, with the commit it came from.
+   of the Notion finchFinance page, with the commit it came from. The mirror leads with a summary table
+   (ID, item, phase, type, status) built from the plan items, so every item needs its *(Type)* tag.
 2. **Notion Inbox → repo:** any new Inbox items are added to `ROADMAP.md` in a small PR for Mike to
    merge, and marked "→ moved to roadmap (PR #n)" in Notion.
 
