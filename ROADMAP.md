@@ -158,7 +158,7 @@ review doc (2026-12-20) linked from the Claude project.
 
 - 2026-12 **FF-04** Closed months are locked: amounts, dates, accounts and categories can't change; notes, receipts
   and tax tags still can. Reopen on the Month-End Close page (records who/why); closing again keeps the original
-  bank balances. Imports skip closed months (`da7f921`). Jan/Jun 2026 drift from before the lock is not corrected.
+  bank balances. Imports skip closed months (`da7f921`, pop-up messages fixed in `0e27511`). Jan/Jun 2026 drift from before the lock is not corrected.
 - 2026-12 **FF-11** Property equity uses month-end mortgage balances and is charted on its own scale (`0e018a4`).
   After deploying, run `backfill_property_snapshots --apply` once on prod to rebuild past closes.
 - 2026-12 **FF-03** Balances follow edits to transactions; bank corrections are entered as the actual balance on the
