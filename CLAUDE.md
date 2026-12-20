@@ -1,8 +1,11 @@
 # CLAUDE.md
 
+## Workflow
+Follow `WORKFLOW.md`: it says where tasks live (`ROADMAP.md`), who does what, and how Notion is kept in sync.
+
 ## Roadmap
 `ROADMAP.md` is the shared source of truth for what's built, known bugs, in-progress work and next
-features. Read it before starting a task. When you finish one, tick it off, move it to "Recently done"
+features. Read it before starting a task; work items are numbered FF-01, FF-02, … in section 3. When you finish one, tick it off, move it to "Recently done"
 with the commit hash, and update the "What's built" table if the feature set changed.
 
 ## Project basics
