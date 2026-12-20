@@ -72,10 +72,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Next: correct numbers, less typing
 
-- [ ] **FF-11 Net worth: property equity looks flat.** Close snapshots use the mortgage balance as of the
-  close date, not month-end (Arnprior Sep and Oct snapshots are identical because the Oct 1 payment landed in
-  Sep's), market values have not changed since Feb 2026, and per-property snapshots only start Aug 2026.
-  Use month-end balances, backfill earlier months from the amortization, and prompt for a market value update yearly.
 - [ ] **FF-12 Track the TD Visa as a credit card.** Account type Credit card, balance tracking on, card payments
   (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
 - [ ] **FF-13 Split Wealthsimple Cash into the new savings accounts.** Mike moved the Wedding bucket
@@ -147,6 +143,8 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-11** Property equity uses month-end mortgage balances and is charted on its own scale (`0e018a4`).
+  After deploying, run `backfill_property_snapshots --apply` once on prod to rebuild past closes.
 - 2026-12 **FF-03** Balances follow edits to transactions; bank corrections are entered as the actual balance on the
   account page (`4c47b34`). `recalculate_balances` was deliberately not run: it discards balances that were typed in by hand.
 - 2026-12 **FF-02** Receipts need a login, failed logins are limited, one superuser (`1d97361`, `a3bfe38`)
