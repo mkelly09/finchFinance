@@ -15,7 +15,6 @@ from django import forms
 from django.forms import ModelForm, formset_factory
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods, require_POST
 from django.conf import settings
 from django.urls import reverse
@@ -4441,46 +4440,6 @@ def import_transactions(request):
         "upload_form": upload_form,
         "recent_batches": recent_batches,
     })
-
-@csrf_exempt
-def update_expense(request):
-    """
-    Legacy endpoint still referenced in urls.py.
-    Keep it working (and updated) even if the dashboard modal is the main flow.
-    """
-    if request.method != "POST":
-        return HttpResponseBadRequest("Invalid method")
-
-    expense_id = request.POST.get("id")
-    try:
-        expense = Expense.objects.get(id=expense_id)
-    except Expense.DoesNotExist:
-        return HttpResponseBadRequest("Expense not found")
-
-    if "delete" in request.POST:
-        expense.delete()
-    else:
-        expense.date = request.POST.get("date")
-        expense.vendor_name = request.POST.get("vendor_name")
-        expense.category = get_object_or_404(Category, id=request.POST.get("category_id"))
-        expense.location = request.POST.get("location", "Ottawa")
-        expense.amount = request.POST.get("amount")
-        expense.notes = request.POST.get("notes", "")
-
-        # ✅ Optional rental fields if caller sends them
-        rental_unit_id = (request.POST.get("rental_unit") or "").strip()
-        expense.rental_unit = get_object_or_404(RentalUnit, pk=rental_unit_id) if rental_unit_id else None
-
-        cra_category_id = (request.POST.get("cra_category") or "").strip()
-        expense.cra_category = get_object_or_404(CRARentalExpenseCategory, pk=cra_category_id) if cra_category_id else None
-
-        pct_str = (request.POST.get("rental_business_use_pct") or "").strip()
-        expense.rental_business_use_pct = Decimal(pct_str) if pct_str else None
-
-        expense.save()
-
-    selected_month = request.GET.get("month") or expense.date.strftime("%Y-%m")
-    return redirect(f"/?month={selected_month}")
 
 def withholding_overview(request):
     """

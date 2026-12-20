@@ -14,7 +14,6 @@ urlpatterns = [
     path("income-category/<int:pk>/", views.income_category_income_list, name="income_category_income_list"),
 
     path("categories/", views.category_list, name="category_list"),
-    path("update-expense/", views.update_expense, name="update_expense"),
     path("bank-accounts/", views.bank_accounts, name="bank_accounts"),
     path("accounts/<int:account_id>/", views.bank_account_detail, name="bank_account_detail"),
     path("accounts/<int:account_id>/adjust-balance/", views.create_balance_adjustment, name="create_balance_adjustment"),
