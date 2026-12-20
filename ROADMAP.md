@@ -57,8 +57,9 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-02 Protect receipts and logins.** Serve `/media/` only to logged-in users (login-checked view or
   Nginx `X-Accel-Redirect`); add login rate limiting (e.g. `django-axes`); keep `/admin/` off the public
   hostname or behind Cloudflare Access; one superuser. *Done when:* a receipt URL opened logged-out returns 403.
-  *Status:* receipts are done on branch `ff-02-protect-receipts`: served at `/receipts/` after a login check (logged-out
-  visitors go to the login page). Still to do: login rate limiting, `/admin/`, one superuser.
+  *Status:* receipts are live (`1d97361`): served at `/receipts/` after a login check. Login limit is on branch
+  `ff-02-login-limit`: 5 wrong passwords locks that address out for 15 minutes. `/admin/` stays reachable (Mike uses it);
+  logged-out visitors are sent to the main login page, so the limit covers it. Still to do: one superuser.
 - [ ] **FF-03 Balances follow edits.** Signals ignore edits, so changing an amount, date or account drifts
   `current_balance`. Apply the difference on edit (pre_save) or recompute per account; make the balance field
   read-only on the Accounts form (changes go through a BalanceAdjustment). Then run `recalculate_balances`.
