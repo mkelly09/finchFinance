@@ -21,7 +21,9 @@ from django.views.static import serve as serve_file
 from django.conf import settings
 from django.urls import reverse
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
+from .month_lock import locked_months, month_start as lock_month_start
 from .forms import TransactionForm, CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
     Expense,
@@ -4416,6 +4418,30 @@ def import_transactions(request):
                 transfer_objs.append(transfer)
                 created_transfers += 1
 
+        # Rows dated in a closed month are left out (the month lock would refuse them).
+        closed_months = locked_months()
+        skipped_closed = 0
+        if closed_months:
+            def _open(objs):
+                return [o for o in objs if lock_month_start(o.date) not in closed_months]
+            kept_expenses, kept_incomes = _open(expense_objs), _open(income_objs)
+            kept_transfers, kept_withholding = _open(transfer_objs), _open(withholding_txns)
+            skipped_closed = (
+                len(expense_objs) + len(income_objs) + len(transfer_objs) + len(withholding_txns)
+                - len(kept_expenses) - len(kept_incomes) - len(kept_transfers) - len(kept_withholding)
+            )
+            if skipped_closed:
+                expense_objs, income_objs = kept_expenses, kept_incomes
+                transfer_objs, withholding_txns = kept_transfers, kept_withholding
+                created_expenses, created_incomes = len(expense_objs), len(income_objs)
+                created_transfers = len(transfer_objs)
+                created_withholding_transactions = len(withholding_txns)
+                total_expense_amount = sum((e.amount for e in expense_objs), Decimal("0.00"))
+                total_income_amount = sum((i.amount for i in income_objs), Decimal("0.00"))
+                kept_dates = [o.date for o in expense_objs + income_objs + transfer_objs]
+                earliest_date = min(kept_dates) if kept_dates else None
+                latest_date = max(kept_dates) if kept_dates else None
+
         total_transactions = created_expenses + created_incomes + created_transfers
 
         if total_transactions > 0 and earliest_date and latest_date:
@@ -4455,6 +4481,12 @@ def import_transactions(request):
         if skipped_duplicates:
             msg += f" Skipped {skipped_duplicates} duplicate(s)."
         messages.success(request, msg)
+        if skipped_closed:
+            messages.warning(
+                request,
+                f"Left out {skipped_closed} transaction(s) dated in a closed month. "
+                f"To add them, reopen that month on the Month-End Close page and import again."
+            )
 
         return redirect("dashboard")
 
@@ -5906,6 +5938,32 @@ def month_forecast_save(request):
     return JsonResponse({'ok': True, 'updated_at': obj.updated_at.strftime('%H:%M')})
 
 
+@require_POST
+def month_end_reopen(request):
+    """Unlock a closed month so its transactions can be changed. Records who reopened it and why."""
+    try:
+        year, month = map(int, request.POST.get('month', '').split('-'))
+        close = MonthEndClose.objects.get(month=date(year, month, 1), is_locked=True)
+    except (ValueError, MonthEndClose.DoesNotExist):
+        messages.error(request, 'That month is not closed.')
+        return redirect('month_end_wizard')
+    reason = request.POST.get('reason', '').strip()
+    if not reason:
+        messages.error(request, f'Please say why you are reopening {close.month_display}.')
+        return redirect('month_end_wizard')
+    close.is_locked = False
+    close.reopened_at = timezone.now()
+    close.reopened_by = request.user.username
+    close.reopen_reason = reason
+    close.save(update_fields=['is_locked', 'reopened_at', 'reopened_by', 'reopen_reason'])
+    messages.success(
+        request,
+        f'{close.month_display} is reopened and can be edited. When you are done, close it again here '
+        f'so its saved totals are updated. Until then it is left out of the net worth history.'
+    )
+    return redirect('month_end_wizard')
+
+
 def month_end_wizard(request):
     """
     Multi-step wizard for closing a month:
@@ -5969,6 +6027,7 @@ def month_end_wizard(request):
 
         all_dates = list(all_expenses) + list(all_income) + list(all_transfers)
 
+        closes_by_month = {c.month: c for c in MonthEndClose.objects.all()}
         months_with_data = {}
         for d in all_dates:
             month_key = d.strftime('%Y-%m')
@@ -5976,11 +6035,13 @@ def month_end_wizard(request):
 
             if month_first not in months_with_data:
                 # Check if already closed
-                is_closed = MonthEndClose.objects.filter(month=month_first, is_locked=True).exists()
+                close = closes_by_month.get(month_first)
+                is_closed = bool(close and close.is_locked)
                 months_with_data[month_first] = {
                     'key': month_key,
                     'display': d.strftime('%B %Y'),
                     'is_closed': is_closed,
+                    'reopened': close if close and not close.is_locked else None,
                     'can_close': month_first < date.today() and not is_closed
                 }
 
@@ -6427,7 +6488,24 @@ def month_end_wizard(request):
             # Create month-end close with all snapshots
             print(f"[MONTH-END] Creating month-end close record and snapshots...")
             with transaction.atomic():
+                # Closing a reopened month again: recompute its totals, but keep the bank
+                # balances recorded at the first close. Today's balances include later months.
+                previous_close = MonthEndClose.objects.filter(month=month_first_day).first()
+                reopen_history = {}
+                kept_balances = kept_net_worth = None
+                if previous_close:
+                    reopen_history = {
+                        'reopened_at': previous_close.reopened_at,
+                        'reopened_by': previous_close.reopened_by,
+                        'reopen_reason': previous_close.reopen_reason,
+                    }
+                    kept_net_worth = previous_close.net_worth_snapshot.first()
+                    if kept_net_worth:
+                        kept_balances = list(
+                            previous_close.account_snapshots.values_list('bank_account_id', 'balance'))
+                    previous_close.delete()  # its snapshots go with it
                 month_close = MonthEndClose.objects.create(
+                    **reopen_history,
                     month=month_first_day,
                     closed_by=request.user.username if request.user.is_authenticated else 'System',
                     backup_file=backup_filename,
@@ -6448,30 +6526,39 @@ def month_end_wizard(request):
                 )
 
                 # Account snapshots
-                for account in BankAccount.objects.filter(is_active=True):
-                    balance = account.current_balance or Decimal('0')
-                    if balance != 0:
+                if kept_net_worth:
+                    for account_id, balance in kept_balances:
                         AccountSnapshot.objects.create(
-                            month_close=month_close,
-                            bank_account=account,
-                            balance=balance,
-                        )
+                            month_close=month_close, bank_account_id=account_id, balance=balance)
+                else:
+                    for account in BankAccount.objects.filter(is_active=True):
+                        balance = account.current_balance or Decimal('0')
+                        if balance != 0:
+                            AccountSnapshot.objects.create(
+                                month_close=month_close,
+                                bank_account=account,
+                                balance=balance,
+                            )
 
                 # Net worth snapshot
                 # Separate liquid assets from investment assets (TFSA, RETIREMENT)
                 liquid_assets = Decimal('0')
                 investment_assets = Decimal('0')
 
-                for acc in BankAccount.objects.filter(is_active=True):
-                    balance = acc.current_balance or Decimal('0')
-                    if acc.account_type in ['TFSA', 'RETIREMENT']:
-                        investment_assets += balance
-                    else:
-                        liquid_assets += balance
+                if kept_net_worth:
+                    liquid_assets = kept_net_worth.liquid_assets
+                    investment_assets = kept_net_worth.investment_assets
+                else:
+                    for acc in BankAccount.objects.filter(is_active=True):
+                        balance = acc.current_balance or Decimal('0')
+                        if acc.account_type in ['TFSA', 'RETIREMENT']:
+                            investment_assets += balance
+                        else:
+                            liquid_assets += balance
 
                 # Property: gross market value as asset, mortgage as liability.
                 property_value, property_mortgage, property_rows = _property_components(month_last_day)
-                credit_card_debt = _credit_card_debt()
+                credit_card_debt = kept_net_worth.credit_card_debt if kept_net_worth else _credit_card_debt()
                 total_liabilities = property_mortgage + credit_card_debt
 
                 property_notes_list = [

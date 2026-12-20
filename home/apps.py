@@ -11,3 +11,4 @@ class HomeConfig(AppConfig):
         This ensures all signals are registered and active.
         """
         import home.signals  # noqa
+        import home.month_lock  # noqa
