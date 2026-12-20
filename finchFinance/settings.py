@@ -37,8 +37,8 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 
-# Opt-in: if Nginx overwrites X-Forwarded-Proto with its own scheme ("http"),
-# turning this on causes an endless redirect loop.
+# Off because Cloudflare's "Always Use HTTPS" does the redirect, so `check --deploy` shows W008.
+# Turning this on loops forever if Nginx overwrites X-Forwarded-Proto with its own scheme ("http").
 SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=False, cast=bool)
 
 # Only sent on HTTPS responses. Starts at 1 hour; raise to 31536000 (1 year) once HTTPS is proven.
