@@ -2993,6 +2993,12 @@ class BankAccountForm(ModelForm):
             "is_active",
         ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Tracked balances only change through transactions and balance adjustments.
+        if self.instance.balance_tracking_enabled:
+            self.fields["current_balance"].disabled = True
+
 def bank_accounts(request):
     accounts = BankAccount.objects.all().order_by("name")
 
@@ -3011,7 +3017,8 @@ def bank_accounts(request):
 
         if form.is_valid():
             account = form.save(commit=False)
-            account.last_updated = date.today()
+            if not account.balance_tracking_enabled:
+                account.last_updated = date.today()
             account.save()
             return redirect("bank_accounts")
     else:
@@ -3333,6 +3340,9 @@ def create_balance_adjustment(request, account_id):
     Used for bank reconciliation when there are differences between
     the tracked balance and the actual bank statement (e.g., bank fees,
     interest earned, or other items not recorded as transactions).
+
+    The form takes either the adjustment amount, or the actual bank balance, in which case
+    the amount is worked out from the current balance.
     """
     account = get_object_or_404(BankAccount, pk=account_id)
 
@@ -3340,12 +3350,13 @@ def create_balance_adjustment(request, account_id):
         # Parse form data
         adjustment_date = request.POST.get('adjustment_date')
         amount = request.POST.get('amount')
+        actual_balance = request.POST.get('actual_balance')
         reason = request.POST.get('reason', '')
         notes = request.POST.get('notes', '')
 
         # Validate required fields
-        if not adjustment_date or not amount:
-            messages.error(request, "Date and amount are required.")
+        if not adjustment_date or bool(amount) == bool(actual_balance):
+            messages.error(request, "Enter a date, and either the actual bank balance or an adjustment amount.")
             return redirect('bank_account_detail', account_id=account_id)
 
         # Parse date
@@ -3357,10 +3368,22 @@ def create_balance_adjustment(request, account_id):
 
         # Parse amount
         try:
-            parsed_amount = Decimal(amount)
+            parsed_amount = Decimal(amount or actual_balance)
+            if not parsed_amount.is_finite():
+                raise ValueError
         except (InvalidOperation, ValueError):
             messages.error(request, "Invalid amount.")
             return redirect('bank_account_detail', account_id=account_id)
+
+        if actual_balance:
+            start = account.balance_tracking_start_date
+            if not account.balance_tracking_enabled or start is None or parsed_date < start:
+                messages.error(request, "That date is before balance tracking started for this account.")
+                return redirect('bank_account_detail', account_id=account_id)
+            parsed_amount -= account.current_balance
+            if not parsed_amount:
+                messages.info(request, "The balance already matches. No adjustment needed.")
+                return redirect('bank_account_detail', account_id=account_id)
 
         # Create the adjustment
         adjustment = BalanceAdjustment.objects.create(

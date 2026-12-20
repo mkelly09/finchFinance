@@ -54,16 +54,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-02 Protect receipts and logins.** Serve `/media/` only to logged-in users (login-checked view or
-  Nginx `X-Accel-Redirect`); add login rate limiting (e.g. `django-axes`); keep `/admin/` off the public
-  hostname or behind Cloudflare Access; one superuser. *Done when:* a receipt URL opened logged-out returns 403.
-  *Status:* receipts are live (`1d97361`): served at `/receipts/` after a login check. Login limit is on branch
-  `ff-02-login-limit`: 5 wrong passwords locks that address out for 15 minutes. `/admin/` stays reachable (Mike uses it);
-  logged-out visitors are sent to the main login page, so the limit covers it. Still to do: one superuser.
-- [ ] **FF-03 Balances follow edits.** Signals ignore edits, so changing an amount, date or account drifts
-  `current_balance`. Apply the difference on edit (pre_save) or recompute per account; make the balance field
-  read-only on the Accounts form (changes go through a BalanceAdjustment). Then run `recalculate_balances`.
-  *Done when:* tests cover create/edit/delete for each transaction type.
 - [ ] **FF-04 Enforce the month-end lock + reopen flow.** Every add/edit/delete/import path checks `is_locked`;
   a Reopen button records who/why. (Jan and Jun 2026 changed by ~$2.5k each after close.)
 - [ ] **FF-05 Stop cascading deletes.** `Expense.category` and other money FKs to `PROTECT`; UI offers archive
@@ -76,6 +66,9 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-09 Nightly off-box backup + restore test.** SQLite `.backup` + `media/` to the TrueNAS pool via cron.
 - [ ] **FF-10 Dev/ops quality of life.** `pull_prod.sh <vm-ip>` takes the IP as an argument and backs up the
   local `db.sqlite3` with a timestamp first; DHCP reservation for the VM (outside the repo).
+- [ ] **FF-35 Account ledger disagrees with the live balance.** The running balance on `/accounts/<id>/` starts from the
+  Feb 2026 snapshot and counts recorded transactions only, so it misses balances typed in by hand before FF-03. It also
+  lists both a split transfer and its parts. Re-base it on a bank-verified balance per account.
 
 ### Next: correct numbers, less typing
 
@@ -154,6 +147,9 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-03** Balances follow edits to transactions; bank corrections are entered as the actual balance on the
+  account page (`4c47b34`). `recalculate_balances` was deliberately not run: it discards balances that were typed in by hand.
+- 2026-12 **FF-02** Receipts need a login, failed logins are limited, one superuser (`1d97361`, `a3bfe38`)
 - 2026-12 **FF-01** Hardened prod settings: debug off, required secret key, secure cookies, HSTS, Toronto time zone (`b488579`, `bca8b96`)
 - 2026-09 Three-way mixed-use expense allocation for Foxview; single allocation engine (`4327af1`)
 - 2026-08 Gross property value + mortgage liability on net worth; per-property snapshots (`c52b641`)

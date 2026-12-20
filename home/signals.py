@@ -1,13 +1,13 @@
 """
 Signal handlers for automatic bank account balance updates.
 
-These signals update account balances in real-time when transactions are created or deleted.
+These signals update account balances in real-time when transactions are created, edited or deleted.
 Only applies to accounts with balance_tracking_enabled=True and transactions on/after
 the balance_tracking_start_date.
 """
 
 from django.db import transaction
-from django.db.models.signals import post_save, post_delete
+from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
 from decimal import Decimal
@@ -68,150 +68,60 @@ def update_account_balance(account_id, amount_delta):
         account.save(update_fields=['current_balance', 'last_updated'])
 
 
-# =============================================================================
-# INCOME SIGNALS
-# =============================================================================
-
-@receiver(post_save, sender=Income)
-def income_post_save(sender, instance, created, **kwargs):
+def balance_effects(sender, pk):
     """
-    When income is created, increase the account balance.
+    Return {account_id: signed amount} for what a saved transaction does to tracked balances.
+
+    Reads the stored row rather than the in-memory instance, which may hold unconverted form
+    strings or changes that were never saved (update_fields).
     """
-    if not created:
-        # Updates to existing income are not currently handled
-        # (would require tracking previous values)
-        return
+    row = sender._base_manager.filter(pk=pk).first()
+    if row is None:
+        return {}
 
-    account = instance.bank_account
-    if not should_update_balance(account, instance.date):
-        return
+    if sender is Transfer and row.is_split_parent:
+        entries = []  # the split's child transfers carry the amounts
+    elif sender is Transfer:
+        entries = [(row.from_account, -row.amount), (row.to_account, row.amount)]
+    elif sender is Expense:
+        entries = [(row.bank_account, -row.amount)]
+    else:  # Income, BalanceAdjustment (adjustments are already signed)
+        entries = [(row.bank_account, row.amount)]
 
-    # Income increases the account balance
-    update_account_balance(account.id, instance.amount)
-
-
-@receiver(post_delete, sender=Income)
-def income_post_delete(sender, instance, **kwargs):
-    """
-    When income is deleted, decrease the account balance.
-    """
-    account = instance.bank_account
-    if not should_update_balance(account, instance.date):
-        return
-
-    # Reverse the income (decrease balance)
-    update_account_balance(account.id, -instance.amount)
+    effects = {}
+    for account, amount in entries:
+        if should_update_balance(account, row.date):
+            effects[account.id] = effects.get(account.id, Decimal("0")) + amount
+    return effects
 
 
-# =============================================================================
-# EXPENSE SIGNALS
-# =============================================================================
-
-@receiver(post_save, sender=Expense)
-def expense_post_save(sender, instance, created, **kwargs):
-    """
-    When expense is created, decrease the account balance.
-
-    Special handling for withholding bucket expenses:
-    - If an expense is tagged to a withholding_category, it decreases the account balance
-    - This represents money actually leaving the account to pay a bill
-    """
-    if not created:
-        # Updates to existing expenses are not currently handled
-        return
-
-    account = instance.bank_account
-    if not should_update_balance(account, instance.date):
-        return
-
-    # Expenses decrease the account balance (including withholding bucket expenses)
-    update_account_balance(account.id, -instance.amount)
+def apply_change(before, after):
+    """Move each account's balance by the difference between two balance_effects() results."""
+    for account_id in before.keys() | after.keys():
+        delta = after.get(account_id, Decimal("0")) - before.get(account_id, Decimal("0"))
+        if delta:
+            update_account_balance(account_id, delta)
 
 
-@receiver(post_delete, sender=Expense)
-def expense_post_delete(sender, instance, **kwargs):
-    """
-    When expense is deleted, increase the account balance.
-    """
-    account = instance.bank_account
-    if not should_update_balance(account, instance.date):
-        return
-
-    # Reverse the expense (increase balance)
-    update_account_balance(account.id, instance.amount)
+BALANCE_MODELS = (Income, Expense, Transfer, BalanceAdjustment)
 
 
-# =============================================================================
-# TRANSFER SIGNALS
-# =============================================================================
-
-@receiver(post_save, sender=Transfer)
-def transfer_post_save(sender, instance, created, **kwargs):
-    """
-    When transfer is created:
-    - Decrease from_account balance
-    - Increase to_account balance
-    """
-    if not created:
-        # Updates to existing transfers are not currently handled
-        return
-
-    # Update from_account (decrease)
-    if instance.from_account:
-        if should_update_balance(instance.from_account, instance.date):
-            update_account_balance(instance.from_account.id, -instance.amount)
-
-    # Update to_account (increase)
-    if instance.to_account:
-        if should_update_balance(instance.to_account, instance.date):
-            update_account_balance(instance.to_account.id, instance.amount)
+@receiver([pre_save, pre_delete])
+def remember_balance_effects(sender, instance, **kwargs):
+    """Before a transaction is saved or deleted, note what it currently does to balances."""
+    if sender in BALANCE_MODELS and not kwargs.get("raw"):
+        instance._balance_before = balance_effects(sender, instance.pk) if instance.pk else {}
 
 
-@receiver(post_delete, sender=Transfer)
-def transfer_post_delete(sender, instance, **kwargs):
-    """
-    When transfer is deleted, reverse both balance changes.
-    """
-    # Reverse from_account (increase)
-    if instance.from_account:
-        if should_update_balance(instance.from_account, instance.date):
-            update_account_balance(instance.from_account.id, instance.amount)
-
-    # Reverse to_account (decrease)
-    if instance.to_account:
-        if should_update_balance(instance.to_account, instance.date):
-            update_account_balance(instance.to_account.id, -instance.amount)
+@receiver(post_save)
+def apply_saved_transaction(sender, instance, raw=False, **kwargs):
+    """Creating or editing a transaction applies the change in its effect (amount, date, account)."""
+    if sender in BALANCE_MODELS and not raw:
+        apply_change(instance.__dict__.pop("_balance_before", {}), balance_effects(sender, instance.pk))
 
 
-# =============================================================================
-# BALANCE ADJUSTMENT SIGNALS
-# =============================================================================
-
-@receiver(post_save, sender=BalanceAdjustment)
-def balance_adjustment_post_save(sender, instance, created, **kwargs):
-    """
-    When balance adjustment is created, apply the adjustment amount.
-    """
-    if not created:
-        # Updates to existing adjustments are not currently handled
-        return
-
-    account = instance.bank_account
-    if not should_update_balance(account, instance.date):
-        return
-
-    # Apply the adjustment (can be positive or negative)
-    update_account_balance(account.id, instance.amount)
-
-
-@receiver(post_delete, sender=BalanceAdjustment)
-def balance_adjustment_post_delete(sender, instance, **kwargs):
-    """
-    When balance adjustment is deleted, reverse the adjustment.
-    """
-    account = instance.bank_account
-    if not should_update_balance(account, instance.date):
-        return
-
-    # Reverse the adjustment
-    update_account_balance(account.id, -instance.amount)
+@receiver(post_delete)
+def reverse_deleted_transaction(sender, instance, **kwargs):
+    """Deleting a transaction reverses its effect."""
+    if sender in BALANCE_MODELS:
+        apply_change(instance.__dict__.pop("_balance_before", {}), {})
