@@ -666,6 +666,13 @@
         mortgage as a liability; equity is the difference. Total net worth = assets − liabilities.</p>
     </div>
 
+    {% for r in property_rows %}{% if r.property.needs_valuation %}
+    <div class="alert alert-warning">
+      🏠 <strong>{{ r.name }}</strong>'s market value is over a year old or has no date.
+      <a href="{% url 'rental_property_detail' r.property.id %}">Update it</a> before closing.
+    </div>
+    {% endif %}{% endfor %}
+
     {% if property_rows %}
     <h5 class="mb-2">🏠 Properties</h5>
     <table class="account-snapshot-table mb-4">

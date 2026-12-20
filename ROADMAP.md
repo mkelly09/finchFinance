@@ -54,17 +54,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-01 Harden prod settings.** *(Security)* `DEBUG` defaults to False, no committed `SECRET_KEY` fallback,
-  `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS, `CSRF_TRUSTED_ORIGINS=https://finchfinance.ca`,
-  `SECURE_PROXY_SSL_HEADER` for Cloudflare, `TIME_ZONE='America/Toronto'`, remove `@csrf_exempt` `update_expense`.
-  *Done when:* `manage.py check --deploy` is clean with the prod `.env`.
-- [ ] **FF-02 Protect receipts and logins.** *(Security)* Serve `/media/` only to logged-in users (login-checked view or
-  Nginx `X-Accel-Redirect`); add login rate limiting (e.g. `django-axes`); keep `/admin/` off the public
-  hostname or behind Cloudflare Access; one superuser. *Done when:* a receipt URL opened logged-out returns 403.
-- [ ] **FF-03 Balances follow edits.** *(Bug)* Signals ignore edits, so changing an amount, date or account drifts
-  `current_balance`. Apply the difference on edit (pre_save) or recompute per account; make the balance field
-  read-only on the Accounts form (changes go through a BalanceAdjustment). Then run `recalculate_balances`.
-  *Done when:* tests cover create/edit/delete for each transaction type.
 - [ ] **FF-04 Enforce the month-end lock + reopen flow.** *(Bug)* Every add/edit/delete/import path checks `is_locked`;
   a Reopen button records who/why. (Jan and Jun 2026 changed by ~$2.5k each after close.)
 - [ ] **FF-05 Stop cascading deletes.** *(Data safety)* `Expense.category` and other money FKs to `PROTECT`; UI offers archive
@@ -77,15 +66,21 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-09 Nightly off-box backup + restore test.** *(Data safety)* SQLite `.backup` + `media/` to the TrueNAS pool via cron.
 - [ ] **FF-10 Dev/ops quality of life.** *(Ops)* `pull_prod.sh <vm-ip>` takes the IP as an argument and backs up the
   local `db.sqlite3` with a timestamp first; DHCP reservation for the VM (outside the repo).
+- [ ] **FF-35 Account ledger disagrees with the live balance.** *(Bug)* The running balance on `/accounts/<id>/` starts from the
+  Feb 2026 snapshot and counts recorded transactions only, so it misses balances typed in by hand before FF-03. It also
+  lists both a split transfer and its parts. Re-base it on a bank-verified balance per account.
+- [ ] **FF-36 January close leaves out Foxview.** *(Bug)* Foxview's mortgage started Jan 30 but the app treats it as owned
+  from Feb 1, so the Jan 2026 net worth snapshot skips it and the history shows a +$348,537 jump into February (really
+  about +$47K once Foxview counts from Jan 30). Count Foxview from Jan 30 and rebuild the January snapshot (TFSA/RRSP
+  also need moving from Liquid to Investments there). Also fix the Mar, Apr, Jun and Jul snapshots, whose property
+  totals are about $1,150 too high (e.g. $1,626,151.81 instead of $1,625,000).
 
 ### Next: correct numbers, less typing
 
-- [ ] **FF-11 Net worth: property equity looks flat.** *(Bug)* Close snapshots use the mortgage balance as of the
-  close date, not month-end (Arnprior Sep and Oct snapshots are identical because the Oct 1 payment landed in
-  Sep's), market values have not changed since Feb 2026, and per-property snapshots only start Aug 2026.
-  Use month-end balances, backfill earlier months from the amortization, and prompt for a market value update yearly.
 - [ ] **FF-12 Track the TD Visa as a credit card.** *(Feature)* Account type Credit card, balance tracking on, card payments
   (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
+  *Watch out:* net worth (live and month-end close) puts every non-retirement account in Liquid, credit cards included,
+  and then counts card debt again as a liability. Leave credit cards out of Liquid so the card isn't counted twice.
 - [ ] **FF-13 Split Wealthsimple Cash into the new savings accounts.** *(Feature)* Mike moved the Wedding bucket
   ($43,032.76) to **Wealthsimple TFSA Savings** and the rest ($53,514.79) to **Wealthsimple Savings**, so WS Cash
   is now about empty. Add both accounts (withholding accounts, balance tracking on), record the two moves as
@@ -121,6 +116,15 @@ review doc (2026-12-20) linked from the Claude project.
   Lines tick off as matching transactions arrive, like the spreadsheet's "x" and green cells. Reuse the
   `ForecastWorksheet` table for saved state; delete the old worksheet UI. *Works best after:* FF-12 (card balance),
   FF-17 (bucket funding), FF-25 (expected items); a first version can use typed amounts for those.
+- [ ] **FF-37 Net worth page says the same thing everywhere.** *(Bug)* The live section counts the TFSA as Liquid, the history
+  table counts it as Investments (same label, $103K apart); pick one meaning. Show a "valued <date>" label next to each
+  property's market value (Mike revalues roughly every 5 years) and remove the FF-11 "over a year old" revaluation
+  prompt. Record account balances in the month-end close as of month-end, not on the day the close is run (closes
+  happen up to two weeks into the next month). Show the asset-allocation pie by equity as well as gross value.
+- [ ] **FF-27 Net worth explained** *(Insight)* (moved up from Later)**:** each month's change split into cash saved, investment
+  contributions, market return, mortgage principal and property value (e.g. Nov 2026: +$16,001 = +$7,983 cash,
+  +$4,500 investments, +$3,518 principal). One investment-update form at month end, since the RRSP/TFSA balances only
+  move with contributions now (Sunlife and Manulife unchanged Oct to Nov, WS RRSP exactly +$1,000 a month).
 - [ ] **FF-19 Import hygiene.** *(Data safety)* `transaction.atomic` around import save, decode CSV up front,
   duplicate match on date + amount + account with a confirm step; CIBC joint parser; multi-file upload.
 - [ ] **FF-20 Month-end checklist step.** *(Feature)* Before closing: possible duplicates, Misc items over $100,
@@ -135,7 +139,6 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-24 Bucket goals with due dates** *(Feature)*, over-funding and shortfall alerts.
 - [ ] **FF-25 Recurring and expected items** *(Feature)* (rent, mortgages, subscriptions, Jenna's contribution); import marks them matched.
 - [ ] **FF-26 12-month cash-flow forecast** *(Insight)* from recurring items and bucket schedules.
-- [ ] **FF-27 Net worth explained:** *(Insight)* savings vs principal vs market return vs property value; one investment-update form at month end.
 - [ ] **FF-28 Split Miscellaneous** *(Insight)* (~$4.3k/month): cycling and fitness, home and maintenance, Amazon/household.
 - [ ] **FF-29 Subscriptions page:** *(Insight)* recurring vendors, annual cost, new ones and price changes. Builds on FF-15.
 - [ ] **FF-30 Registered accounts:** *(Feature)* TFSA/RRSP room, contributions this year, RRSP deadline.
@@ -155,6 +158,12 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-11** Property equity uses month-end mortgage balances and is charted on its own scale (`0e018a4`).
+  After deploying, run `backfill_property_snapshots --apply` once on prod to rebuild past closes.
+- 2026-12 **FF-03** Balances follow edits to transactions; bank corrections are entered as the actual balance on the
+  account page (`4c47b34`). `recalculate_balances` was deliberately not run: it discards balances that were typed in by hand.
+- 2026-12 **FF-02** Receipts need a login, failed logins are limited, one superuser (`1d97361`, `a3bfe38`)
+- 2026-12 **FF-01** Hardened prod settings: debug off, required secret key, secure cookies, HSTS, Toronto time zone (`b488579`, `bca8b96`)
 - 2026-09 Three-way mixed-use expense allocation for Foxview; single allocation engine (`4327af1`)
 - 2026-08 Gross property value + mortgage liability on net worth; per-property snapshots (`c52b641`)
 - 2026-07 Dashboard withholding balances now match Withholdings page (`aafed1c`)

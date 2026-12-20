@@ -351,7 +351,7 @@ class ExpenseAttachmentUploadForm(forms.Form):
 
 class WithholdingPayoutForm(forms.Form):
     date = forms.DateField(
-        initial=timezone.now().date,
+        initial=timezone.localdate,
         widget=forms.DateInput(attrs={"type": "date", "class": "form-control"}),
         label="Date",
     )

@@ -133,15 +133,21 @@
       <div class="row g-3">
         <div class="col-md-3">
           <label for="adjustment_date" class="finch-form-label">Date</label>
-          <input type="date" name="adjustment_date" id="adjustment_date" class="form-control" required>
+          <input type="date" name="adjustment_date" id="adjustment_date" class="form-control" value="{% now 'Y-m-d' %}" required>
         </div>
         <div class="col-md-3">
-          <label for="amount" class="finch-form-label">Amount</label>
+          <label for="actual_balance" class="finch-form-label">Actual bank balance</label>
+          <input type="number" step="0.01" name="actual_balance" id="actual_balance" class="form-control"
+                 placeholder="What your bank shows now">
+          <small class="text-muted">The difference is worked out for you</small>
+        </div>
+        <div class="col-md-3">
+          <label for="amount" class="finch-form-label">Or adjust by</label>
           <input type="number" step="0.01" name="amount" id="amount" class="form-control"
-                 placeholder="e.g., 10.50 or -25.00" required>
+                 placeholder="e.g., 10.50 or -25.00">
           <small class="text-muted">Positive = increase, Negative = decrease</small>
         </div>
-        <div class="col-md-6">
+        <div class="col-md-3">
           <label for="reason" class="finch-form-label">Reason</label>
           <input type="text" name="reason" id="reason" class="form-control"
                  placeholder="e.g., Bank reconciliation, Monthly interest" required>

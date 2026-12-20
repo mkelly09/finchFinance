@@ -7,10 +7,9 @@ This command:
 3. Applies all existing transactions dated on/after the start date
 4. Updates current_balance to reflect all historical transactions
 
-Use this after:
-- Initial setup of balance tracking
-- Bulk imports of historical data
-- Any manual database changes to transactions
+WARNING: this rebuilds balances from recorded transactions only. It discards any balance that was
+corrected by typing it into the Accounts page (possible until FF-03), so a "Diff" below does not
+mean the current balance is wrong. Compare with the real bank balance before using --apply.
 """
 
 from django.core.management.base import BaseCommand
@@ -29,7 +28,12 @@ class Command(BaseCommand):
         parser.add_argument(
             '--dry-run',
             action='store_true',
-            help='Show what would be updated without making changes',
+            help='Show what would be updated without making changes (the default)',
+        )
+        parser.add_argument(
+            '--apply',
+            action='store_true',
+            help='Overwrite current balances with the calculated ones',
         )
         parser.add_argument(
             '--account',
@@ -38,7 +42,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        dry_run = options['dry_run']
+        dry_run = options['dry_run'] or not options['apply']
         account_id = options.get('account')
 
         # Get accounts with balance tracking enabled
@@ -194,7 +198,8 @@ class Command(BaseCommand):
 
         if dry_run:
             self.stdout.write(self.style.WARNING(
-                "\n[DRY RUN] No changes made. Remove --dry-run to update balances."
+                "\n[DRY RUN] No changes made. A difference may be a balance you corrected by hand, so check the "
+                "bank before using --apply."
             ))
             return
 

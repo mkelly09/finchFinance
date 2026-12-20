@@ -15,8 +15,9 @@ from django import forms
 from django.forms import ModelForm, formset_factory
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
-from django.views.decorators.csrf import csrf_exempt
+from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST
+from django.views.static import serve as serve_file
 from django.conf import settings
 from django.urls import reverse
 from django.db.models.functions import Coalesce
@@ -2992,6 +2993,12 @@ class BankAccountForm(ModelForm):
             "is_active",
         ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Tracked balances only change through transactions and balance adjustments.
+        if self.instance.balance_tracking_enabled:
+            self.fields["current_balance"].disabled = True
+
 def bank_accounts(request):
     accounts = BankAccount.objects.all().order_by("name")
 
@@ -3010,7 +3017,8 @@ def bank_accounts(request):
 
         if form.is_valid():
             account = form.save(commit=False)
-            account.last_updated = date.today()
+            if not account.balance_tracking_enabled:
+                account.last_updated = date.today()
             account.save()
             return redirect("bank_accounts")
     else:
@@ -3332,6 +3340,9 @@ def create_balance_adjustment(request, account_id):
     Used for bank reconciliation when there are differences between
     the tracked balance and the actual bank statement (e.g., bank fees,
     interest earned, or other items not recorded as transactions).
+
+    The form takes either the adjustment amount, or the actual bank balance, in which case
+    the amount is worked out from the current balance.
     """
     account = get_object_or_404(BankAccount, pk=account_id)
 
@@ -3339,12 +3350,13 @@ def create_balance_adjustment(request, account_id):
         # Parse form data
         adjustment_date = request.POST.get('adjustment_date')
         amount = request.POST.get('amount')
+        actual_balance = request.POST.get('actual_balance')
         reason = request.POST.get('reason', '')
         notes = request.POST.get('notes', '')
 
         # Validate required fields
-        if not adjustment_date or not amount:
-            messages.error(request, "Date and amount are required.")
+        if not adjustment_date or bool(amount) == bool(actual_balance):
+            messages.error(request, "Enter a date, and either the actual bank balance or an adjustment amount.")
             return redirect('bank_account_detail', account_id=account_id)
 
         # Parse date
@@ -3356,10 +3368,22 @@ def create_balance_adjustment(request, account_id):
 
         # Parse amount
         try:
-            parsed_amount = Decimal(amount)
+            parsed_amount = Decimal(amount or actual_balance)
+            if not parsed_amount.is_finite():
+                raise ValueError
         except (InvalidOperation, ValueError):
             messages.error(request, "Invalid amount.")
             return redirect('bank_account_detail', account_id=account_id)
+
+        if actual_balance:
+            start = account.balance_tracking_start_date
+            if not account.balance_tracking_enabled or start is None or parsed_date < start:
+                messages.error(request, "That date is before balance tracking started for this account.")
+                return redirect('bank_account_detail', account_id=account_id)
+            parsed_amount -= account.current_balance
+            if not parsed_amount:
+                messages.info(request, "The balance already matches. No adjustment needed.")
+                return redirect('bank_account_detail', account_id=account_id)
 
         # Create the adjustment
         adjustment = BalanceAdjustment.objects.create(
@@ -4442,45 +4466,13 @@ def import_transactions(request):
         "recent_batches": recent_batches,
     })
 
-@csrf_exempt
-def update_expense(request):
-    """
-    Legacy endpoint still referenced in urls.py.
-    Keep it working (and updated) even if the dashboard modal is the main flow.
-    """
-    if request.method != "POST":
-        return HttpResponseBadRequest("Invalid method")
-
-    expense_id = request.POST.get("id")
-    try:
-        expense = Expense.objects.get(id=expense_id)
-    except Expense.DoesNotExist:
-        return HttpResponseBadRequest("Expense not found")
-
-    if "delete" in request.POST:
-        expense.delete()
-    else:
-        expense.date = request.POST.get("date")
-        expense.vendor_name = request.POST.get("vendor_name")
-        expense.category = get_object_or_404(Category, id=request.POST.get("category_id"))
-        expense.location = request.POST.get("location", "Ottawa")
-        expense.amount = request.POST.get("amount")
-        expense.notes = request.POST.get("notes", "")
-
-        # ✅ Optional rental fields if caller sends them
-        rental_unit_id = (request.POST.get("rental_unit") or "").strip()
-        expense.rental_unit = get_object_or_404(RentalUnit, pk=rental_unit_id) if rental_unit_id else None
-
-        cra_category_id = (request.POST.get("cra_category") or "").strip()
-        expense.cra_category = get_object_or_404(CRARentalExpenseCategory, pk=cra_category_id) if cra_category_id else None
-
-        pct_str = (request.POST.get("rental_business_use_pct") or "").strip()
-        expense.rental_business_use_pct = Decimal(pct_str) if pct_str else None
-
-        expense.save()
-
-    selected_month = request.GET.get("month") or expense.date.strftime("%Y-%m")
-    return redirect(f"/?month={selected_month}")
+@login_required
+def serve_receipt(request, path):
+    """Serve an uploaded file to a logged-in user."""
+    response = serve_file(request, path, document_root=settings.MEDIA_ROOT)
+    # Cloudflare caches .pdf/.png/.jpg by default, which would expose receipts without a login.
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 def withholding_overview(request):
     """
@@ -5928,18 +5920,21 @@ def month_end_wizard(request):
     from django.core.management import call_command
     from .models import MonthEndClose, AccountSnapshot, NetWorthSnapshot, RentalProperty, PropertyValueSnapshot
 
-    def _property_components():
-        """Gross property + per-property breakdown for all active properties
-        that have a market value. Returns (property_value, property_mortgage,
-        rows) where rows is a list of dicts per property."""
+    def _property_components(as_of):
+        """Gross property + per-property breakdown, with mortgages as of the given
+        date, for all active properties owned by then that have a market value.
+        Returns (property_value, property_mortgage, rows) where rows is a list of
+        dicts per property."""
         property_value = Decimal('0')
         property_mortgage = Decimal('0')
         rows = []
         for prop in RentalProperty.objects.filter(is_active=True):
             if prop.estimated_value is None:
                 continue
+            mortgage_balance = prop.mortgage_balance_as_of(as_of)
+            if mortgage_balance is None:
+                continue  # not owned yet
             market_value = prop.estimated_value
-            mortgage_balance = prop.total_mortgage_balance or Decimal('0')
             equity = market_value - mortgage_balance
             property_value += market_value
             property_mortgage += mortgage_balance
@@ -6325,7 +6320,7 @@ def month_end_wizard(request):
                 liquid_assets += balance
 
         # Property: gross market value as asset, mortgage as liability.
-        property_value, property_mortgage, property_rows = _property_components()
+        property_value, property_mortgage, property_rows = _property_components(month_last_day)
         credit_card_debt = _credit_card_debt()
         total_liabilities = property_mortgage + credit_card_debt
 
@@ -6475,7 +6470,7 @@ def month_end_wizard(request):
                         liquid_assets += balance
 
                 # Property: gross market value as asset, mortgage as liability.
-                property_value, property_mortgage, property_rows = _property_components()
+                property_value, property_mortgage, property_rows = _property_components(month_last_day)
                 credit_card_debt = _credit_card_debt()
                 total_liabilities = property_mortgage + credit_card_debt
 
@@ -6694,6 +6689,7 @@ def net_worth_tracker(request):
                 'investment_assets': snapshot.investment_assets,
                 'property_value': snapshot.property_value,
                 'property_mortgage': snapshot.property_mortgage,
+                'property_equity': snapshot.property_value - snapshot.property_mortgage,
                 'credit_card_debt': snapshot.credit_card_debt,
                 'liabilities': snapshot.liabilities,
                 'total_net_worth': snapshot.total_net_worth,
@@ -6817,20 +6813,11 @@ def net_worth_tracker(request):
 
         for month in timeline:
             last_day = date(month.year, month.month, monthrange(month.year, month.month)[1])
-            # Reconstruct mortgage balance as of month-end.
-            bal = Decimal('0')
-            has_started = False
-            for m in mortgages:
-                start = m.origination_date or m.tracking_start_date
-                if start and date(start.year, start.month, 1) > month:
-                    continue  # property/mortgage not owned yet this month
-                mb = m.principal_balance_as_of(last_day)
-                if mb is not None:
-                    bal += mb
-                    has_started = True
+            # Mortgage balance as of month-end (None if not owned yet).
+            bal = prop.mortgage_balance_as_of(last_day)
 
             labels.append(month.strftime('%b %Y'))
-            if has_started:
+            if bal is not None:
                 mortgage_series.append(float(bal))
                 principal_paid_series.append(float(base_principal - bal))
             else:
@@ -6845,12 +6832,20 @@ def net_worth_tracker(request):
             else:
                 equity_series.append(None)
 
+        # Growth since the first month with an equity figure.
+        known = [(label, value) for label, value in zip(labels, equity_series) if value is not None]
+        equity_gain = known[-1][1] - known[0][1] if len(known) > 1 else None
+        equity_gain_since = known[0][0] if known else None
+
         property_charts.append({
             'name': prop.name,
             'labels': labels,
             'mortgage_series': mortgage_series,
             'principal_paid_series': principal_paid_series,
             'equity_series': equity_series,
+            'principal_paid': next((v for v in reversed(principal_paid_series) if v is not None), None),
+            'equity_gain': equity_gain,
+            'equity_gain_since': equity_gain_since,
             'current_market_value': prop.estimated_value,
             'current_mortgage': prop.total_mortgage_balance,
             'current_equity': prop.equity,
@@ -6863,7 +6858,6 @@ def net_worth_tracker(request):
             'name': pc['name'],
             'labels': pc['labels'],
             'mortgage': pc['mortgage_series'],
-            'principal_paid': pc['principal_paid_series'],
             'equity': pc['equity_series'],
         }
         for pc in property_charts
@@ -6893,6 +6887,7 @@ def net_worth_tracker(request):
         'liquid_assets': liquid_assets,
         'retirement_assets': retirement_assets,
         'total_property_value': total_property_value,
+        'total_property_equity': total_property_equity,
         'liquid_accounts': liquid_accounts,
         'retirement_accounts': retirement_accounts,
 
@@ -6926,6 +6921,7 @@ def net_worth_tracker(request):
         'chart_property': chart_property,
         'chart_liabilities': chart_liabilities,
         'property_charts': property_charts,
+        'properties_needing_valuation': [p for p in active_props if p.needs_valuation],
         'property_charts_json': property_charts_json,
     }
 

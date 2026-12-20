@@ -680,6 +680,31 @@ class RentalProperty(models.Model):
                 any_balance = True
         return total if any_balance else None
 
+    def mortgage_balance_as_of(self, as_of_date):
+        """
+        Mortgage owing on a date: 0 if there is no mortgage, or None if the property's
+        mortgages all started later (i.e. it wasn't owned yet).
+        """
+        mortgages = list(self.mortgages.filter(is_active=True))
+        started = []
+        for m in mortgages:
+            start = m.origination_date or m.tracking_start_date
+            if start is None or start <= as_of_date:
+                started.append(m)
+        if mortgages and not started:
+            return None
+        return sum(
+            (m.principal_balance_as_of(as_of_date) or Decimal("0.00") for m in started),
+            Decimal("0.00"),
+        )
+
+    @property
+    def needs_valuation(self):
+        """True if the market value is missing or more than a year old."""
+        if self.estimated_value is None or self.last_valued_date is None:
+            return True
+        return dt_date.today() - self.last_valued_date > timedelta(days=365)
+
     @property
     def equity(self):
         """
@@ -986,7 +1011,8 @@ class PropertyMortgage(models.Model):
         """
         Estimated outstanding principal as of a specific date.
         Same logic as current_principal_balance but caps principal payments
-        at as_of_date (inclusive).
+        at as_of_date (inclusive). For dates before tracking started, adds back
+        the principal paid between as_of_date and the tracking start.
         """
         base = self.tracking_start_principal or self.original_principal
         if base is None:
@@ -996,16 +1022,20 @@ class PropertyMortgage(models.Model):
         if not principal_categories:
             return base
 
-        qs = Expense.objects.filter(
-            category__in=principal_categories,
-            date__lte=as_of_date,
-        )
-        if self.tracking_start_date:
-            qs = qs.filter(date__gt=self.tracking_start_date)
+        qs = Expense.objects.filter(category__in=principal_categories)
+        before_tracking = self.tracking_start_date and as_of_date < self.tracking_start_date
+        if before_tracking:
+            qs = qs.filter(date__gt=as_of_date, date__lte=self.tracking_start_date)
+        else:
+            qs = qs.filter(date__lte=as_of_date)
+            if self.tracking_start_date:
+                qs = qs.filter(date__gt=self.tracking_start_date)
 
         principal_paid = qs.aggregate(
             total=Coalesce(Sum("amount"), Decimal("0.00"))
         )["total"]
+        if before_tracking:
+            principal_paid = -principal_paid
 
         return (
             base

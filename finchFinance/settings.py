@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 from decouple import config, Csv
 
@@ -21,11 +22,32 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-SECRET_KEY = config('SECRET_KEY', default='django-insecure-a20630f^9t#3uoe-dk8#7(ge(6h$8i3=kf#9ybp&_t3pq3aewj')
+# Required: startup fails if this is missing from the environment / .env.
+SECRET_KEY = config('SECRET_KEY')
 
-DEBUG = config('DEBUG', default=True, cast=bool)
+DEBUG = config('DEBUG', default=False, cast=bool)
 
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv())
+
+# HTTPS hardening. Prod is Cloudflare (TLS) -> cloudflared -> Nginx (port 80) -> Gunicorn,
+# so Django only knows a request was HTTPS from the X-Forwarded-Proto header.
+CSRF_TRUSTED_ORIGINS = config('CSRF_TRUSTED_ORIGINS', default='https://finchfinance.ca', cast=Csv())
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Browsers won't send these cookies over plain HTTP, so with DEBUG off login needs HTTPS.
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
+# Off because Cloudflare's "Always Use HTTPS" does the redirect, so `check --deploy` shows W008.
+# Turning this on loops forever if Nginx overwrites X-Forwarded-Proto with its own scheme ("http").
+SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=False, cast=bool)
+
+# Only sent on HTTPS responses. Starts at 1 hour; raise to 31536000 (1 year) once HTTPS is proven.
+SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=0 if DEBUG else 3600, cast=int)
+
+# HSTS for subdomains (W005) and browser preload (W021) are left off on purpose:
+# they are slow to undo and would affect every other finchfinance.ca hostname.
+SILENCED_SYSTEM_CHECKS = ['security.W005', 'security.W021']
 
 # The CSV import review page posts a formset with ~17 fields per transaction row,
 # so a large bank statement easily exceeds Django's default 1000-field cap and
@@ -44,6 +66,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.humanize',
+    'axes',
     'home',
 ]
 
@@ -57,6 +80,7 @@ MIDDLEWARE = [
     'home.middleware.LoginRequiredMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'axes.middleware.AxesMiddleware',  # must be last
 ]
 
 ROOT_URLCONF = 'finchFinance.urls'
@@ -114,7 +138,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'America/Toronto'
 
 USE_I18N = True
 
@@ -128,7 +152,9 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-MEDIA_URL = "/media/"
+# Served by home.views.serve_receipt, which requires login. Not "/media/", because Nginx on the
+# server intercepts that path and would bypass the login check. Keep the media folder private.
+MEDIA_URL = "/receipts/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 # Default primary key field type
@@ -137,6 +163,23 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Authentication settings
+AUTHENTICATION_BACKENDS = [
+    'axes.backends.AxesStandaloneBackend',  # must be first
+    'django.contrib.auth.backends.ModelBackend',
+]
+
+# Login limit (django-axes). /admin/ uses the same login page. Locks out the visitor's
+# address, not the username, so a stranger can't lock the real user out. Passkey login is not
+# affected. To clear a lockout early: python manage.py axes_reset
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(minutes=15)
+AXES_LOCKOUT_PARAMETERS = ['ip_address']
+AXES_CLIENT_IP_CALLABLE = 'home.login_limit.client_ip'
+AXES_RESET_ON_SUCCESS = True
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
+AXES_LOCKOUT_TEMPLATE = 'registration/locked_out.html'
+AXES_DISABLE_ACCESS_LOG = True
+
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
