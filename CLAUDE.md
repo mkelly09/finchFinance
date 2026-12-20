@@ -1,0 +1,11 @@
+# CLAUDE.md
+
+## Roadmap
+`ROADMAP.md` is the shared source of truth for what's built, known bugs, in-progress work and next
+features. Read it before starting a task. When you finish one, tick it off, move it to "Recently done"
+with the commit hash, and update the "What's built" table if the feature set changed.
+
+## Project basics
+- Django app; nearly all code is in `home/` (`models.py`, `views.py`, `templates/`, `allocation.py`).
+- Run locally: `python manage.py runserver` (settings read from `.env`, see `.env.example`).
+- Prod is a self-hosted VM; `pull_prod.sh` copies the prod DB and media down for local testing.
