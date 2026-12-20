@@ -1,7 +1,5 @@
 from django.urls import path
 from . import views
-from django.conf import settings
-from django.conf.urls.static import static
 
 urlpatterns = [
     path("", views.category_progress, name="category_progress"),
@@ -69,7 +67,6 @@ urlpatterns = [
     path('webauthn/auth/complete/', views.webauthn_auth_complete, name='webauthn_auth_complete'),
     path('webauthn/delete/', views.webauthn_delete, name='webauthn_delete'),
 
+    # Uploaded receipts (matches MEDIA_URL)
+    path('receipts/<path:path>', views.serve_receipt, name='serve_receipt'),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

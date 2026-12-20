@@ -149,7 +149,9 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-MEDIA_URL = "/media/"
+# Served by home.views.serve_receipt, which requires login. Not "/media/", because Nginx on the
+# server intercepts that path and would bypass the login check. Keep the media folder private.
+MEDIA_URL = "/receipts/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 # Default primary key field type
