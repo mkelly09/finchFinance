@@ -359,6 +359,7 @@ class WithholdingPayoutForm(forms.Form):
     withholding_category = forms.ModelChoiceField(
         queryset=WithholdingCategory.objects
             .select_related("account")
+            .filter(is_archived=False)
             .order_by("account__name", "name"),
         label="Withholding bucket",
         widget=forms.Select(attrs={"class": "form-select"}),

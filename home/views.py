@@ -7,6 +7,7 @@ from collections import defaultdict
 from datetime import datetime, date, timedelta
 from decimal import Decimal, InvalidOperation
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError, Q
 
 
 from django.contrib import messages
@@ -644,6 +645,8 @@ def dashboard(request):
     category_summaries.sort(key=lambda cs: cs["name"])
 
     accounts = BankAccount.objects.all().order_by("institution", "name")
+    menu_income_categories = list(IncomeCategory.objects.filter(
+        Q(is_archived=False) | Q(incomes__date__range=(first_day, last_day))).distinct().order_by("name"))
 
     context = {
         "form": form,
@@ -664,23 +667,30 @@ def dashboard(request):
         "income_by_source": dict(income_by_source),
         "expenses_by_category": dict(expenses_by_category),
         "targets_by_category": targets_by_category,
-        "all_categories": Category.objects.filter(is_archived=False),
+        # Menus leave out archived items, except ones this month's transactions still use
+        # (so editing those transactions keeps their current value).
+        "all_categories": Category.objects.filter(
+            Q(is_archived=False) | Q(expense__date__range=(first_day, last_day))).distinct(),
         "category_summaries": category_summaries,
         "accounts": accounts,
-        "income_categories": IncomeCategory.objects.all().order_by("name"),
+        "income_categories": menu_income_categories,
 
         # Rental / CRA dropdowns for modals + add-transaction form
         "all_rental_units": RentalUnit.objects.select_related("property").order_by("property__name", "name"),
         "cra_categories": CRARentalExpenseCategory.objects.filter(is_active=True).order_by("sort_order", "name"),
         "income_source_default_unit_map": {
             str(c.id): (c.default_rental_unit_id or "")
-            for c in IncomeCategory.objects.all()
+            for c in menu_income_categories
         },
         "income_source_taxable_map": {
             str(c.id): c.taxable_default
-            for c in IncomeCategory.objects.all()
+            for c in menu_income_categories
         },
-        "withholding_categories": WithholdingCategory.objects.select_related("account").order_by("account__name", "name"),
+        "withholding_categories": WithholdingCategory.objects.select_related("account").filter(
+            Q(is_archived=False)
+            | Q(expenses__date__range=(first_day, last_day))
+            | Q(transfers__date__range=(first_day, last_day))
+        ).distinct().order_by("account__name", "name"),
         "added_id": request.GET.get("added", ""),
         "added_type": request.GET.get("added_type", ""),
     }
@@ -2888,14 +2898,53 @@ class WithholdingCategoryForm(ModelForm):
             "next_due_date": forms.DateInput(attrs={"type": "date"}),
         }
 
+def _delete_or_explain(request, obj, alternative):
+    """Delete obj unless transactions or month-end history still use it; then say why and what to do."""
+    try:
+        obj.delete()
+        messages.success(request, f"Deleted {obj}.")
+    except ProtectedError as e:
+        labels = {
+            Income: ("income entry", "income entries"),
+            WithholdingCategory: ("bucket", "buckets"),
+            WithholdingTransaction: ("bucket ledger entry", "bucket ledger entries"),
+        }
+        counts = defaultdict(int)
+        for used_by in e.protected_objects:
+            model = type(used_by)
+            if model.__name__.endswith("Snapshot"):
+                label = ("month-end record", "month-end records")
+            else:
+                name = model._meta.verbose_name
+                label = labels.get(model, (name, name + "s"))
+            counts[label] += 1
+        uses = ", ".join(f"{n} {one if n == 1 else many}" for (one, many), n in sorted(counts.items()))
+        messages.error(request, f"{obj} can't be deleted because it is still used by {uses}. {alternative}")
+
+
 def category_list(request):
     expense_categories = Category.objects.filter(is_archived=False).order_by("name")
     archived_categories = Category.objects.filter(is_archived=True).order_by("name")
-    income_categories = IncomeCategory.objects.all().order_by("name")
-    withholding_categories = WithholdingCategory.objects.select_related("account").all().order_by("name")
+    income_categories = IncomeCategory.objects.filter(is_archived=False).order_by("name")
+    archived_income_categories = IncomeCategory.objects.filter(is_archived=True).order_by("name")
+    withholding_categories = (
+        WithholdingCategory.objects.select_related("account").filter(is_archived=False).order_by("name"))
+    archived_withholding_categories = (
+        WithholdingCategory.objects.select_related("account").filter(is_archived=True).order_by("name"))
 
     if request.method == "POST":
         action = request.POST.get("action")
+
+        archive_actions = {
+            "income_archive": (IncomeCategory, True), "income_unarchive": (IncomeCategory, False),
+            "withholding_archive": (WithholdingCategory, True), "withholding_unarchive": (WithholdingCategory, False),
+        }
+        if action in archive_actions:
+            model, archived = archive_actions[action]
+            obj = get_object_or_404(model, pk=request.POST.get("id"))
+            obj.is_archived = archived
+            obj.save(update_fields=["is_archived"])
+            return redirect("category_list")
 
         if action == "expense_archive":
             cat = get_object_or_404(Category, pk=request.POST.get("id"))
@@ -2911,7 +2960,7 @@ def category_list(request):
 
         if action == "expense_delete":
             cat = get_object_or_404(Category, pk=request.POST.get("id"))
-            cat.delete()
+            _delete_or_explain(request, cat, "Archive it instead to hide it from menus.")
             return redirect("category_list")
 
         if action == "expense_save":
@@ -2930,7 +2979,7 @@ def category_list(request):
 
         if action == "income_delete":
             inc = get_object_or_404(IncomeCategory, pk=request.POST.get("id"))
-            inc.delete()
+            _delete_or_explain(request, inc, "Archive it instead to hide it from menus.")
             return redirect("category_list")
 
         if action == "income_save":
@@ -2949,7 +2998,7 @@ def category_list(request):
 
         if action == "withholding_delete":
             wh = get_object_or_404(WithholdingCategory, pk=request.POST.get("id"))
-            wh.delete()
+            _delete_or_explain(request, wh, "Archive it instead to hide it from menus.")
             return redirect("category_list")
 
         if action == "withholding_save":
@@ -2975,7 +3024,9 @@ def category_list(request):
         "expense_categories": expense_categories,
         "archived_categories": archived_categories,
         "income_categories": income_categories,
+        "archived_income_categories": archived_income_categories,
         "withholding_categories": withholding_categories,
+        "archived_withholding_categories": archived_withholding_categories,
         "expense_form": expense_form,
         "income_form": income_form,
         "withholding_form": withholding_form,
@@ -3007,7 +3058,9 @@ def bank_accounts(request):
     if request.method == "POST":
         if "delete_account" in request.POST:
             account = get_object_or_404(BankAccount, pk=request.POST.get("account_id"))
-            account.delete()
+            _delete_or_explain(
+                request, account,
+                "Untick Active instead to mark it closed; its history stays.")
             return redirect("bank_accounts")
 
         account_id = request.POST.get("account_id")

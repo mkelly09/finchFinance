@@ -30,13 +30,6 @@
     <h1 class="finch-page-header">📥 Import Transactions from CSV</h1>
     <p class="finch-page-subtitle">Upload bank statements to automatically categorize and import transactions.</p>
 
-    {% if messages %}
-        {% for message in messages %}
-            <div class="alert alert-{{ message.tags }} mb-3">
-                {{ message }}
-            </div>
-        {% endfor %}
-    {% endif %}
 
     {% if step == "upload" %}
 
