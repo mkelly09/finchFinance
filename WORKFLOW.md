@@ -24,8 +24,8 @@ project in Claude Desktop, and Claude Code in PyCharm) follows these rules.
 ## The loop
 
 1. An idea goes into the Notion Inbox or the Claude project chat.
-2. In the Claude project it gets triaged into `ROADMAP.md` (bug → section 4, feature → section 5) with a priority.
-3. Mike picks an item and asks Claude Code to do it.
+2. In the Claude project it gets triaged into `ROADMAP.md` section 3 (Now, Next or Later) with the next free FF number.
+3. Mike picks the top unticked item in "Now" and asks Claude Code to do it (e.g. "do FF-03").
 4. Claude Code works on a branch, ticks the item off in `ROADMAP.md`, moves it to "Recently done"
    with the commit hash, and commits that with the code.
 5. Mike merges.
@@ -35,7 +35,7 @@ project in Claude Desktop, and Claude Code in PyCharm) follows these rules.
 - Read `ROADMAP.md` before starting a task, and find the item you're working on.
 - Work on a branch, not directly on `main`.
 - Update `ROADMAP.md` in the same branch when the item ships (tick, move to "Recently done", update
-  "What's built" if the feature set changed). If you find a new bug, add it to section 4.
+  "What's built" if the feature set changed). If you find a new bug, add it to section 3 with the next free FF number.
 - Don't edit Notion for tasks; the daily sync handles it.
 
 ## Daily Notion sync (8 AM Toronto time)
