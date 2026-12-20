@@ -37,7 +37,7 @@ and a few management commands.
 | Accounts | Bank/credit accounts, balance history, manual balance adjustments | `/bank-accounts/`, `/accounts/<id>/` |
 | CSV import | TD chequing / TD Aeroplan Visa CSV import with vendor-to-category rules, transfer detection, review table, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
 | Withholdings | Bucket balances derived from transfers and bucket-funded expenses, bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
-| Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm). Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
+| Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
 | Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate | `/month-forecast/` |
 | Net worth | Live net worth, history from close snapshots, 1M/3M/6M/YTD/1Y trend tiles, per-property mortgage paydown and equity charts | `/net-worth/` |
 | Rental properties | Properties, units, mortgages (amortization, historical balance by year), CRA expense categories, three-way allocation rules (business / personal / rental), tax summary, CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
@@ -54,8 +54,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-04 Enforce the month-end lock + reopen flow.** *(Bug)* Every add/edit/delete/import path checks `is_locked`;
-  a Reopen button records who/why. (Jan and Jun 2026 changed by ~$2.5k each after close.)
 - [ ] **FF-05 Stop cascading deletes.** *(Data safety)* `Expense.category` and other money FKs to `PROTECT`; UI offers archive
   instead of delete for categories, accounts and buckets.
 - [ ] **FF-06 Test harness + CI.** *(Ops)* `home/tests/` with factories, a GitHub Action running tests on every PR.
@@ -158,6 +156,9 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-04** Closed months are locked: amounts, dates, accounts and categories can't change; notes, receipts
+  and tax tags still can. Reopen on the Month-End Close page (records who/why); closing again keeps the original
+  bank balances. Imports skip closed months (`da7f921`). Jan/Jun 2026 drift from before the lock is not corrected.
 - 2026-12 **FF-11** Property equity uses month-end mortgage balances and is charted on its own scale (`0e018a4`).
   After deploying, run `backfill_property_snapshots --apply` once on prod to rebuild past closes.
 - 2026-12 **FF-03** Balances follow edits to transactions; bank corrections are entered as the actual balance on the

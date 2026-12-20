@@ -49,6 +49,7 @@ urlpatterns = [
 
     # Month-End Close Wizard
     path('month-end-close/', views.month_end_wizard, name='month_end_wizard'),
+    path('month-end-close/reopen/', views.month_end_reopen, name='month_end_reopen'),
 
     # Month Forecast Worksheet
     path('month-forecast/save/', views.month_forecast_save, name='month_forecast_save'),
