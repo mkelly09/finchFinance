@@ -76,6 +76,13 @@
   <p class="finch-page-subtitle">
     {{ account.institution }}{% if account.account_number_last4 %} · •••• {{ account.account_number_last4 }}{% endif %}
   </p>
+  {% if screenshot_enabled and account.is_active %}
+    <div class="mb-3">
+      <a href="{% url 'import_transactions' %}?account={{ account.id }}#screenshot" class="btn btn-primary finch-btn">
+        📸 Import from screenshot
+      </a>
+    </div>
+  {% endif %}
 
   <!-- Account Info Card -->
   <div class="finch-card mb-4">

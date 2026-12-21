@@ -189,6 +189,10 @@ LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
 
 # WebAuthn / Passkey settings
+# Screenshot import (FF-38). No key means the feature is hidden.
+ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default='')
+SCREENSHOT_IMPORT_MODEL = config('SCREENSHOT_IMPORT_MODEL', default='claude-haiku-5-5')
+
 WEBAUTHN_RP_ID = config('WEBAUTHN_RP_ID', default='localhost')
 WEBAUTHN_RP_NAME = 'Finch Finance'
 WEBAUTHN_ORIGIN = config('WEBAUTHN_ORIGIN', default='http://localhost:8000')

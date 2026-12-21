@@ -154,6 +154,16 @@ class TransactionImportForm(forms.Form):
         widget=forms.TextInput(attrs={"class": "form-control"}),
     )
 
+    # The account this row belongs to. Empty means the import's account (CSV imports);
+    # a screenshot import can cover several accounts, so each row carries its own.
+    bank_account = forms.ModelChoiceField(
+        queryset=BankAccount.objects.all().order_by("institution", "name"),
+        required=False,
+        empty_label="(Account)",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    bank_account.label_from_instance = lambda account: account.name  # short: the column is narrow
+
     notes = forms.CharField(
         required=False,
         widget=forms.Textarea(attrs={

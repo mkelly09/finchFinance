@@ -23,19 +23,33 @@
         color: #0d6efd;
         margin-top: 2px;
     }
+
+    /* screenshot import (FF-38) */
+    .row-already td { opacity: 0.5; }
+    .row-already td:last-child { opacity: 1; }
+    .row-badges .badge { font-weight: 600; margin-right: 4px; }
 </style>
 
 <div class="container my-4">
 
-    <h1 class="finch-page-header">📥 Import Transactions from CSV</h1>
-    <p class="finch-page-subtitle">Upload bank statements to automatically categorize and import transactions.</p>
+    <h1 class="finch-page-header">📥 Import Transactions</h1>
+    <p class="finch-page-subtitle">{% if step == "review" %}Check each row, then import.{% else %}Upload a bank CSV{% if screenshot_enabled %} or a screenshot of the bank's transaction list{% endif %} to categorize and import transactions.{% endif %}</p>
 
 
     {% if step == "upload" %}
 
+        {% if screenshot_enabled %}
+        <div class="finch-card mb-4" id="screenshot">
+            <div class="finch-card-header gradient-purple">
+                <h4 class="mb-0">📸 Import from Screenshots</h4>
+            </div>
+            {% include "_screenshot_import.html" %}
+        </div>
+        {% endif %}
+
         <div class="finch-card">
             <div class="finch-card-header gradient-purple">
-                <h4 class="mb-0">📂 Upload CSV File</h4>
+                <h4 class="mb-0">📂 Import from a CSV File</h4>
             </div>
                 <form method="post" enctype="multipart/form-data" id="upload-form">
                     {% csrf_token %}
@@ -163,7 +177,11 @@
 
     {% elif step == "review" %}
 
-        {% if selected_bank_account %}
+        {% if multi_account %}
+            <div class="finch-alert finch-alert-info mb-3">
+                <strong>Accounts in this import:</strong> {{ account_names }}. Each row's account is in the first column.
+            </div>
+        {% elif selected_bank_account %}
             <div class="finch-alert finch-alert-info mb-3">
                 <strong>Bank account for this import:</strong> {{ selected_bank_account }}
             </div>
@@ -200,11 +218,15 @@
             {% if uploaded_filename %}
                 <input type="hidden" name="uploaded_filename" value="{{ uploaded_filename }}">
             {% endif %}
+            {% if multi_account %}
+                <input type="hidden" name="multi_account" value="1">
+            {% endif %}
             {{ formset.management_form }}
 
             <table class="table finch-table table-sm table-bordered align-middle" id="import-table">
                 <thead>
                 <tr>
+                    {% if multi_account %}<th>Account</th>{% endif %}
                     <th>Type</th>
                     <th>Date</th>
                     <th>Vendor</th>
@@ -218,17 +240,30 @@
 
                 <tbody>
                 {% for form in formset %}
-                    <tr class="transaction-row transition-bg"
+                    {% with skipped=form.skip.value %}
+                    <tr class="transaction-row transition-bg{% if skipped %} row-already{% endif %}"
                         data-auto-initial="{% if form.initial.expense_category or form.initial.income_source %}1{% else %}0{% endif %}"
+                        data-already="{% if skipped %}1{% else %}0{% endif %}"
                         data-user-changed="0">
+                        {% if multi_account %}<td style="min-width: 13rem;">{{ form.bank_account }}</td>{% endif %}
                         <td>{{ form.entry_type }}</td>
                         <td>{{ form.date }}</td>
-                        <td>
+                        <td class="vendor-col">
                             {{ form.vendor_name }}
+                            {% if skipped or form.initial.pending or form.initial.check_amount or form.initial.paired_to %}
+                                <div class="row-badges small mt-1">
+                                    {% if form.initial.pending %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}
+                                    {% if form.initial.already_entered %}<span class="badge bg-secondary already-badge" title="Matches {{ form.initial.already_entered_as }}">Already entered</span><span class="text-muted already-badge">matches {{ form.initial.already_entered_as }}</span>
+                                    {% elif form.initial.paired_with %}<span class="badge bg-secondary already-badge">Other side of a transfer</span><span class="text-muted already-badge">imported as the transfer from {{ form.initial.paired_with }}</span>
+                                    {% elif skipped %}<span class="badge bg-secondary already-badge">Skipped</span>{% endif %}
+                                    {% if form.initial.paired_to %}<span class="badge bg-info text-dark">Transfer to {{ form.initial.paired_to }}</span>{% endif %}
+                                    {% if form.initial.check_amount %}<div class="text-danger fw-semibold">⚠ Check this amount: the running balance doesn't add up next to this row.</div>{% endif %}
+                                </div>
+                            {% endif %}
                             <!-- split label will be injected here -->
                         </td>
 
-                        <td>
+                        <td class="amount-col">
                             <div class="input-group">
                                 <span class="input-group-text">$</span>
                                 {{ form.amount }}
@@ -288,8 +323,8 @@
                                 <button type="button" class="btn btn-sm btn-outline-secondary split-btn">
                                     Split
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-danger skip-btn">
-                                    Skip
+                                <button type="button" class="btn btn-sm {% if skipped %}btn-outline-success{% else %}btn-outline-danger{% endif %} skip-btn">
+                                    {% if skipped %}Import anyway{% else %}Skip{% endif %}
                                 </button>
                             </div>
 
@@ -297,9 +332,11 @@
                             {{ form.split_group_id }}
                             {{ form.is_split_child }}
                             {{ form.location.as_hidden }}
+                            {% if not multi_account %}{{ form.bank_account.as_hidden }}{% endif %}
 
                         </td>
                     </tr>
+                    {% endwith %}
                 {% endfor %}
                 </tbody>
             </table>
@@ -429,7 +466,7 @@
                     if (!warning) {
                         warning = document.createElement("div");
                         warning.className = "split-warning text-danger small mt-1";
-                        const amountCell = row.querySelector("td:nth-child(4)");
+                        const amountCell = row.querySelector("td.amount-col");
                         if (amountCell) amountCell.appendChild(warning);
                     }
                     return warning;
@@ -530,7 +567,7 @@
 
                 // helper to inject "Original / Split part" labels under the Vendor column
                 function addSplitLabel(row, text) {
-                    const vendorCell = row.querySelector("td:nth-child(3)");
+                    const vendorCell = row.querySelector("td.vendor-col");
                     if (!vendorCell) return;
 
                     let label = vendorCell.querySelector(".split-label");
@@ -634,6 +671,16 @@
 
                     if (skipBtn && skipInput) {
                         skipBtn.addEventListener("click", () => {
+                            if (row.dataset.already === "1") {
+                                // "Already entered" rows start skipped; this button brings one back in.
+                                row.dataset.already = "0";
+                                row.classList.remove("row-already");
+                                row.querySelectorAll(".already-badge").forEach(el => el.remove());
+                                skipInput.value = "";
+                                skipBtn.textContent = "Skip";
+                                skipBtn.classList.replace("btn-outline-success", "btn-outline-danger");
+                                return;
+                            }
                             skipInput.value = "on";
                             row.style.display = "none";
                             updateSplitWarnings();
@@ -727,6 +774,15 @@
 
                     const cloneSkip = clone.querySelector("input[name$='skip']");
                     if (cloneSkip) cloneSkip.value = "";
+                    // a split part is always new, even if the original looked already entered
+                    clone.dataset.already = "0";
+                    clone.classList.remove("row-already");
+                    clone.querySelectorAll(".row-badges").forEach(el => el.remove());
+                    const cloneSkipBtn = clone.querySelector(".skip-btn");
+                    if (cloneSkipBtn) {
+                        cloneSkipBtn.textContent = "Skip";
+                        cloneSkipBtn.classList.replace("btn-outline-success", "btn-outline-danger");
+                    }
 
                     // cloned row is not auto-initial; starts as uncategorized until user sets it
                     clone.dataset.autoInitial = "0";

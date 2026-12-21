@@ -569,10 +569,20 @@
         <li class="nav-item">
           <a class="nav-link" data-entry-type="transfer">🔄 Transfer</a>
         </li>
+        {% if screenshot_enabled %}
+        <li class="nav-item">
+          <a class="nav-link" data-entry-type="screenshot">📸 Screenshot</a>
+        </li>
+        {% endif %}
       </ul>
     </div>
     <div class="card-body">
-      <form method="post" enctype="multipart/form-data" novalidate>
+      {% if screenshot_enabled %}
+      <div id="screenshot-panel" style="display:none;">
+        {% include "_screenshot_import.html" %}
+      </div>
+      {% endif %}
+      <form method="post" enctype="multipart/form-data" novalidate id="add-transaction-form">
         {% csrf_token %}
         <input type="hidden" name="entry_type" id="id_entry_type" value="{{ form.entry_type.value|default:"expense" }}">
 
@@ -1919,11 +1929,24 @@
     tabs.forEach(tab => {
       tab.addEventListener("click", function () {
         const type = this.getAttribute("data-entry-type");
+        tabs.forEach(t => t.classList.remove("active"));
+        this.classList.add("active");
+
+        // The Screenshot tab swaps the add form for the screenshot import panel.
+        const addForm = document.getElementById("add-transaction-form");
+        const shotPanel = document.getElementById("screenshot-panel");
+        const isShot = type === "screenshot";
+        if (addForm) addForm.style.display = isShot ? "none" : "";
+        if (shotPanel) shotPanel.style.display = isShot ? "" : "none";
+        if (isShot) {
+          const zone = shotPanel && shotPanel.querySelector(".shot-zone");
+          if (zone) zone.focus();
+          return;
+        }
+
         if (entryTypeEl) {
           entryTypeEl.value = type;
         }
-        tabs.forEach(t => t.classList.remove("active"));
-        this.classList.add("active");
         toggleFields();
       });
     });

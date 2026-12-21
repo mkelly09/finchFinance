@@ -1,0 +1,136 @@
+{# Screenshot import panel (FF-38). Used on the Import page and the Activity page's Screenshot tab. #}
+{# Needs: screenshot_accounts, screenshot_default_account (an account id or ""). #}
+<style>
+  .shot-zone {
+    border: 2px dashed #adb5bd; border-radius: 8px; padding: 1.25rem;
+    text-align: center; color: #6c757d; cursor: pointer; background: #fafafa;
+  }
+  .shot-zone:focus { outline: 2px solid #0d6efd; outline-offset: 2px; }
+  .shot-item { display: flex; gap: 0.75rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid #eee; }
+  .shot-item img { width: 140px; max-height: 90px; object-fit: cover; object-position: top; border: 1px solid #dee2e6; border-radius: 4px; }
+  .shot-item .shot-num { font-weight: 600; width: 1.5rem; }
+  .shot-item select { max-width: 24rem; }
+</style>
+
+<form method="post" action="{% url 'import_transactions' %}" enctype="multipart/form-data" class="shot-form">
+  {% csrf_token %}
+  <input type="hidden" name="step" value="screenshot">
+  <input type="file" name="screenshots" class="shot-input d-none" multiple accept="image/png,image/jpeg,image/webp,image/gif">
+
+  <div class="shot-zone" tabindex="0">
+    <strong>Paste a screenshot here (Ctrl+V)</strong>, or click to choose image files.
+    <div class="small mt-1">Add as many as you like, then pick the account for each one.</div>
+  </div>
+
+  <div class="shot-list mt-2"></div>
+
+  <div class="form-text">
+    Pending transactions are included and marked. Each image is sent to Anthropic's AI to read the rows, and isn't saved
+    here. You'll review every row before anything is imported.
+  </div>
+
+  <button type="submit" class="btn btn-primary finch-btn mt-3 shot-submit" disabled>
+    🔍 Read Screenshots
+  </button>
+  <div class="shot-spinner mt-3 text-muted small d-none">
+    <div class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></div>
+    Reading… this usually takes 5 to 20 seconds.
+  </div>
+
+  <template class="shot-account-options">
+    <option value="">(Pick the account)</option>
+    {% for acct in screenshot_accounts %}
+      <option value="{{ acct.pk }}">{{ acct }}</option>
+    {% endfor %}
+  </template>
+</form>
+
+<script>
+(function () {
+  const form = document.currentScript.previousElementSibling;
+  const MAX_SHOTS = 10;
+  const defaultAccount = "{{ screenshot_default_account|default:'' }}";
+  const input = form.querySelector(".shot-input");
+  const zone = form.querySelector(".shot-zone");
+  const list = form.querySelector(".shot-list");
+  const submitBtn = form.querySelector(".shot-submit");
+  const spinner = form.querySelector(".shot-spinner");
+  const optionsHtml = form.querySelector(".shot-account-options").innerHTML;
+  let shots = [];  // [{file, url, select}]
+
+  function sync() {
+    const dt = new DataTransfer();
+    shots.forEach(s => dt.items.add(s.file));
+    input.files = dt.files;
+    list.querySelectorAll(".shot-num").forEach((el, i) => { el.textContent = (i + 1) + "."; });
+    const ready = shots.length > 0 && shots.every(s => s.select.value);
+    submitBtn.disabled = !ready;
+    submitBtn.textContent = shots.length > 1 ? `🔍 Read ${shots.length} Screenshots` : "🔍 Read Screenshot";
+  }
+
+  function addFile(file) {
+    if (!file || !file.type.startsWith("image/")) return;
+    if (shots.length >= MAX_SHOTS) {
+      alert(`Up to ${MAX_SHOTS} screenshots at a time.`);
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const item = document.createElement("div");
+    item.className = "shot-item";
+    item.innerHTML = `<span class="shot-num"></span><img alt=""><select name="accounts" class="form-select" required>${optionsHtml}</select>` +
+                     `<button type="button" class="btn btn-sm btn-outline-danger">Remove</button>`;
+    item.querySelector("img").src = url;
+    const select = item.querySelector("select");
+    const previous = shots.length ? shots[shots.length - 1].select.value : defaultAccount;
+    if (previous) select.value = previous;
+    const shot = {file, url, select, item};
+    select.addEventListener("change", sync);
+    item.querySelector("button").addEventListener("click", () => {
+      shots = shots.filter(s => s !== shot);
+      URL.revokeObjectURL(url);
+      item.remove();
+      sync();
+    });
+    list.appendChild(item);
+    shots.push(shot);
+    sync();
+  }
+
+  document.addEventListener("paste", function (e) {
+    if (form.offsetParent === null) return;  // panel hidden (e.g. another Activity tab is open)
+    const items = (e.clipboardData || {}).items || [];
+    let added = false;
+    for (const item of items) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const blob = item.getAsFile();
+        const ext = (item.type.split("/")[1] || "png").replace("jpeg", "jpg");
+        addFile(new File([blob], `pasted-screenshot-${shots.length + 1}.${ext}`, {type: item.type}));
+        added = true;
+      }
+    }
+    if (added) e.preventDefault();
+  });
+
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.multiple = true;
+  picker.accept = input.accept;
+  picker.addEventListener("change", () => { Array.from(picker.files).forEach(addFile); picker.value = ""; });
+  zone.addEventListener("click", () => picker.click());
+  zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); picker.click(); } });
+  zone.addEventListener("dragover", (e) => e.preventDefault());
+  zone.addEventListener("drop", (e) => { e.preventDefault(); Array.from(e.dataTransfer.files).forEach(addFile); });
+
+  form.addEventListener("submit", function (e) {
+    if (!shots.length || shots.some(s => !s.select.value)) {
+      e.preventDefault();
+      alert("Pick the account for each screenshot.");
+      return;
+    }
+    sync();
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Reading...';
+    spinner.classList.remove("d-none");
+  });
+})();
+</script>
