@@ -35,7 +35,7 @@ and a few management commands.
 | Activity | Add/edit/delete expenses, income, transfers, balance adjustments; receipt uploads; redirect back with prefilled form + highlighted row | `/activity/` (`dashboard`) and `*/edit/` routes |
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
 | Accounts | Bank/credit accounts, balance history, manual balance adjustments | `/bank-accounts/`, `/accounts/<id>/` |
-| Import | TD chequing / TD Aeroplan Visa CSV import, or a pasted screenshot of the bank's ledger read by Claude Haiku (hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
+| Import | TD chequing / TD Aeroplan Visa CSV import, or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
 | Withholdings | Bucket balances derived from transfers and bucket-funded expenses, bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
 | Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
 | Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate | `/month-forecast/` |
@@ -161,10 +161,12 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
-- 2026-12 **FF-38** Import from a screenshot: paste a screenshot of the bank's ledger on the Import page or an account
-  page; Claude Haiku reads the rows into the usual review table. Pending rows are kept and badged, rows already entered
-  (same account and amount, within 3 days) are greyed out, and the running balance flags misread amounts. Identical
-  rows in one import are no longer dropped (CSV too) (`054d09c`). Needs `ANTHROPIC_API_KEY` in `.env` on prod.
+- 2026-12 **FF-38** Import from screenshots: paste one or more screenshots of bank ledgers (picking the account for
+  each) on the Activity page's Screenshot tab, the Import page or an account page; Claude Haiku reads the rows into the
+  usual review table. Pending rows are kept and badged, rows already entered (same account and amount, within 3 days)
+  are greyed out, overlapping screenshots are merged, the running balance flags misread amounts, and the two sides of a
+  transfer between screenshotted accounts become one transfer. Identical rows in one import are no longer dropped
+  (CSV too) (`054d09c`, `9735fb6`). Needs `ANTHROPIC_API_KEY` in `.env` on prod and a Gunicorn timeout of 60s or more.
 - 2026-12 **FF-05** Categories, accounts and buckets in use can't be deleted (money links are `PROTECT`); the page
   says what uses them and suggests archiving. Income categories and buckets can be archived (`c816293`).
 - 2026-12 **FF-04** Closed months are locked: amounts, dates, accounts and categories can't change; notes, receipts
