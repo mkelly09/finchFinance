@@ -35,7 +35,7 @@ and a few management commands.
 | Activity | Add/edit/delete expenses, income, transfers, balance adjustments; receipt uploads; redirect back with prefilled form + highlighted row | `/activity/` (`dashboard`) and `*/edit/` routes |
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
 | Accounts | Bank/credit accounts, balance history, manual balance adjustments | `/bank-accounts/`, `/accounts/<id>/` |
-| CSV import | TD chequing / TD Aeroplan Visa CSV import with vendor-to-category rules, transfer detection, review table, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
+| Import | TD chequing / TD Aeroplan Visa CSV import, or a pasted screenshot of the bank's ledger read by Claude Haiku (hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
 | Withholdings | Bucket balances derived from transfers and bucket-funded expenses, bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
 | Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
 | Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate | `/month-forecast/` |
@@ -123,15 +123,8 @@ review doc (2026-12-20) linked from the Claude project.
   move with contributions now (Sunlife and Manulife unchanged Oct to Nov, WS RRSP exactly +$1,000 a month).
 - [ ] **FF-19 Import hygiene.** *(Data safety)* `transaction.atomic` around import save, decode CSV up front,
   duplicate match on date + amount + account with a confirm step; CIBC joint parser; multi-file upload.
-- [ ] **FF-38 Import from a screenshot of the bank ledger.** *(Feature)* On an account page, paste or upload a screenshot of
-  the bank's online ledger. The site sends it to the Claude API (a Haiku model, about US$0.0006 a screenshot) to read
-  date, description and amount per row, skipping pending transactions. A preview marks each row **New** or **Already
-  entered** (same account + date + amount, fuzzy description match); Mike ticks rows and imports. Reuse the CSV import's
-  row handling and duplicate check (today inline in `import_transactions` in `views.py`; pull it into a shared helper)
-  so category rules, transfer detection and import batches work the same. API key from an env var on prod (Mike tops
-  up ~$20 and sets a monthly spend limit in the Anthropic console); no key set means the feature is hidden.
-  *Privacy:* screenshots go to Anthropic. Decided against a local model (server too weak) and text copy-paste for now.
-  *Works best after:* FF-19 (atomic import, date + amount + account duplicate match).
+  (FF-38 already added the "Already entered" marking in the review table and stopped identical rows in one file
+  being dropped; the save step's own duplicate check is still exact date + vendor + amount + category.)
 - [ ] **FF-20 Month-end checklist step.** *(Feature)* Before closing: possible duplicates, Misc items over $100,
   rental expenses without receipts, accounts not reconciled, reimbursements outstanding.
 - [ ] **FF-21 Real savings figure.** *(Insight)* Dashboard + close show income minus true spending (excluding mortgage
@@ -168,6 +161,10 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-38** Import from a screenshot: paste a screenshot of the bank's ledger on the Import page or an account
+  page; Claude Haiku reads the rows into the usual review table. Pending rows are kept and badged, rows already entered
+  (same account and amount, within 3 days) are greyed out, and the running balance flags misread amounts. Identical
+  rows in one import are no longer dropped (CSV too) (`054d09c`). Needs `ANTHROPIC_API_KEY` in `.env` on prod.
 - 2026-12 **FF-05** Categories, accounts and buckets in use can't be deleted (money links are `PROTECT`); the page
   says what uses them and suggests archiving. Income categories and buckets can be archived (`c816293`).
 - 2026-12 **FF-04** Closed months are locked: amounts, dates, accounts and categories can't change; notes, receipts
