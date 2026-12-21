@@ -85,3 +85,98 @@ def mark_already_entered(rows, bank_account):
                 row["skip"] = True
                 marked += 1
     return marked
+
+
+# ---------------------------------------------------------------------------
+# Several screenshots in one import
+# ---------------------------------------------------------------------------
+
+def _overlap_key(row):
+    """Rows that are the same line seen in two screenshots of one account.
+
+    Posted rows carry the running balance, which tells real repeats apart (three $1,000
+    transfers on one day each leave a different balance). Pending rows have no balance.
+    """
+    return (
+        row["date"], _norm(row.get("description")), row.get("money_out"), row.get("money_in"),
+        None if row.get("pending") else row.get("balance"), bool(row.get("pending")),
+    )
+
+
+def merge_overlapping(screens):
+    """Combine the rows of several screenshots of the same account, dropping the overlap.
+
+    A line that appears in two screenshots is kept once; a line that appears twice in one
+    screenshot is kept twice. Returns (rows, number_dropped).
+    """
+    kept_counts = {}
+    merged, dropped = [], 0
+    for rows in screens:
+        seen_here = {}
+        for row in rows:
+            key = _overlap_key(row)
+            seen_here[key] = seen_here.get(key, 0) + 1
+            if seen_here[key] <= kept_counts.get(key, 0):
+                dropped += 1
+                continue
+            merged.append(row)
+        for key, count in seen_here.items():
+            kept_counts[key] = max(kept_counts.get(key, 0), count)
+    return merged, dropped
+
+
+# Descriptions that look like money moving between your own accounts. Interac e-transfers
+# go to other people, so they never count.
+TRANSFER_WORDS = ("TFR-TO", "TFR-FR", "TFR TO", "TFR FR", "TRANSFER", "PAYMENT - THANK YOU",
+                  "PAYMENT THANK YOU", "PAYMENT-THANK YOU", "WS INVESTMENTS", "WEALTHSIMPLE")
+NOT_TRANSFER_WORDS = ("E-TFR", "E-TRANSFER", "INTERAC")
+
+
+def looks_like_transfer(description):
+    text = (description or "").upper()
+    if any(word in text for word in NOT_TRANSFER_WORDS):
+        return False
+    return any(word in text for word in TRANSFER_WORDS)
+
+
+def pair_transfers(rows, account_names):
+    """Turn the two sides of a transfer between two screenshotted accounts into one transfer.
+
+    The money-out row becomes a transfer to the other account; the money-in row is skipped.
+    Both descriptions must look like a transfer, the amounts must match and the dates be
+    within MATCH_DAYS days. Rows already entered are left alone. Returns the number of pairs.
+    """
+    def candidates(direction):
+        return [r for r in rows if r.get("direction") == direction and not r.get("skip")
+                and r.get("bank_account") and looks_like_transfer(r.get("vendor_name"))]
+
+    outs, ins = candidates("out"), candidates("in")
+    paired_in = set()
+    pairs = 0
+    for gap in range(MATCH_DAYS + 1):
+        for out_row in outs:
+            if out_row.get("paired_to"):
+                continue
+            for idx, in_row in enumerate(ins):
+                if idx in paired_in or in_row["bank_account"] == out_row["bank_account"]:
+                    continue
+                if in_row["amount"] != out_row["amount"] or abs((in_row["date"] - out_row["date"]).days) != gap:
+                    continue
+                paired_in.add(idx)
+                out_row.update({
+                    "entry_type": "transfer",
+                    "from_account": out_row["bank_account"],
+                    "to_account": in_row["bank_account"],
+                    "expense_category": None,
+                    "income_source": None,
+                    "expense_rental_unit": None,
+                    "income_rental_unit": None,
+                    "paired_to": account_names.get(in_row["bank_account"], "the other account"),
+                })
+                in_row.update({
+                    "skip": True,
+                    "paired_with": account_names.get(out_row["bank_account"], "the other account"),
+                })
+                pairs += 1
+                break
+    return pairs

@@ -17,7 +17,7 @@ from unittest import mock
 
 from home.models import (
     BalanceAdjustment, BankAccount, Category, Expense, ExpenseAttachment, Income, MonthEndClose,
-    NetWorthSnapshot, PropertyMortgage, PropertyValueSnapshot, RentalProperty, Transfer,
+    ImportBatch, NetWorthSnapshot, PropertyMortgage, PropertyValueSnapshot, RentalProperty, Transfer,
     IncomeCategory, WithholdingCategory, WithholdingTransaction,
 )
 from home.month_lock import MonthLockedError
@@ -820,50 +820,89 @@ class AlreadyEnteredTests(TestCase):
         self.assertEqual([r.get("already_entered", False) for r in rows], [False, True])
 
 
+class ScreenshotMergeTests(TestCase):
+    def test_overlap_kept_once_but_repeats_kept(self):
+        from home.import_matching import merge_overlapping
+        coffee = {"date": date(2026, 12, 3), "description": "TIM HORTONS", "money_out": Decimal("2.50"),
+                  "money_in": None, "balance": None, "pending": True}
+        ws = [{"date": date(2026, 12, 3), "description": "WS Investments INV", "money_out": Decimal("1000.00"),
+               "money_in": None, "balance": Decimal(b), "pending": False} for b in ("15012.87", "16012.87")]
+        first = [dict(coffee), dict(coffee), ws[0]]
+        second = [dict(coffee), dict(coffee), ws[0], ws[1]]
+        rows, dropped = merge_overlapping([first, second])
+        self.assertEqual(dropped, 3)
+        self.assertEqual(len(rows), 4)  # two coffees, two different $1,000 transfers
+
+    def test_transfer_words(self):
+        from home.import_matching import looks_like_transfer
+        for text in ("JI140 TFR-TO C/C", "PAYMENT - THANK YOU", "WS Investments INV"):
+            self.assertTrue(looks_like_transfer(text), text)
+        for text in ("SEND E-TFR ***Cmy", "E-TRANSFER ***8pg", "CARLETONVETERINARYSERV", "PAYMENT"):
+            self.assertFalse(looks_like_transfer(text), text)
+
+
 @override_settings(STORAGES=PLAIN_STORAGES, ANTHROPIC_API_KEY="test-key")
 class ScreenshotImportPageTests(TestCase):
     def setUp(self):
-        self.visa = BankAccount.objects.create(name="Visa")
+        self.visa = BankAccount.objects.create(name="Visa", account_type="CREDIT_CARD")
+        self.chequing = BankAccount.objects.create(name="Chequing")
         self.food = Category.objects.create(name="Food", monthly_limit=0)
         self.client.force_login(get_user_model().objects.create_user("tester"))
         self.url = reverse("import_transactions")
 
-    def post_screenshot(self, api_rows=None, error=None):
+    def post_screenshots(self, shots):
+        """shots: list of (account, api_rows or an error message). Each image gets its own
+        width so the fake API can tell them apart (they're read at the same time)."""
+        from PIL import Image
         from django.core.files.uploadedfile import SimpleUploadedFile
         from home.screenshot_import import ScreenshotReadError
-        fake = mock.patch("home.screenshot_import._call_api",
-                          side_effect=ScreenshotReadError(error) if error else None,
-                          return_value={"is_ledger": True, "transactions": api_rows or []})
-        today = mock.patch("home.screenshot_import.timezone.localdate", return_value=date(2026, 12, 21))
-        with fake as api, today:
-            response = self.client.post(self.url, {
-                "step": "screenshot", "bank_account": self.visa.pk,
-                "screenshot": SimpleUploadedFile("shot.png", _png_bytes(), content_type="image/png"),
-            }, follow=True)
+        answers = {}
+        files, accounts = [], []
+        for i, (account, answer) in enumerate(shots):
+            width = 40 + i
+            answers[width] = answer
+            files.append(SimpleUploadedFile(f"shot{i}.png", _png_bytes((width, 20)), content_type="image/png"))
+            accounts.append(account.pk)
+
+        def fake_api(image_bytes, media_type):
+            answer = answers[Image.open(io.BytesIO(image_bytes)).size[0]]
+            if isinstance(answer, str):
+                raise ScreenshotReadError(answer)
+            return {"is_ledger": True, "transactions": answer}
+
+        with mock.patch("home.screenshot_import._call_api", side_effect=fake_api) as api, \
+                mock.patch("home.screenshot_import.timezone.localdate", return_value=date(2026, 12, 21)):
+            response = self.client.post(self.url, {"step": "screenshot", "screenshots": files, "accounts": accounts})
         return response, api
 
     def test_hidden_without_key(self):
         with self.settings(ANTHROPIC_API_KEY=""):
             page = self.client.get(self.url).content.decode()
             account_page = self.client.get(reverse("bank_account_detail", args=[self.visa.pk])).content.decode()
-        self.assertNotIn("Import from a Screenshot", page)
+            activity = self.client.get(reverse("dashboard")).content.decode()
+        self.assertNotIn("Import from Screenshots", page)
         self.assertNotIn("Import from screenshot", account_page)
+        self.assertNotIn('data-entry-type="screenshot"', activity)
         self.assertIn("Import from a CSV File", page)
 
-    def test_shown_with_key_and_account_picked(self):
+    def test_shown_with_key(self):
         page = self.client.get(self.url + f"?account={self.visa.pk}").content.decode()
-        self.assertIn("Import from a Screenshot", page)
-        self.assertIn(f'<option value="{self.visa.pk}" selected>', page)
+        self.assertIn("Import from Screenshots", page)
+        self.assertIn(f'const defaultAccount = "{self.visa.pk}";', page)
         account_page = self.client.get(reverse("bank_account_detail", args=[self.visa.pk])).content.decode()
         self.assertIn("Import from screenshot", account_page)
+        activity = self.client.get(reverse("dashboard")).content.decode()
+        self.assertIn('data-entry-type="screenshot"', activity)
+        self.assertIn('id="screenshot-panel"', activity)
 
     def test_screenshot_to_review_table(self):
         Expense.objects.create(date=date(2026, 12, 17), vendor_name="WWW.TRAININGPEAKS.COM", amount=Decimal("33.50"),
                                category=self.food, bank_account=self.visa)
-        response, api = self.post_screenshot(VISA_ROWS)
+        response, api = self.post_screenshots([(self.visa, VISA_ROWS)])
         api.assert_called_once()
         page = response.content.decode()
         self.assertEqual(response.context["step"], "review")
+        self.assertFalse(response.context["multi_account"])
         self.assertEqual(response.context["formset"].total_form_count(), 8)
         self.assertEqual(page.count('badge bg-warning text-dark">Pending'), 2)
         self.assertEqual(page.count(">Already entered<"), 1)
@@ -871,9 +910,84 @@ class ScreenshotImportPageTests(TestCase):
         self.assertIn("Screenshot Dec 13 to Dec 21", page)
 
     def test_api_problem_shown(self):
-        response, _ = self.post_screenshot(error="The AI service is busy, try again in a minute.")
+        response, _ = self.post_screenshots([(self.visa, "The AI service is busy, try again in a minute.")])
         self.assertEqual(response.context["step"], "upload")
         self.assertContains(response, "The AI service is busy")
+
+    def test_account_needed_for_each_screenshot(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        response = self.client.post(self.url, {
+            "step": "screenshot", "accounts": [self.visa.pk, ""],
+            "screenshots": [SimpleUploadedFile(f"s{i}.png", _png_bytes(), content_type="image/png") for i in range(2)],
+        })
+        self.assertEqual(response.context["step"], "upload")
+        self.assertContains(response, "Pick the account for each screenshot.")
+
+    def test_one_bad_screenshot_doesnt_lose_the_others(self):
+        response, _ = self.post_screenshots([(self.visa, "Couldn't read that image."), (self.chequing, CHEQUING_ROWS)])
+        self.assertEqual(response.context["step"], "review")
+        self.assertContains(response, "Screenshot 1 (Visa): Couldn&#x27;t read that image.")
+        self.assertEqual({r["bank_account"] for r in response.context["formset"].initial}, {self.chequing.pk})
+
+    def test_overlapping_screenshots_of_one_account(self):
+        first, second = VISA_ROWS[:6], VISA_ROWS[4:]  # rows 4 and 5 are in both
+        response, _ = self.post_screenshots([(self.visa, first), (self.visa, second)])
+        self.assertEqual(response.context["formset"].total_form_count(), 8)
+        self.assertContains(response, "2 row(s) appeared in more than one screenshot")
+        self.assertFalse(response.context["multi_account"])
+
+    def test_two_accounts_with_a_card_payment_between_them(self):
+        response, _ = self.post_screenshots([(self.visa, VISA_ROWS), (self.chequing, CHEQUING_ROWS)])
+        self.assertTrue(response.context["multi_account"])
+        rows = response.context["formset"].initial
+        by_desc = {r["vendor_name"]: r for r in rows}
+        # The chequing "TFR-TO C/C" row becomes the transfer to the card...
+        payment = by_desc["JI140 TFR-TO C/C"]
+        self.assertEqual((payment["entry_type"], payment["from_account"], payment["to_account"]),
+                         ("transfer", self.chequing.pk, self.visa.pk))
+        # ...and the card's "PAYMENT - THANK YOU" row is skipped as its other side.
+        self.assertTrue(by_desc["PAYMENT - THANK YOU"]["skip"])
+        self.assertEqual(by_desc["PAYMENT - THANK YOU"]["paired_with"], "Chequing")
+        # Same amount a day apart, but a vet bill isn't a transfer.
+        self.assertNotIn("paired_to", by_desc["CARLETONVETERINARYSERV"])
+        self.assertNotIn("paired_with", by_desc["WS Investments INV"])
+        self.assertContains(response, "1 transfer(s) between your accounts were matched up")
+        self.assertContains(response, "Accounts in this import:")
+
+        # Import everything: rows land on their own accounts, one batch per account.
+        self.client.post(self.url, self.review_post_data(response))
+        self.assertEqual(Transfer.objects.filter(from_account=self.chequing, to_account=self.visa,
+                                                 amount=Decimal("293.12")).count(), 1)
+        self.assertEqual(Expense.objects.filter(bank_account=self.visa).count(), 7)
+        self.assertEqual(Expense.objects.filter(bank_account=self.chequing).count(), 3)
+        self.assertFalse(Income.objects.filter(bank_account=self.visa).exists())
+        self.assertEqual(set(ImportBatch.objects.values_list("bank_account", flat=True)), {self.visa.pk, self.chequing.pk})
+        self.assertEqual(ImportBatch.objects.get(bank_account=self.visa).total_transactions, 7)
+
+    def review_post_data(self, response):
+        """The review form as the browser would send it, with a category filled in where missing."""
+        salary = IncomeCategory.objects.create(name="Pay test")
+        formset = response.context["formset"]
+        data = {"step": "review", "bank_account_id": response.context["selected_bank_account"].pk,
+                "multi_account": "1" if response.context["multi_account"] else "",
+                "form-TOTAL_FORMS": formset.total_form_count(), "form-INITIAL_FORMS": 0,
+                "form-MIN_NUM_FORMS": 0, "form-MAX_NUM_FORMS": 1000}
+        for i, form in enumerate(formset):
+            initial = dict(form.initial)
+            if initial["entry_type"] == "expense" and not initial.get("expense_category"):
+                initial["expense_category"] = self.food
+            if initial["entry_type"] == "income" and not initial.get("income_source"):
+                initial["income_source"] = salary
+            for name in form.fields:
+                value = initial.get(name)
+                if value is None or value is False:
+                    value = ""
+                elif value is True:
+                    value = "True"
+                elif hasattr(value, "pk"):
+                    value = value.pk
+                data[f"form-{i}-{name}"] = value
+        return data
 
     def test_csv_import_still_works(self):
         from django.core.files.uploadedfile import SimpleUploadedFile

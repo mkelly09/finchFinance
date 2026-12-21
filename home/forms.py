@@ -35,19 +35,6 @@ class CSVUploadForm(forms.Form):
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 
-class ScreenshotUploadForm(forms.Form):
-    """A screenshot of the bank's online ledger, read by the Claude API (FF-38)."""
-    screenshot = forms.FileField(
-        label="Screenshot",
-        widget=forms.ClearableFileInput(attrs={"accept": "image/png,image/jpeg,image/webp,image/gif", "class": "form-control"}),
-    )
-    bank_account = forms.ModelChoiceField(
-        queryset=BankAccount.objects.filter(is_active=True).order_by("institution", "name"),
-        label="Bank account",
-        widget=forms.Select(attrs={"class": "form-select"}),
-    )
-
-
 class TransactionImportForm(forms.Form):
     """
     Represents ONE row from the CSV during the review step.
@@ -166,6 +153,16 @@ class TransactionImportForm(forms.Form):
         initial="Ottawa",
         widget=forms.TextInput(attrs={"class": "form-control"}),
     )
+
+    # The account this row belongs to. Empty means the import's account (CSV imports);
+    # a screenshot import can cover several accounts, so each row carries its own.
+    bank_account = forms.ModelChoiceField(
+        queryset=BankAccount.objects.all().order_by("institution", "name"),
+        required=False,
+        empty_label="(Account)",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    bank_account.label_from_instance = lambda account: account.name  # short: the column is narrow
 
     notes = forms.CharField(
         required=False,

@@ -25,9 +25,9 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
-from .screenshot_import import ScreenshotReadError, read_screenshot, is_enabled as screenshot_enabled
-from .import_matching import mark_already_entered
-from .forms import TransactionForm, CSVUploadForm, ScreenshotUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
+from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
+from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
+from .forms import TransactionForm, CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
     Expense,
     ExpenseAttachment,
@@ -695,6 +695,9 @@ def dashboard(request):
         ).distinct().order_by("account__name", "name"),
         "added_id": request.GET.get("added", ""),
         "added_type": request.GET.get("added_type", ""),
+        "screenshot_enabled": screenshot_enabled(),
+        "screenshot_accounts": screenshot_accounts(),
+        "screenshot_default_account": "",
     }
 
     return render(request, "dashboard.html", context)
@@ -4049,31 +4052,43 @@ def import_batch_detail(request, batch_id):
         "incomes": incomes,
     })
 
-def _render_import_upload(request, upload_form=None, screenshot_form=None):
+def _render_import_upload(request, upload_form=None):
     """The import page's first step: CSV upload, plus screenshot upload when it's set up."""
-    if screenshot_form is None:
-        initial = {}
-        account_id = request.GET.get("account")
-        if account_id and account_id.isdigit():
-            initial["bank_account"] = int(account_id)
-        screenshot_form = ScreenshotUploadForm(initial=initial)
+    account_id = request.GET.get("account") or request.POST.get("default_account") or ""
     return render(request, "import_transactions.html", {
         "step": "upload",
         "upload_form": upload_form or CSVUploadForm(),
-        "screenshot_form": screenshot_form,
         "screenshot_enabled": screenshot_enabled(),
+        "screenshot_accounts": screenshot_accounts(),
+        "screenshot_default_account": account_id if account_id.isdigit() else "",
         "recent_batches": ImportBatch.objects.select_related("bank_account").all()[:10],
     })
 
 
-def _render_import_review(request, initial_rows, bank_account, filename):
+def screenshot_accounts():
+    return BankAccount.objects.filter(is_active=True).order_by("institution", "name")
+
+
+def _render_import_review(request, initial_rows, bank_account, filename, multi_account=False, account_names=None):
     return render(request, "import_transactions.html", {
         "step": "review",
         "formset": TransactionImportFormSet(initial=initial_rows),
         "selected_bank_account": bank_account,
+        "account_names": account_names,
         "uploaded_filename": filename,
+        "multi_account": multi_account,
         "income_rental_unit_map": build_income_rental_unit_map(),
     })
+
+
+def _announce_already_entered(request, rows):
+    marked = sum(1 for r in rows if r.get("already_entered"))
+    if marked:
+        messages.info(
+            request,
+            f"{marked} row(s) look already entered and are greyed out. "
+            f"Click \"Import anyway\" on a row if it really is new."
+        )
 
 
 def _read_csv_rows(csv_file):
@@ -4108,9 +4123,13 @@ def _read_csv_rows(csv_file):
     return rows
 
 
-def _build_import_review_rows(request, raw_rows, bank_account):
+def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payments=False):
     """Turn plain rows into review-table rows: category rules, hydro split, overlap warning,
-    and "already entered" marking. Shared by CSV and screenshot imports."""
+    and "already entered" marking. Shared by CSV and screenshot imports.
+
+    Chequing rows paying a credit card ("TFR-TO C/C") are left out, because the payment is
+    recorded from the card's side; keep_card_payments keeps them (marked card_payment) so a
+    multi-account screenshot import can match them with the card's row."""
     initial_rows = []
     category_cache = {}
     missing_categories = set()
@@ -4130,7 +4149,8 @@ def _build_import_review_rows(request, raw_rows, bank_account):
 
         desc_upper = raw_desc.upper()
 
-        if "TFR-TO C/C" in desc_upper:
+        card_payment = "TFR-TO C/C" in desc_upper
+        if card_payment and not keep_card_payments:
             continue
 
         if not raw_desc and not raw_withdrawal and not raw_deposit:
@@ -4205,6 +4225,7 @@ def _build_import_review_rows(request, raw_rows, bank_account):
             "direction": "out" if entry_type_default == "expense" else "in",
             "pending": raw.get("pending", False),
             "check_amount": raw.get("check_amount", False),
+            "card_payment": card_payment,
         })
 
     if bank_account and earliest_date_in_file and latest_date_in_file:
@@ -4247,14 +4268,7 @@ def _build_import_review_rows(request, raw_rows, bank_account):
             f"The following auto-mapped categories were not found in your database and were skipped: {missing_list}."
         )
 
-    marked = mark_already_entered(initial_rows, bank_account)
-    if marked:
-        messages.info(
-            request,
-            f"{marked} row(s) look already entered and are greyed out. "
-            f"Click \"Import anyway\" on a row if it really is new."
-        )
-
+    mark_already_entered(initial_rows, bank_account)
     return initial_rows
 
 
@@ -4278,43 +4292,85 @@ def import_transactions(request):
         if not initial_rows:
             messages.warning(request, "No valid transactions were found in the CSV (check the file format).")
             return _render_import_upload(request)
+        _announce_already_entered(request, initial_rows)
         return _render_import_review(request, initial_rows, bank_account, csv_file.name)
 
     if step == "screenshot":
-        screenshot_form = ScreenshotUploadForm(request.POST, request.FILES)
         if not screenshot_enabled():
             messages.error(request, "Screenshot import isn't set up: there's no ANTHROPIC_API_KEY on the server.")
             return _render_import_upload(request)
-        if not screenshot_form.is_valid():
-            return _render_import_upload(request, screenshot_form=screenshot_form)
 
-        bank_account = screenshot_form.cleaned_data["bank_account"]
-        image = screenshot_form.cleaned_data["screenshot"]
-        try:
-            rows, notes = read_screenshot(image.read())
-        except ScreenshotReadError as e:
-            messages.error(request, str(e))
-            return _render_import_upload(request, screenshot_form=ScreenshotUploadForm(
-                initial={"bank_account": bank_account.pk}))
+        files = request.FILES.getlist("screenshots")
+        account_ids = request.POST.getlist("accounts")
+        if not files:
+            messages.error(request, "Paste or choose at least one screenshot.")
+            return _render_import_upload(request)
+        if len(files) > MAX_SCREENSHOTS:
+            messages.error(request, f"Up to {MAX_SCREENSHOTS} screenshots at a time.")
+            return _render_import_upload(request)
+        accounts_by_id = {str(a.pk): a for a in screenshot_accounts().filter(pk__in=[a for a in account_ids if a.isdigit()])}
+        if len(account_ids) != len(files) or any(a not in accounts_by_id for a in account_ids):
+            messages.error(request, "Pick the account for each screenshot.")
+            return _render_import_upload(request)
 
-        for note in notes:
-            messages.warning(request, note)
-        raw_rows = [{
-            "date": r["date"],
-            "description": r["description"],
-            "withdrawal": str(r["money_out"]) if r["money_out"] else "",
-            "deposit": str(r["money_in"]) if r["money_in"] else "",
-            "pending": r["pending"],
-            "check_amount": r["check_amount"],
-        } for r in rows]
-        initial_rows = _build_import_review_rows(request, raw_rows, bank_account)
+        shot_accounts = [accounts_by_id[a] for a in account_ids]
+        results = read_screenshots([f.read() for f in files])
+
+        # Group each account's screenshots in the order they were added.
+        screens_by_account = {}
+        for number, (account, result) in enumerate(zip(shot_accounts, results), start=1):
+            label = f"Screenshot {number} ({account.name})" if len(files) > 1 else ""
+            if isinstance(result, ScreenshotReadError):
+                messages.error(request, f"{label}: {result}" if label else str(result))
+                continue
+            rows, notes = result
+            for note in notes:
+                messages.warning(request, f"{label}: {note}" if label else note)
+            screens_by_account.setdefault(account, []).append(rows)
+
+        if not screens_by_account:
+            return _render_import_upload(request)
+
+        multi_account = len(screens_by_account) > 1
+        initial_rows = []
+        overlap = 0
+        for account, screens in screens_by_account.items():
+            rows, dropped = merge_overlapping(screens)
+            overlap += dropped
+            raw_rows = [{
+                "date": r["date"],
+                "description": r["description"],
+                "withdrawal": str(r["money_out"]) if r["money_out"] else "",
+                "deposit": str(r["money_in"]) if r["money_in"] else "",
+                "pending": r["pending"],
+                "check_amount": r["check_amount"],
+            } for r in rows]
+            account_rows = _build_import_review_rows(request, raw_rows, account, keep_card_payments=multi_account)
+            for row in account_rows:
+                row["bank_account"] = account.pk
+            initial_rows.extend(account_rows)
+
+        if overlap:
+            messages.info(request, f"{overlap} row(s) appeared in more than one screenshot and are shown once.")
+        if multi_account:
+            pairs = pair_transfers(initial_rows, {a.pk: a.name for a in screens_by_account})
+            if pairs:
+                messages.info(request, f"{pairs} transfer(s) between your accounts were matched up and will be imported once.")
+        # Card payments from chequing ("TFR-TO C/C") are recorded from the card side, so they're
+        # left out unless they were just matched up with that card's row.
+        initial_rows = [r for r in initial_rows if not r.get("card_payment") or r.get("paired_to")]
+
         if not initial_rows:
-            messages.warning(request, "No transactions were found in that screenshot.")
-            return _render_import_upload(request, screenshot_form=ScreenshotUploadForm(
-                initial={"bank_account": bank_account.pk}))
+            messages.warning(request, "No transactions were found in the screenshot(s).")
+            return _render_import_upload(request)
+        _announce_already_entered(request, initial_rows)
+
         dates = [r["date"] for r in initial_rows]
-        label = f"Screenshot {min(dates):%b} {min(dates).day} to {max(dates):%b} {max(dates).day}"
-        return _render_import_review(request, initial_rows, bank_account, label)
+        word = "Screenshots" if len(files) > 1 else "Screenshot"
+        label = f"{word} {min(dates):%b} {min(dates).day} to {max(dates):%b} {max(dates).day}"
+        main_account = next(iter(screens_by_account))
+        return _render_import_review(request, initial_rows, main_account, label, multi_account=multi_account,
+                                     account_names=", ".join(a.name for a in screens_by_account))
 
     if step == "review":
         formset = TransactionImportFormSet(request.POST)
@@ -4328,6 +4384,7 @@ def import_transactions(request):
                 bank_account = None
 
         uploaded_filename = request.POST.get("uploaded_filename", "")
+        multi_account = request.POST.get("multi_account") == "1"
 
         if not formset.is_valid():
             messages.error(request, "There were errors in the form. Please correct them.")
@@ -4338,6 +4395,8 @@ def import_transactions(request):
                 "step": "review",
                 "formset": formset,
                 "selected_bank_account": bank_account,
+                "multi_account": multi_account,
+                "account_names": "several accounts (see the Account column)" if multi_account else None,
                 "uploaded_filename": uploaded_filename,
                 "income_rental_unit_map": income_rental_unit_map,  # ✅ add this
             })
@@ -4389,6 +4448,7 @@ def import_transactions(request):
             apply_to_withholding = cd.get("apply_to_withholding")
             is_withholding_payout = cd.get("is_withholding_payout")
             withholding_category = cd.get("withholding_category")
+            row_account = cd.get("bank_account") or bank_account
 
             if not (date_val and amount):
                 continue
@@ -4432,9 +4492,10 @@ def import_transactions(request):
                     category=expense_category,
                     location=location,
                     notes=notes or "",
-                    bank_account=bank_account,
+                    bank_account=row_account,
                     rental_unit=expense_rental_unit,
                 )
+                exp._import_account = row_account
                 expense_objs.append(exp)
                 total_expense_amount += amount
                 created_expenses += 1
@@ -4470,8 +4531,9 @@ def import_transactions(request):
                     category=income_source.name,
                     taxable=income_source.taxable_default,
                     notes=notes or "",
-                    bank_account=bank_account,
+                    bank_account=row_account,
                 )
+                inc._import_account = row_account
 
                 # If user selected an override, use it; otherwise fall back to the IncomeCategory default
                 if income_rental_unit:
@@ -4524,6 +4586,7 @@ def import_transactions(request):
                     to_account=to_account,
                     withholding_category=withholding_category,
                 )
+                transfer._import_account = row_account
                 transfer_objs.append(transfer)
                 created_transfers += 1
 
@@ -4553,33 +4616,29 @@ def import_transactions(request):
 
         total_transactions = created_expenses + created_incomes + created_transfers
 
-        if total_transactions > 0 and earliest_date and latest_date:
+        # One import batch per account: a screenshot import can cover several accounts.
+        by_account = {}
+        for kind, objs in (("expenses", expense_objs), ("incomes", income_objs), ("transfers", transfer_objs)):
+            for obj in objs:
+                group = by_account.setdefault(getattr(obj, "_import_account", bank_account),
+                                              {"expenses": [], "incomes": [], "transfers": []})
+                group[kind].append(obj)
+
+        for account, group in by_account.items():
+            objs = group["expenses"] + group["incomes"] + group["transfers"]
+            dates = [o.date for o in objs]
             batch = ImportBatch.objects.create(
-                bank_account=bank_account,
-                earliest_date=earliest_date,
-                latest_date=latest_date,
-                total_transactions=total_transactions,
-                total_income_amount=total_income_amount,
-                total_expense_amount=total_expense_amount,
+                bank_account=account,
+                earliest_date=min(dates),
+                latest_date=max(dates),
+                total_transactions=len(objs),
+                total_income_amount=sum((i.amount for i in group["incomes"]), Decimal("0.00")),
+                total_expense_amount=sum((e.amount for e in group["expenses"]), Decimal("0.00")),
                 filename=uploaded_filename or "",
             )
-
-            for exp in expense_objs:
-                exp.import_batch = batch
-                exp.save()
-            for inc in income_objs:
-                inc.import_batch = batch
-                inc.save()
-            for transfer in transfer_objs:
-                transfer.import_batch = batch
-                transfer.save()
-        else:
-            for exp in expense_objs:
-                exp.save()
-            for inc in income_objs:
-                inc.save()
-            for transfer in transfer_objs:
-                transfer.save()
+            for obj in objs:
+                obj.import_batch = batch
+                obj.save()
 
         for wt in withholding_txns:
             wt.save()

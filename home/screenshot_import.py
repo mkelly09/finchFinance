@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 MAX_LONG_EDGE = 2400            # px; bigger screenshots are shrunk before sending
 MAX_IMAGE_BYTES = 4 * 1024 * 1024  # the API takes up to 5 MB per image
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_SCREENSHOTS = 10            # per import
 
 
 class ScreenshotReadError(Exception):
@@ -111,7 +112,8 @@ Set is_ledger to false and return no rows if the image is not a list of bank or 
 def _call_api(image_bytes, media_type):
     import anthropic
 
-    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY, timeout=90.0, max_retries=2)
+    # Keep the whole request well inside the web server's timeout (see the FF-38 deploy notes).
+    client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY, timeout=45.0, max_retries=1)
     today = timezone.localdate()
     try:
         response = client.messages.create(
@@ -279,3 +281,26 @@ def read_screenshot(raw_bytes):
     image_bytes, media_type = prepare_image(raw_bytes)
     data = _call_api(image_bytes, media_type)
     return clean_rows(data)
+
+
+def read_screenshots(images):
+    """Read several screenshots at once, so the wait is about as long as for one.
+
+    Returns one result per image, in order: (rows, notes), or the ScreenshotReadError for
+    an image that couldn't be read (the others still count).
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(raw_bytes):
+        try:
+            return read_screenshot(raw_bytes)
+        except ScreenshotReadError as e:
+            return e
+        except Exception:  # an unexpected failure on one image shouldn't lose the others
+            logger.exception("Screenshot import: unexpected error")
+            return ScreenshotReadError("Something went wrong reading this screenshot. Try it again.")
+
+    if len(images) <= 1:
+        return [one(raw) for raw in images]
+    with ThreadPoolExecutor(max_workers=len(images)) as pool:
+        return list(pool.map(one, images))
