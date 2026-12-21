@@ -25,7 +25,9 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
-from .forms import TransactionForm, CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
+from .screenshot_import import ScreenshotReadError, read_screenshot, is_enabled as screenshot_enabled
+from .import_matching import mark_already_entered
+from .forms import TransactionForm, CSVUploadForm, ScreenshotUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
     Expense,
     ExpenseAttachment,
@@ -3382,6 +3384,7 @@ def bank_account_detail(request, account_id):
         "total_inflow": total_inflow,
         "total_outflow": total_outflow,
         "net_change": net_change,
+        "screenshot_enabled": screenshot_enabled(),
     }
 
     return render(request, "bank_account_detail.html", context)
@@ -4046,215 +4049,272 @@ def import_batch_detail(request, batch_id):
         "incomes": incomes,
     })
 
+def _render_import_upload(request, upload_form=None, screenshot_form=None):
+    """The import page's first step: CSV upload, plus screenshot upload when it's set up."""
+    if screenshot_form is None:
+        initial = {}
+        account_id = request.GET.get("account")
+        if account_id and account_id.isdigit():
+            initial["bank_account"] = int(account_id)
+        screenshot_form = ScreenshotUploadForm(initial=initial)
+    return render(request, "import_transactions.html", {
+        "step": "upload",
+        "upload_form": upload_form or CSVUploadForm(),
+        "screenshot_form": screenshot_form,
+        "screenshot_enabled": screenshot_enabled(),
+        "recent_batches": ImportBatch.objects.select_related("bank_account").all()[:10],
+    })
+
+
+def _render_import_review(request, initial_rows, bank_account, filename):
+    return render(request, "import_transactions.html", {
+        "step": "review",
+        "formset": TransactionImportFormSet(initial=initial_rows),
+        "selected_bank_account": bank_account,
+        "uploaded_filename": filename,
+        "income_rental_unit_map": build_income_rental_unit_map(),
+    })
+
+
+def _read_csv_rows(csv_file):
+    """A bank CSV (date, description, withdrawal, deposit) as plain rows."""
+    try:
+        decoded = io.TextIOWrapper(csv_file.file, encoding="utf-8")
+    except Exception:
+        decoded = io.TextIOWrapper(csv_file.file, encoding="latin-1")
+
+    rows = []
+    for row in csv.reader(decoded):
+        if not row or all(not cell.strip() for cell in row):
+            continue
+
+        raw_date = row[0].strip() if len(row) > 0 else ""
+        parsed_date = None
+        for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+            try:
+                parsed_date = datetime.strptime(raw_date, fmt).date()
+                break
+            except Exception:
+                continue
+        if parsed_date is None:
+            continue
+
+        rows.append({
+            "date": parsed_date,
+            "description": row[1].strip() if len(row) > 1 else "",
+            "withdrawal": row[2].strip() if len(row) > 2 else "",
+            "deposit": row[3].strip() if len(row) > 3 else "",
+        })
+    return rows
+
+
+def _build_import_review_rows(request, raw_rows, bank_account):
+    """Turn plain rows into review-table rows: category rules, hydro split, overlap warning,
+    and "already entered" marking. Shared by CSV and screenshot imports."""
+    initial_rows = []
+    category_cache = {}
+    missing_categories = set()
+    hydro_candidates = []
+    earliest_date_in_file = None
+    latest_date_in_file = None
+
+    income_cat_cache = {c.name: c for c in IncomeCategory.objects.all()}
+    arnprior_shared_unit_id = get_arnprior_shared_unit_id()
+    foxview_shared_unit_id = get_foxview_shared_unit_id()
+
+    for raw in raw_rows:
+        parsed_date = raw["date"]
+        raw_desc = raw.get("description") or ""
+        raw_withdrawal = raw.get("withdrawal") or ""
+        raw_deposit = raw.get("deposit") or ""
+
+        desc_upper = raw_desc.upper()
+
+        if "TFR-TO C/C" in desc_upper:
+            continue
+
+        if not raw_desc and not raw_withdrawal and not raw_deposit:
+            continue
+
+        if earliest_date_in_file is None or parsed_date < earliest_date_in_file:
+            earliest_date_in_file = parsed_date
+        if latest_date_in_file is None or parsed_date > latest_date_in_file:
+            latest_date_in_file = parsed_date
+
+        if raw_withdrawal:
+            amount_str = raw_withdrawal
+            entry_type_default = "expense"
+        elif raw_deposit:
+            amount_str = raw_deposit
+            entry_type_default = "income"
+        else:
+            continue
+
+        amount_str = amount_str.replace(",", "")
+        try:
+            amount = Decimal(amount_str)
+        except Exception:
+            continue
+
+        amount = abs(amount)
+
+        entry_type, income_source_name = apply_income_rules(desc_upper, amount, entry_type_default, parsed_date=parsed_date)
+
+        income_source_obj = None
+        if entry_type == "income" and income_source_name:
+            income_source_obj = income_cat_cache.get(income_source_name)
+            if income_source_obj is None:
+                income_source_obj, _ = IncomeCategory.objects.get_or_create(name=income_source_name)
+                income_cat_cache[income_source_name] = income_source_obj
+
+        expense_category = None
+        if entry_type == "expense":
+            expense_category = apply_expense_rules(desc_upper, amount, category_cache, missing_categories)
+
+        if "HYDRO ONE" in desc_upper and entry_type == "expense":
+            hydro_candidates.append((len(initial_rows), amount))
+
+        expense_rental_unit_id = None
+        if entry_type == "expense" and expense_category:
+            category_upper = (expense_category.name or "").upper()
+
+            if "ARNPRIOR" in category_upper:
+                if arnprior_shared_unit_id:
+                    expense_rental_unit_id = arnprior_shared_unit_id
+
+            elif "FOXVIEW" in category_upper:
+                if foxview_shared_unit_id:
+                    expense_rental_unit_id = foxview_shared_unit_id
+
+        initial_rows.append({
+            "entry_type": entry_type,
+            "date": parsed_date,
+            "vendor_name": raw_desc or "Unknown Vendor",
+            "amount": amount,
+            "location": "Ottawa",
+            "notes": "",
+            "expense_category": expense_category,
+            "income_source": income_source_obj,
+            "income_rental_unit": (
+                income_source_obj.default_rental_unit_id if income_source_obj and income_source_obj.default_rental_unit_id else None),
+            "apply_to_withholding": False,
+            "is_withholding_payout": False,
+            "withholding_category": None,
+            "expense_rental_unit": expense_rental_unit_id,
+            # Not form fields: shown as badges in the review table.
+            "direction": "out" if entry_type_default == "expense" else "in",
+            "pending": raw.get("pending", False),
+            "check_amount": raw.get("check_amount", False),
+        })
+
+    if bank_account and earliest_date_in_file and latest_date_in_file:
+        overlapping = ImportBatch.objects.filter(
+            bank_account=bank_account,
+            earliest_date__lte=latest_date_in_file,
+            latest_date__gte=earliest_date_in_file,
+        )
+        if overlapping.exists():
+            ranges = "; ".join(f"{b.earliest_date} to {b.latest_date}" for b in overlapping)
+            messages.warning(
+                request,
+                f"These transactions cover {earliest_date_in_file} to {latest_date_in_file}, "
+                f"which overlaps with existing imports for this account: {ranges}. "
+                f"Rows that are already entered are marked and left unticked."
+            )
+
+    if hydro_candidates:
+        if len(hydro_candidates) == 1:
+            idx, amt = hydro_candidates[0]
+            cat_name = "Foxview Hydro" if amt > Decimal("200.00") else "Arnprior Hydro"
+            cat = get_category_cached(cat_name, category_cache, missing_categories)
+            if cat:
+                initial_rows[idx]["expense_category"] = cat
+        else:
+            sorted_by_amount = sorted(hydro_candidates, key=lambda x: x[1])
+            for idx, amt in sorted_by_amount:
+                if len(sorted_by_amount) == 2:
+                    cat_name = "Arnprior Hydro" if (idx, amt) == sorted_by_amount[0] else "Foxview Hydro"
+                else:
+                    cat_name = "Foxview Hydro" if amt > Decimal("200.00") else "Arnprior Hydro"
+                cat = get_category_cached(cat_name, category_cache, missing_categories)
+                if cat:
+                    initial_rows[idx]["expense_category"] = cat
+
+    if initial_rows and missing_categories:
+        missing_list = ", ".join(sorted(missing_categories))
+        messages.warning(
+            request,
+            f"The following auto-mapped categories were not found in your database and were skipped: {missing_list}."
+        )
+
+    marked = mark_already_entered(initial_rows, bank_account)
+    if marked:
+        messages.info(
+            request,
+            f"{marked} row(s) look already entered and are greyed out. "
+            f"Click \"Import anyway\" on a row if it really is new."
+        )
+
+    return initial_rows
+
+
 @require_http_methods(["GET", "POST"])
 def import_transactions(request):
     if request.method == "GET":
-        upload_form = CSVUploadForm()
-        recent_batches = ImportBatch.objects.select_related("bank_account").all()[:10]
-
-
-        return render(request, "import_transactions.html", {
-            "step": "upload",
-            "upload_form": upload_form,
-            "recent_batches": recent_batches,
-        })
+        return _render_import_upload(request)
 
     step = request.POST.get("step", "upload")
 
     if step == "upload" and request.FILES.get("csv_file"):
         upload_form = CSVUploadForm(request.POST, request.FILES)
-        recent_batches = ImportBatch.objects.select_related("bank_account").all()[:10]
 
         if not upload_form.is_valid():
-            return render(request, "import_transactions.html", {
-                "step": "upload",
-                "upload_form": upload_form,
-                "recent_batches": recent_batches,
-            })
+            return _render_import_upload(request, upload_form=upload_form)
 
         csv_file = upload_form.cleaned_data["csv_file"]
         bank_account = upload_form.cleaned_data["bank_account"]
-        uploaded_filename = csv_file.name
 
-        try:
-            decoded = io.TextIOWrapper(csv_file.file, encoding="utf-8")
-        except Exception:
-            decoded = io.TextIOWrapper(csv_file.file, encoding="latin-1")
-
-        reader = csv.reader(decoded)
-
-        initial_rows = []
-        category_cache = {}
-        missing_categories = set()
-        hydro_candidates = []
-        earliest_date_in_file = None
-        latest_date_in_file = None
-
-        income_cat_cache = {c.name: c for c in IncomeCategory.objects.all()}
-        arnprior_shared_unit_id = get_arnprior_shared_unit_id()
-        foxview_shared_unit_id = get_foxview_shared_unit_id()
-
-        for row in reader:
-            if not row or all(not cell.strip() for cell in row):
-                continue
-
-            raw_date = row[0].strip() if len(row) > 0 else ""
-            raw_desc = row[1].strip() if len(row) > 1 else ""
-            raw_withdrawal = row[2].strip() if len(row) > 2 else ""
-            raw_deposit = row[3].strip() if len(row) > 3 else ""
-
-            desc_upper = (raw_desc or "").upper()
-
-            if "TFR-TO C/C" in desc_upper:
-                continue
-
-            if not raw_desc and not raw_withdrawal and not raw_deposit:
-                continue
-
-            parsed_date = None
-            for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
-                try:
-                    parsed_date = datetime.strptime(raw_date, fmt).date()
-                    break
-                except Exception:
-                    continue
-
-            if parsed_date is None:
-                continue
-
-            if earliest_date_in_file is None or parsed_date < earliest_date_in_file:
-                earliest_date_in_file = parsed_date
-            if latest_date_in_file is None or parsed_date > latest_date_in_file:
-                latest_date_in_file = parsed_date
-
-            amount_str = None
-            entry_type_default = "expense"
-
-            if raw_withdrawal and not raw_deposit:
-                amount_str = raw_withdrawal
-                entry_type_default = "expense"
-            elif raw_deposit and not raw_withdrawal:
-                amount_str = raw_deposit
-                entry_type_default = "income"
-            elif raw_withdrawal and raw_deposit:
-                amount_str = raw_withdrawal
-                entry_type_default = "expense"
-            else:
-                continue
-
-            amount_str = amount_str.replace(",", "")
-            try:
-                amount = Decimal(amount_str)
-            except Exception:
-                continue
-
-            amount = abs(amount)
-
-            entry_type, income_source_name = apply_income_rules(desc_upper, amount, entry_type_default, parsed_date=parsed_date)
-
-
-            income_source_obj = None
-            if entry_type == "income" and income_source_name:
-                income_source_obj = income_cat_cache.get(income_source_name)
-                if income_source_obj is None:
-                    income_source_obj, _ = IncomeCategory.objects.get_or_create(name=income_source_name)
-                    income_cat_cache[income_source_name] = income_source_obj
-
-            expense_category = None
-            if entry_type == "expense":
-                expense_category = apply_expense_rules(desc_upper, amount, category_cache, missing_categories)
-
-            if "HYDRO ONE" in desc_upper and entry_type == "expense":
-                hydro_candidates.append((len(initial_rows), amount))
-
-            expense_rental_unit_id = None
-            if entry_type == "expense" and expense_category:
-                category_upper = (expense_category.name or "").upper()
-
-                if "ARNPRIOR" in category_upper:
-                    if arnprior_shared_unit_id:
-                        expense_rental_unit_id = arnprior_shared_unit_id
-
-                elif "FOXVIEW" in category_upper:
-                    if foxview_shared_unit_id:
-                        expense_rental_unit_id = foxview_shared_unit_id
-
-            initial_rows.append({
-                "entry_type": entry_type,
-                "date": parsed_date,
-                "vendor_name": raw_desc or "Unknown Vendor",
-                "amount": amount,
-                "location": "Ottawa",
-                "notes": "",
-                "expense_category": expense_category,
-                "income_source": income_source_obj,
-                "income_rental_unit": (
-                    income_source_obj.default_rental_unit_id if income_source_obj and income_source_obj.default_rental_unit_id else None),
-                "apply_to_withholding": False,
-                "is_withholding_payout": False,
-                "withholding_category": None,
-                "expense_rental_unit": expense_rental_unit_id,
-            })
-
-        if bank_account and earliest_date_in_file and latest_date_in_file:
-            overlapping = ImportBatch.objects.filter(
-                bank_account=bank_account,
-                earliest_date__lte=latest_date_in_file,
-                latest_date__gte=earliest_date_in_file,
-            )
-            if overlapping.exists():
-                ranges = "; ".join(f"{b.earliest_date} to {b.latest_date}" for b in overlapping)
-                messages.warning(
-                    request,
-                    f"This CSV covers {earliest_date_in_file} to {latest_date_in_file}, "
-                    f"which overlaps with existing imports for this account: {ranges}. "
-                    f"Duplicates will be skipped where detected."
-                )
-
-        if hydro_candidates:
-            if len(hydro_candidates) == 1:
-                idx, amt = hydro_candidates[0]
-                cat_name = "Foxview Hydro" if amt > Decimal("200.00") else "Arnprior Hydro"
-                cat = get_category_cached(cat_name, category_cache, missing_categories)
-                if cat:
-                    initial_rows[idx]["expense_category"] = cat
-            else:
-                sorted_by_amount = sorted(hydro_candidates, key=lambda x: x[1])
-                for idx, amt in sorted_by_amount:
-                    if len(sorted_by_amount) == 2:
-                        cat_name = "Arnprior Hydro" if (idx, amt) == sorted_by_amount[0] else "Foxview Hydro"
-                    else:
-                        cat_name = "Foxview Hydro" if amt > Decimal("200.00") else "Arnprior Hydro"
-                    cat = get_category_cached(cat_name, category_cache, missing_categories)
-                    if cat:
-                        initial_rows[idx]["expense_category"] = cat
-
+        initial_rows = _build_import_review_rows(request, _read_csv_rows(csv_file), bank_account)
         if not initial_rows:
             messages.warning(request, "No valid transactions were found in the CSV (check the file format).")
-            upload_form = CSVUploadForm()
-            return render(request, "import_transactions.html", {
-                "step": "upload",
-                "upload_form": upload_form,
-                "recent_batches": ImportBatch.objects.select_related("bank_account").all()[:10],
-            })
+            return _render_import_upload(request)
+        return _render_import_review(request, initial_rows, bank_account, csv_file.name)
 
-        if missing_categories:
-            missing_list = ", ".join(sorted(missing_categories))
-            messages.warning(
-                request,
-                f"The following auto-mapped categories were not found in your database and were skipped: {missing_list}."
-            )
+    if step == "screenshot":
+        screenshot_form = ScreenshotUploadForm(request.POST, request.FILES)
+        if not screenshot_enabled():
+            messages.error(request, "Screenshot import isn't set up: there's no ANTHROPIC_API_KEY on the server.")
+            return _render_import_upload(request)
+        if not screenshot_form.is_valid():
+            return _render_import_upload(request, screenshot_form=screenshot_form)
 
-        formset = TransactionImportFormSet(initial=initial_rows)
-        income_rental_unit_map = build_income_rental_unit_map()
+        bank_account = screenshot_form.cleaned_data["bank_account"]
+        image = screenshot_form.cleaned_data["screenshot"]
+        try:
+            rows, notes = read_screenshot(image.read())
+        except ScreenshotReadError as e:
+            messages.error(request, str(e))
+            return _render_import_upload(request, screenshot_form=ScreenshotUploadForm(
+                initial={"bank_account": bank_account.pk}))
 
-        return render(request, "import_transactions.html", {
-            "step": "review",
-            "formset": formset,
-            "selected_bank_account": bank_account,
-            "uploaded_filename": uploaded_filename,
-            "income_rental_unit_map": income_rental_unit_map,
-        })
+        for note in notes:
+            messages.warning(request, note)
+        raw_rows = [{
+            "date": r["date"],
+            "description": r["description"],
+            "withdrawal": str(r["money_out"]) if r["money_out"] else "",
+            "deposit": str(r["money_in"]) if r["money_in"] else "",
+            "pending": r["pending"],
+            "check_amount": r["check_amount"],
+        } for r in rows]
+        initial_rows = _build_import_review_rows(request, raw_rows, bank_account)
+        if not initial_rows:
+            messages.warning(request, "No transactions were found in that screenshot.")
+            return _render_import_upload(request, screenshot_form=ScreenshotUploadForm(
+                initial={"bank_account": bank_account.pk}))
+        dates = [r["date"] for r in initial_rows]
+        label = f"Screenshot {min(dates):%b} {min(dates).day} to {max(dates):%b} {max(dates).day}"
+        return _render_import_review(request, initial_rows, bank_account, label)
 
     if step == "review":
         formset = TransactionImportFormSet(request.POST)
@@ -4298,9 +4358,16 @@ def import_transactions(request):
         transfer_objs = []
         withholding_txns = []
 
-        seen_expense_keys = set()
-        seen_income_keys = set()
-        seen_transfer_keys = set()
+        # Identical rows in one import are all real (e.g. three $1,000 transfers on one day).
+        # A row is a duplicate only while there are still unclaimed matching entries in the
+        # database: each existing entry can account for one row.
+        claimed = defaultdict(int)
+
+        def _is_duplicate(key, queryset):
+            if claimed[key] < queryset.count():
+                claimed[key] += 1
+                return True
+            return False
 
         for form in formset:
             cd = form.cleaned_data
@@ -4349,16 +4416,14 @@ def import_transactions(request):
 
                 exp_key = (date_val, vendor_name, amount, expense_category.id)
 
-                if exp_key in seen_expense_keys or Expense.objects.filter(
+                if _is_duplicate(("expense",) + exp_key, Expense.objects.filter(
                     date=date_val,
                     vendor_name=vendor_name,
                     amount=amount,
                     category=expense_category,
-                ).exists():
+                )):
                     skipped_duplicates += 1
                     continue
-
-                seen_expense_keys.add(exp_key)
 
                 exp = Expense(
                     date=date_val,
@@ -4390,15 +4455,13 @@ def import_transactions(request):
 
                 inc_key = (date_val, amount, income_source.id)
 
-                if inc_key in seen_income_keys or Income.objects.filter(
+                if _is_duplicate(("income",) + inc_key, Income.objects.filter(
                     date=date_val,
                     amount=amount,
                     income_category=income_source,
-                ).exists():
+                )):
                     skipped_duplicates += 1
                     continue
-
-                seen_income_keys.add(inc_key)
 
                 inc = Income(
                     date=date_val,
@@ -4437,11 +4500,6 @@ def import_transactions(request):
                     amount
                 )
 
-                # Check for duplicates in current batch
-                if transfer_key in seen_transfer_keys:
-                    skipped_duplicates += 1
-                    continue
-
                 # Check database for existing transfer
                 transfer_exists = Transfer.objects.filter(
                     date=date_val,
@@ -4452,11 +4510,9 @@ def import_transactions(request):
                 if to_account:
                     transfer_exists = transfer_exists.filter(to_account=to_account)
 
-                if transfer_exists.exists():
+                if _is_duplicate(("transfer",) + transfer_key, transfer_exists):
                     skipped_duplicates += 1
                     continue
-
-                seen_transfer_keys.add(transfer_key)
 
                 # Create Transfer object
                 transfer = Transfer(
@@ -4543,13 +4599,7 @@ def import_transactions(request):
 
         return redirect("dashboard")
 
-    upload_form = CSVUploadForm()
-    recent_batches = ImportBatch.objects.select_related("bank_account").all()[:10]
-    return render(request, "import_transactions.html", {
-        "step": "upload",
-        "upload_form": upload_form,
-        "recent_batches": recent_batches,
-    })
+    return _render_import_upload(request)
 
 @login_required
 def serve_receipt(request, path):

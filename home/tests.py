@@ -10,6 +10,7 @@ from django.core.management import call_command
 from django.db import transaction
 from django.db.models import ProtectedError
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from unittest import mock
@@ -665,3 +666,279 @@ class ProtectDeletesTests(TestCase):
         january = self.client.get("/activity/?month=2027-01").context
         self.assertNotIn(self.salary, january["income_categories"])
         self.assertNotIn(self.bucket, january["withholding_categories"])
+
+
+# --- FF-38: screenshot import ---------------------------------------------------------
+
+def _png_bytes(size=(40, 20)):
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", size, "white").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _api_row(day, desc, out="", inn="", balance="", pending=False):
+    return {"date": day, "description": desc, "money_out": out, "money_in": inn,
+            "balance": balance, "pending": pending}
+
+
+# Rows copied from the example TD Visa screenshot: two pending, then posted newest first.
+VISA_ROWS = [
+    _api_row("2026-12-21", "FIDO MOBILE ******6105", out="184.19", pending=True),
+    _api_row("2026-12-20", "AMZN Mktp CA", out="56.47", pending=True),
+    _api_row("2026-12-18", "PAYMENT - THANK YOU", inn="293.12", balance="7085.28"),
+    _api_row("2026-12-17", "WWW.TRAININGPEAKS.COM", out="33.50", balance="7378.40"),
+    _api_row("2026-12-16", "Amazon.ca*5483P3ET1", out="14.69", balance="7344.90"),
+    _api_row("2026-12-15", "W O STINSON AND SON EF", out="166.55", balance="7330.21"),
+    _api_row("2026-12-15", "CARLETONVETERINARYSERV", out="293.12", balance="7163.66"),
+    _api_row("2026-12-13", "ULTRAMAR # 42221", out="70.23", balance="6870.54"),
+]
+
+# From the example TD chequing screenshot (newest first; balance falls with a withdrawal).
+CHEQUING_ROWS = [
+    _api_row("2026-12-18", "JI140 TFR-TO C/C", out="293.12", balance="14986.66"),
+    _api_row("2026-12-16", "WS Investments INV", inn="293.12", balance="15279.78"),
+    _api_row("2026-12-15", "GLOBALIZATION P PAY", inn="7024.99", balance="14986.66"),
+    _api_row("2026-12-14", "SEND E-TFR ***Cmy", out="185.00", balance="7961.67"),
+    _api_row("2026-12-14", "NON-TD ATM W/D", out="223.00", balance="8146.67"),
+    _api_row("2026-12-09", "Hydro One BPY", out="144.44", balance="8369.67"),
+]
+
+
+class ScreenshotRowCheckTests(TestCase):
+    TODAY = date(2026, 12, 21)
+
+    def clean(self, rows, **extra):
+        from home.screenshot_import import clean_rows
+        return clean_rows({"is_ledger": True, "transactions": rows, **extra}, today=self.TODAY)
+
+    def test_visa_rows_read_with_pending_kept(self):
+        rows, notes = self.clean(VISA_ROWS)
+        self.assertEqual(len(rows), 8)
+        self.assertEqual([r["pending"] for r in rows[:3]], [True, True, False])
+        self.assertEqual(rows[2]["money_in"], Decimal("293.12"))
+        self.assertIsNone(rows[2]["money_out"])
+        self.assertEqual(notes, [])  # balances all add up
+        self.assertFalse(any(r["check_amount"] for r in rows))
+
+    def test_chequing_balances_add_up(self):
+        rows, notes = self.clean(CHEQUING_ROWS)
+        self.assertFalse(any(r["check_amount"] for r in rows))
+
+    def test_misread_amount_is_flagged(self):
+        bad = [dict(r) for r in VISA_ROWS]
+        bad[4]["money_out"] = "41.69"  # really 14.69
+        rows, notes = self.clean(bad)
+        self.assertEqual([r["description"] for r in rows if r["check_amount"]], ["Amazon.ca*5483P3ET1"])
+        self.assertTrue(any("check this amount" in n for n in notes))
+
+    def test_future_and_unreadable_rows_left_out(self):
+        rows, notes = self.clean([
+            _api_row("2026-12-22", "Tomorrow", out="5.00"),
+            _api_row("Dec 5", "Bad date", out="5.00"),
+            _api_row("2026-12-05", "No amount"),
+            _api_row("2026-12-05", "Fine", out="$1,234.50"),
+        ])
+        self.assertEqual([(r["description"], r["money_out"]) for r in rows], [("Fine", Decimal("1234.50"))])
+        self.assertEqual(len(notes), 2)
+
+    def test_signed_single_column(self):
+        rows, _ = self.clean([_api_row("2026-12-05", "Refund", out="-20.00")])
+        self.assertEqual((rows[0]["money_out"], rows[0]["money_in"]), (None, Decimal("20.00")))
+
+    def test_not_a_ledger(self):
+        from home.screenshot_import import ScreenshotReadError, clean_rows
+        with self.assertRaises(ScreenshotReadError):
+            clean_rows({"is_ledger": False, "transactions": []}, today=self.TODAY)
+
+    def test_image_checks(self):
+        from PIL import Image
+        from home.screenshot_import import ScreenshotReadError, prepare_image
+        with self.assertRaises(ScreenshotReadError):
+            prepare_image(b"not an image")
+        data, media_type = prepare_image(_png_bytes((3000, 1000)))
+        self.assertEqual(media_type, "image/png")
+        self.assertEqual(Image.open(io.BytesIO(data)).size, (2400, 800))
+
+
+class AlreadyEnteredTests(TestCase):
+    def setUp(self):
+        self.visa = BankAccount.objects.create(name="Visa")
+        self.chequing = BankAccount.objects.create(name="Chequing")
+        self.ws = BankAccount.objects.create(name="WS")
+        self.food = Category.objects.create(name="Food", monthly_limit=0)
+
+    def row(self, day, desc, amount, direction="out"):
+        return {"date": day, "vendor_name": desc, "amount": Decimal(amount), "direction": direction}
+
+    def test_pending_entry_found_after_it_posts(self):
+        from home.import_matching import mark_already_entered
+        # Entered from the pending screenshot on Dec 20; posts on Dec 18 under another name.
+        Expense.objects.create(date=date(2026, 12, 20), vendor_name="AMZN Mktp CA", amount=Decimal("56.47"),
+                               category=self.food, bank_account=self.visa)
+        rows = [self.row(date(2026, 12, 18), "Amazon.ca*1234", "56.47"),
+                self.row(date(2026, 12, 18), "Amazon.ca*9999", "56.48")]
+        self.assertEqual(mark_already_entered(rows, self.visa), 1)
+        self.assertTrue(rows[0]["already_entered"])
+        self.assertTrue(rows[0]["skip"])
+        self.assertIn("Dec 20", rows[0]["already_entered_as"])
+        self.assertNotIn("already_entered", rows[1])
+
+    def test_other_accounts_and_far_dates_ignored(self):
+        from home.import_matching import mark_already_entered
+        Expense.objects.create(date=date(2026, 12, 10), vendor_name="COBS", amount=Decimal("19.00"),
+                               category=self.food, bank_account=self.visa)
+        Expense.objects.create(date=date(2026, 12, 19), vendor_name="COBS", amount=Decimal("19.00"),
+                               category=self.food, bank_account=self.chequing)
+        rows = [self.row(date(2026, 12, 19), "COBS Bread", "19.00")]
+        self.assertEqual(mark_already_entered(rows, self.visa), 0)
+
+    def test_identical_rows_counted(self):
+        from home.import_matching import mark_already_entered
+        Transfer.objects.create(date=date(2026, 12, 3), amount=Decimal("1000.00"),
+                                from_account=self.chequing, to_account=self.ws)
+        rows = [self.row(date(2026, 12, 3), "WS Investments INV", "1000.00") for _ in range(3)]
+        self.assertEqual(mark_already_entered(rows, self.chequing), 1)
+
+    def test_exact_date_wins(self):
+        from home.import_matching import mark_already_entered
+        Expense.objects.create(date=date(2026, 12, 2), vendor_name="TIM HORTONS", amount=Decimal("2.50"),
+                               category=self.food, bank_account=self.visa)
+        rows = [self.row(date(2026, 12, 1), "TIM HORTONS", "2.50"),
+                self.row(date(2026, 12, 2), "TIM HORTONS", "2.50")]
+        mark_already_entered(rows, self.visa)
+        self.assertEqual([r.get("already_entered", False) for r in rows], [False, True])
+
+    def test_direction_must_match(self):
+        from home.import_matching import mark_already_entered
+        salary = IncomeCategory.objects.create(name="Pay test")
+        Income.objects.create(date=date(2026, 12, 15), amount=Decimal("293.12"), income_category=salary,
+                              category="Pay test", bank_account=self.chequing)
+        rows = [self.row(date(2026, 12, 15), "Something", "293.12", "out"),
+                self.row(date(2026, 12, 15), "GLOBALIZATION P PAY", "293.12", "in")]
+        mark_already_entered(rows, self.chequing)
+        self.assertEqual([r.get("already_entered", False) for r in rows], [False, True])
+
+
+@override_settings(STORAGES=PLAIN_STORAGES, ANTHROPIC_API_KEY="test-key")
+class ScreenshotImportPageTests(TestCase):
+    def setUp(self):
+        self.visa = BankAccount.objects.create(name="Visa")
+        self.food = Category.objects.create(name="Food", monthly_limit=0)
+        self.client.force_login(get_user_model().objects.create_user("tester"))
+        self.url = reverse("import_transactions")
+
+    def post_screenshot(self, api_rows=None, error=None):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from home.screenshot_import import ScreenshotReadError
+        fake = mock.patch("home.screenshot_import._call_api",
+                          side_effect=ScreenshotReadError(error) if error else None,
+                          return_value={"is_ledger": True, "transactions": api_rows or []})
+        today = mock.patch("home.screenshot_import.timezone.localdate", return_value=date(2026, 12, 21))
+        with fake as api, today:
+            response = self.client.post(self.url, {
+                "step": "screenshot", "bank_account": self.visa.pk,
+                "screenshot": SimpleUploadedFile("shot.png", _png_bytes(), content_type="image/png"),
+            }, follow=True)
+        return response, api
+
+    def test_hidden_without_key(self):
+        with self.settings(ANTHROPIC_API_KEY=""):
+            page = self.client.get(self.url).content.decode()
+            account_page = self.client.get(reverse("bank_account_detail", args=[self.visa.pk])).content.decode()
+        self.assertNotIn("Import from a Screenshot", page)
+        self.assertNotIn("Import from screenshot", account_page)
+        self.assertIn("Import from a CSV File", page)
+
+    def test_shown_with_key_and_account_picked(self):
+        page = self.client.get(self.url + f"?account={self.visa.pk}").content.decode()
+        self.assertIn("Import from a Screenshot", page)
+        self.assertIn(f'<option value="{self.visa.pk}" selected>', page)
+        account_page = self.client.get(reverse("bank_account_detail", args=[self.visa.pk])).content.decode()
+        self.assertIn("Import from screenshot", account_page)
+
+    def test_screenshot_to_review_table(self):
+        Expense.objects.create(date=date(2026, 12, 17), vendor_name="WWW.TRAININGPEAKS.COM", amount=Decimal("33.50"),
+                               category=self.food, bank_account=self.visa)
+        response, api = self.post_screenshot(VISA_ROWS)
+        api.assert_called_once()
+        page = response.content.decode()
+        self.assertEqual(response.context["step"], "review")
+        self.assertEqual(response.context["formset"].total_form_count(), 8)
+        self.assertEqual(page.count('badge bg-warning text-dark">Pending'), 2)
+        self.assertEqual(page.count(">Already entered<"), 1)
+        self.assertIn("Import anyway", page)
+        self.assertIn("Screenshot Dec 13 to Dec 21", page)
+
+    def test_api_problem_shown(self):
+        response, _ = self.post_screenshot(error="The AI service is busy, try again in a minute.")
+        self.assertEqual(response.context["step"], "upload")
+        self.assertContains(response, "The AI service is busy")
+
+    def test_csv_import_still_works(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        csv_text = ("2026-12-01,COBS BREAD,19.00,\n"
+                    "2026-12-02,JI140 TFR-TO C/C,293.12,\n"
+                    "not a date,junk,1,\n"
+                    "12/03/2026,REFUND,,5.00\n")
+        response = self.client.post(self.url, {
+            "step": "upload", "bank_account": self.visa.pk,
+            "csv_file": SimpleUploadedFile("td.csv", csv_text.encode(), content_type="text/csv"),
+        })
+        self.assertEqual(response.context["step"], "review")
+        rows = response.context["formset"].initial
+        self.assertEqual([(r["vendor_name"], r["amount"]) for r in rows],
+                         [("COBS BREAD", Decimal("19.00")), ("REFUND", Decimal("5.00"))])
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class ImportIdenticalRowsTests(TestCase):
+    """Identical rows in one import are all saved; only rows already in the database are skipped."""
+
+    def setUp(self):
+        self.chequing = BankAccount.objects.create(name="Chequing")
+        self.ws = BankAccount.objects.create(name="WS")
+        self.food = Category.objects.create(name="Food", monthly_limit=0)
+        self.client.force_login(get_user_model().objects.create_user("tester"))
+
+    def post_rows(self, rows):
+        data = {"step": "review", "bank_account_id": self.chequing.pk,
+                "form-TOTAL_FORMS": len(rows), "form-INITIAL_FORMS": 0,
+                "form-MIN_NUM_FORMS": 0, "form-MAX_NUM_FORMS": 1000}
+        for i, row in enumerate(rows):
+            for key, value in row.items():
+                data[f"form-{i}-{key}"] = value
+        return self.client.post(reverse("import_transactions"), data)
+
+    def transfer_row(self, skip=""):
+        return {"entry_type": "transfer", "date": "2026-12-03", "vendor_name": "WS Investments INV",
+                "amount": "1000.00", "from_account": self.chequing.pk, "to_account": self.ws.pk,
+                "location": "Ottawa", "skip": skip}
+
+    def test_three_transfers_one_already_entered(self):
+        Transfer.objects.create(date=date(2026, 12, 3), amount=Decimal("1000.00"),
+                                from_account=self.chequing, to_account=self.ws)
+        self.post_rows([self.transfer_row() for _ in range(3)])
+        self.assertEqual(Transfer.objects.filter(date=date(2026, 12, 3)).count(), 3)
+
+    def test_identical_expenses_all_saved(self):
+        row = {"entry_type": "expense", "date": "2026-12-03", "vendor_name": "TIM HORTONS",
+               "amount": "2.50", "expense_category": self.food.pk, "location": "Ottawa"}
+        self.post_rows([row, row])
+        self.assertEqual(Expense.objects.filter(vendor_name="TIM HORTONS").count(), 2)
+        self.post_rows([row, row, row])  # same file again: two match, one is new
+        self.assertEqual(Expense.objects.filter(vendor_name="TIM HORTONS").count(), 3)
+
+    def test_skipped_rows_not_saved(self):
+        self.post_rows([self.transfer_row(skip="True"), self.transfer_row()])
+        self.assertEqual(Transfer.objects.count(), 1)
+
+    def test_skipped_row_stays_marked_after_a_form_error(self):
+        no_category = {"entry_type": "expense", "date": "2026-12-03", "vendor_name": "COBS",
+                       "amount": "19.00", "location": "Ottawa"}
+        response = self.post_rows([self.transfer_row(skip="True"), no_category])
+        self.assertEqual(response.context["step"], "review")
+        self.assertEqual(Transfer.objects.count(), 0)
+        page = response.content.decode()
+        self.assertEqual(page.count("Import anyway"), 1)
+        self.assertIn(">Skipped<", page)

@@ -35,6 +35,19 @@ class CSVUploadForm(forms.Form):
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 
+class ScreenshotUploadForm(forms.Form):
+    """A screenshot of the bank's online ledger, read by the Claude API (FF-38)."""
+    screenshot = forms.FileField(
+        label="Screenshot",
+        widget=forms.ClearableFileInput(attrs={"accept": "image/png,image/jpeg,image/webp,image/gif", "class": "form-control"}),
+    )
+    bank_account = forms.ModelChoiceField(
+        queryset=BankAccount.objects.filter(is_active=True).order_by("institution", "name"),
+        label="Bank account",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+
 class TransactionImportForm(forms.Form):
     """
     Represents ONE row from the CSV during the review step.

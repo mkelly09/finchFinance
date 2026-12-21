@@ -23,19 +23,128 @@
         color: #0d6efd;
         margin-top: 2px;
     }
+
+    /* screenshot import (FF-38) */
+    .row-already td { opacity: 0.5; }
+    .row-already td:last-child { opacity: 1; }
+    .row-badges .badge { font-weight: 600; margin-right: 4px; }
+    .paste-zone {
+        border: 2px dashed #adb5bd; border-radius: 8px; padding: 1.25rem;
+        text-align: center; color: #6c757d; cursor: pointer; background: #fafafa;
+    }
+    .paste-zone.has-image { border-style: solid; border-color: #198754; }
+    .paste-zone img { max-width: 100%; max-height: 320px; display: block; margin: 0.5rem auto 0; }
 </style>
 
 <div class="container my-4">
 
-    <h1 class="finch-page-header">📥 Import Transactions from CSV</h1>
-    <p class="finch-page-subtitle">Upload bank statements to automatically categorize and import transactions.</p>
+    <h1 class="finch-page-header">📥 Import Transactions</h1>
+    <p class="finch-page-subtitle">{% if step == "review" %}Check each row, then import.{% else %}Upload a bank CSV{% if screenshot_enabled %} or a screenshot of the bank's transaction list{% endif %} to categorize and import transactions.{% endif %}</p>
 
 
     {% if step == "upload" %}
 
+        {% if screenshot_enabled %}
+        <div class="finch-card mb-4" id="screenshot">
+            <div class="finch-card-header gradient-purple">
+                <h4 class="mb-0">📸 Import from a Screenshot</h4>
+            </div>
+            <form method="post" enctype="multipart/form-data" id="screenshot-form">
+                {% csrf_token %}
+                <input type="hidden" name="step" value="screenshot">
+
+                <div class="mb-3">
+                    {{ screenshot_form.bank_account.label_tag }}
+                    {{ screenshot_form.bank_account }}
+                    {% for err in screenshot_form.bank_account.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Screenshot</label>
+                    <div class="paste-zone" id="paste-zone" tabindex="0">
+                        <div id="paste-hint">
+                            <strong>Paste a screenshot here (Ctrl+V)</strong>, or click to choose an image file.
+                        </div>
+                        <img id="paste-preview" alt="" class="d-none">
+                    </div>
+                    <div class="d-none">{{ screenshot_form.screenshot }}</div>
+                    {% for err in screenshot_form.screenshot.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+                    <div class="form-text">
+                        One screenshot at a time. Pending transactions are included and marked. The image is sent to
+                        Anthropic's AI to read the rows, and isn't saved here. You'll review every row before anything is imported.
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary finch-btn" id="screenshot-submit-btn" disabled>
+                    🔍 Read Screenshot
+                </button>
+                <div id="screenshot-spinner" class="mt-3 text-muted small d-none">
+                    <div class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></div>
+                    Reading the screenshot… this usually takes 5 to 20 seconds.
+                </div>
+            </form>
+        </div>
+
+        <script>
+            document.addEventListener("DOMContentLoaded", function () {
+                const form = document.getElementById("screenshot-form");
+                const zone = document.getElementById("paste-zone");
+                const input = form.querySelector("input[type=file]");
+                const preview = document.getElementById("paste-preview");
+                const hint = document.getElementById("paste-hint");
+                const submitBtn = document.getElementById("screenshot-submit-btn");
+                const spinner = document.getElementById("screenshot-spinner");
+
+                function showFile(file) {
+                    if (!file || !file.type.startsWith("image/")) return false;
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    input.files = dt.files;
+                    preview.src = URL.createObjectURL(file);
+                    preview.classList.remove("d-none");
+                    hint.innerHTML = "<strong>Screenshot ready.</strong> Paste or click again to replace it.";
+                    zone.classList.add("has-image");
+                    submitBtn.disabled = false;
+                    return true;
+                }
+
+                document.addEventListener("paste", function (e) {
+                    const items = (e.clipboardData || {}).items || [];
+                    for (const item of items) {
+                        if (item.kind === "file" && item.type.startsWith("image/")) {
+                            const blob = item.getAsFile();
+                            const ext = (item.type.split("/")[1] || "png").replace("jpeg", "jpg");
+                            if (showFile(new File([blob], "pasted-screenshot." + ext, {type: item.type}))) {
+                                e.preventDefault();
+                            }
+                            return;
+                        }
+                    }
+                });
+                zone.addEventListener("click", () => input.click());
+                zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+                zone.addEventListener("dragover", (e) => e.preventDefault());
+                zone.addEventListener("drop", (e) => {
+                    e.preventDefault();
+                    if (e.dataTransfer.files.length) showFile(e.dataTransfer.files[0]);
+                });
+                input.addEventListener("change", () => {
+                    if (input.files.length) showFile(input.files[0]);
+                });
+                form.addEventListener("submit", function () {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML =
+                        '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Reading...';
+                    spinner.classList.remove("d-none");
+                });
+                if (window.location.hash === "#screenshot") zone.focus();
+            });
+        </script>
+        {% endif %}
+
         <div class="finch-card">
             <div class="finch-card-header gradient-purple">
-                <h4 class="mb-0">📂 Upload CSV File</h4>
+                <h4 class="mb-0">📂 Import from a CSV File</h4>
             </div>
                 <form method="post" enctype="multipart/form-data" id="upload-form">
                     {% csrf_token %}
@@ -218,13 +327,23 @@
 
                 <tbody>
                 {% for form in formset %}
-                    <tr class="transaction-row transition-bg"
+                    {% with skipped=form.skip.value %}
+                    <tr class="transaction-row transition-bg{% if skipped %} row-already{% endif %}"
                         data-auto-initial="{% if form.initial.expense_category or form.initial.income_source %}1{% else %}0{% endif %}"
+                        data-already="{% if skipped %}1{% else %}0{% endif %}"
                         data-user-changed="0">
                         <td>{{ form.entry_type }}</td>
                         <td>{{ form.date }}</td>
                         <td>
                             {{ form.vendor_name }}
+                            {% if skipped or form.initial.pending or form.initial.check_amount %}
+                                <div class="row-badges small mt-1">
+                                    {% if form.initial.pending %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}
+                                    {% if form.initial.already_entered %}<span class="badge bg-secondary already-badge" title="Matches {{ form.initial.already_entered_as }}">Already entered</span><span class="text-muted already-badge">matches {{ form.initial.already_entered_as }}</span>
+                                    {% elif skipped %}<span class="badge bg-secondary already-badge">Skipped</span>{% endif %}
+                                    {% if form.initial.check_amount %}<div class="text-danger fw-semibold">⚠ Check this amount: the running balance doesn't add up next to this row.</div>{% endif %}
+                                </div>
+                            {% endif %}
                             <!-- split label will be injected here -->
                         </td>
 
@@ -288,8 +407,8 @@
                                 <button type="button" class="btn btn-sm btn-outline-secondary split-btn">
                                     Split
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-danger skip-btn">
-                                    Skip
+                                <button type="button" class="btn btn-sm {% if skipped %}btn-outline-success{% else %}btn-outline-danger{% endif %} skip-btn">
+                                    {% if skipped %}Import anyway{% else %}Skip{% endif %}
                                 </button>
                             </div>
 
@@ -300,6 +419,7 @@
 
                         </td>
                     </tr>
+                    {% endwith %}
                 {% endfor %}
                 </tbody>
             </table>
@@ -634,6 +754,16 @@
 
                     if (skipBtn && skipInput) {
                         skipBtn.addEventListener("click", () => {
+                            if (row.dataset.already === "1") {
+                                // "Already entered" rows start skipped; this button brings one back in.
+                                row.dataset.already = "0";
+                                row.classList.remove("row-already");
+                                row.querySelectorAll(".already-badge").forEach(el => el.remove());
+                                skipInput.value = "";
+                                skipBtn.textContent = "Skip";
+                                skipBtn.classList.replace("btn-outline-success", "btn-outline-danger");
+                                return;
+                            }
                             skipInput.value = "on";
                             row.style.display = "none";
                             updateSplitWarnings();
@@ -727,6 +857,15 @@
 
                     const cloneSkip = clone.querySelector("input[name$='skip']");
                     if (cloneSkip) cloneSkip.value = "";
+                    // a split part is always new, even if the original looked already entered
+                    clone.dataset.already = "0";
+                    clone.classList.remove("row-already");
+                    clone.querySelectorAll(".row-badges").forEach(el => el.remove());
+                    const cloneSkipBtn = clone.querySelector(".skip-btn");
+                    if (cloneSkipBtn) {
+                        cloneSkipBtn.textContent = "Skip";
+                        cloneSkipBtn.classList.replace("btn-outline-success", "btn-outline-danger");
+                    }
 
                     // cloned row is not auto-initial; starts as uncategorized until user sets it
                     clone.dataset.autoInitial = "0";
