@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-20 (phased plan from the full code + usage review and the Notion Inbox).
+> Last updated: 2026-12-22 (added FF-39, per-expense CRA split).
 
 ---
 
@@ -73,6 +73,31 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Next: correct numbers, less typing
 
+- [ ] **FF-39 Set the CRA split by hand on one expense.** *(Feature)* Today a split can only be set per budget category,
+  CRA category or property. Let one expense carry its own business / personal / rental split that beats every rule.
+  *Fields:* on `Expense`, nullable `split_business_pct` and `split_rental_pct`, both percent of the **whole** expense
+  (not "of the remainder" like the rules); personal is whatever is left. Both blank = use the rules, as now. Both must
+  be set together, 0 to 100, adding to 100 at most. Test for "set" with `is not None`: 0 is a real value here.
+  *Engine:* in `allocation.py`, `RuleLookup.resolve` checks the expense's own split first and returns a rule-like object
+  labelled "Set by hand", so the tax summary, CRA drilldown, Excel/ZIP export and properties page all follow.
+  `compute_property_allocation` groups its breakdown by budget category and shows the first expense's rule for the whole
+  group, so give hand-set expenses their own line. Properties without rules (Arnprior) hide the business column; show
+  it when any expense has a business share. In the export, mark hand-set rows and add the new step to the
+  "finest matching rule wins" note.
+  *Screens:* a "CRA split" control on the Activity add form, the edit pop-ups (Activity, category, bucket and CRA
+  drilldown pages) and the full edit page. Shown once a rental unit and CRA category are picked: "Use rule (0/50/50)" or
+  "Set by hand" with three percentages and the dollar amounts beside them. Editable in closed months, like other tax tags.
+  *Replaces* `rental_business_use_pct`: it can't hold a business share, is ignored on any property with rules (Foxview),
+  is only on the full edit page, and saving from the Activity or category pop-up erases it. Every value in the Dec 2026
+  local data is 100% on Arnprior, the same as the default. Migrate: on properties without rules, carry a value other
+  than 100 over as business 0 / rental that value; list ignored values on properties with rules but don't apply them;
+  then remove the field.
+  *Example:* septic pump-out, $678. Jenna's business already claimed half, so finch gets only the $339 house share, set
+  to 0/50/50 = $0 business, $169.50 personal, $169.50 rental. (Foxview's Maintenance & repairs rule already gives this
+  result.) Had the full $678 been entered: 50/25/25 = $339 / $169.50 / $169.50.
+  *Done when:* tests cover both examples; a 0/0/100 expense (e.g. blinds for the Foxview rental) in the same category as
+  a rule-split one, with matching totals on all four pages; clearing back to the rule; and an edit from each pop-up
+  keeping the split.
 - [ ] **FF-12 Track the TD Visa as a credit card.** *(Feature)* Account type Credit card, balance tracking on, card payments
   (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
   *Watch out:* net worth (live and month-end close) puts every non-retirement account in Liquid, credit cards included,
