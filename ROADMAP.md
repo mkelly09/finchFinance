@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-44).
+> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-45).
 
 ---
 
@@ -175,6 +175,15 @@ item does, the mock-up says how it looks.
   90%, green below. Today a payment exactly on budget is red. *Done when:* tests cover no goal, part-way, goal passed,
   a withdrawal in the same month, past due, and exactly on budget. Idea 1 in the Dec 2026 UI review.
   *Design:* `docs/ui/ff-44-bucket-bars.html` and `.png`.
+- [ ] **FF-45 Show the amount on the phone.** *(UI)* On a 390px screen the Activity and account tables are wider than the
+  page, so the Amount column starts off the right edge and no expense shows what it cost without sliding sideways.
+  Below 576px, replace the tables with a list grouped by day: name and amount on the first line, category or account
+  under the name. Desktop keeps its tables. *Activity* (`dashboard.html`): expenses, income and transfers in one list,
+  newest first; tapping a row opens the same edit pop-up as today. Expenses `−$37.48`, income `+$4,000.00` in green,
+  transfers with no sign. Add "from bucket" when a bucket paid. *Account page* (`bank_account_detail.html`): same rows,
+  with the running balance under each amount. *Not included:* the bottom tab bar and month arrows in the review picture.
+  *Done when:* at 390px nothing scrolls sideways, every row shows its full amount, and editing each of the three types
+  works. Idea 2 in the Dec 2026 UI review. *Design:* `docs/ui/ff-45-phone-list.html` and `.png`.
 - [ ] **FF-42 Home leads with what's left.** *(UI)* Replace the purple Cash Flow Health card at the top of Home with one
   large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
   "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
