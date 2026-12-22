@@ -46,13 +46,13 @@ and a few management commands.
 | Backups | Month-end zips (`BACKUP_DIR`); encrypted off-server copy to Cloudflare R2 every two weeks, last 26 kept, status on Profile and a warning banner (`BACKUPS.md`) | `manage.py backup_offsite`, `restore_offsite` |
 | Tests | `home/tests/`, one file per area, with `factories.py` for test data; GitHub runs them on every PR | `python manage.py test home` |
 
-## 3. Plan: Now, Next, Later
+## 3. Plan: Now, Next, UI day, Later
 
 Work goes top to bottom. Each item is one Claude Code session and one PR, with an ID to use in
 branch names and commit messages (e.g. `ff-03-balance-edits`). Pick the top unticked item in
 **Now**; when Now is empty, promote the top of **Next**. Phase order: make it safe (it is live on the
 internet), make the numbers trustworthy, cut manual work, then add insight. Full reasoning is in the
-review doc (2026-12-20) linked from the Claude project.
+review doc (2026-12-20) linked from the Claude project. **UI day** is separate: see its section.
 
 ### Now: safe and trustworthy
 
@@ -73,24 +73,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Next: correct numbers, less typing
 
-- [ ] **FF-42 Home leads with what's left.** *(Feature)* Replace the purple Cash Flow Health card at the top of Home with one
-  large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
-  "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
-  unspent limit by category, buckets funded, buckets still to fund, money received and expected, or the sum behind
-  "Left over". Display only: every total keeps today's calculation in `category_progress` (`home/views.py`).
-  *Watch out:* pinned categories hide rows from the summaries after the totals are worked out, so build the lists from
-  the full set. Business Expense stays out and bucket-paid spending is left out, as in the totals. Use the same card
-  for a negative result, in red (today's card is always purple because the view sends `success`/`danger` but the CSS
-  is named `positive`/`negative`).
-  *Done when:* tests show each list adds up to its total, with and without pins. Idea 3 in the Dec 2026 UI review.
-- [ ] **FF-43 Mark a category as done for the month.** *(Feature)* "Left over" assumes every limit gets spent in full. Add a
-  green checkmark beside each category in FF-42's "Left to spend" list, off by default. Ticked, the category's unspent
-  limit moves from "Left to spend" to "Left over"; unticking puts it back. Example: Arnprior Heat, limit $168, spent
-  $137, takes $989 to $1,020.
-  *Rules:* saved per category and month, so each month starts unticked. A later expense in a ticked category still
-  counts as spent and lowers "Left over". Categories at or over their limit need no checkmark. Read-only once the month
-  is closed. *Needs:* a small table (category + month, unique) and a migration; change only the remaining-budget part
-  of `category_progress`. *Done when:* tests cover tick, untick, a late expense and a new month. Builds on FF-42.
 - [ ] **FF-39 Set the CRA split by hand on one expense.** *(Feature)* Today a split can only be set per budget category,
   CRA category or property. Let one expense carry its own business / personal / rental split that beats every rule.
   *Fields:* on `Expense`, nullable `split_business_pct` and `split_rental_pct`, both percent of the **whole** expense
@@ -173,6 +155,32 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-21 Real savings figure.** *(Insight)* Dashboard + close show income minus true spending (excluding mortgage
   principal and bucket-funded bills), $ and %, 12-month trend. The current net savings was negative 8 of 11 months.
 
+### UI day: one coding day for the look and feel
+
+Screen changes picked from the December 2026 UI review. Mike plans to do most of them together in one day, so they sit
+outside the Now, Next, Later order: start this section when he says it's UI day. Work top to bottom on one branch
+(`ui-day`), one commit per item so any item can be undone alone, then one PR for the day. Move whatever doesn't fit
+to the next UI day.
+
+- [ ] **FF-42 Home leads with what's left.** *(UI)* Replace the purple Cash Flow Health card at the top of Home with one
+  large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
+  "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
+  unspent limit by category, buckets funded, buckets still to fund, money received and expected, or the sum behind
+  "Left over". Display only: every total keeps today's calculation in `category_progress` (`home/views.py`).
+  *Watch out:* pinned categories hide rows from the summaries after the totals are worked out, so build the lists from
+  the full set. Business Expense stays out and bucket-paid spending is left out, as in the totals. Use the same card
+  for a negative result, in red (today's card is always purple because the view sends `success`/`danger` but the CSS
+  is named `positive`/`negative`).
+  *Done when:* tests show each list adds up to its total, with and without pins. Idea 3 in the Dec 2026 UI review.
+- [ ] **FF-43 Mark a category as done for the month.** *(UI)* "Left over" assumes every limit gets spent in full. Add a
+  green checkmark beside each category in FF-42's "Left to spend" list, off by default. Ticked, the category's unspent
+  limit moves from "Left to spend" to "Left over"; unticking puts it back. Example: Arnprior Heat, limit $168, spent
+  $137, takes $989 to $1,020.
+  *Rules:* saved per category and month, so each month starts unticked. A later expense in a ticked category still
+  counts as spent and lowers "Left over". Categories at or over their limit need no checkmark. Read-only once the month
+  is closed. *Needs:* a small table (category + month, unique) and a migration; change only the remaining-budget part
+  of `category_progress`. *Done when:* tests cover tick, untick, a late expense and a new month. Builds on FF-42.
+
 ### Later: insight
 
 - [ ] **FF-22 Reimbursement tracking.** *(Feature)* Mark business expenses reimbursable; match reimbursements; show amount owed.
@@ -249,7 +257,7 @@ review doc (2026-12-20) linked from the Claude project.
 ## How to use this file
 
 - **Planning (Claude project):** add new items to section 3 with the next free FF number, in the phase where they belong,
-  and a type after the bold title: *(Security)*, *(Bug)*, *(Data safety)*, *(Ops)*, *(Feature)*, *(Insight)* or *(Cleanup)*.
+  and a type after the bold title: *(Security)*, *(Bug)*, *(Data safety)*, *(Ops)*, *(Feature)*, *(Insight)*, *(UI)* or *(Cleanup)*.
   "FF" just stands for finchFinance; the number is the item's permanent ID.
 - **Coding (Claude Code):** before starting, find the item here. When it ships, tick it, move it to
   "Recently done" with the commit hash, and update section 2 if the feature set changed. Branch names start with the item ID.

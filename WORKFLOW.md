@@ -24,7 +24,7 @@ project in Claude Desktop, and Claude Code in PyCharm) follows these rules.
 ## The loop
 
 1. An idea goes into the Notion Inbox or the Claude project chat.
-2. In the Claude project it gets triaged into `ROADMAP.md` section 3 (Now, Next or Later) with the next free FF number.
+2. In the Claude project it gets triaged into `ROADMAP.md` section 3 (Now, Next, UI day or Later) with the next free FF number.
 3. Mike picks the top unticked item in "Now" and asks Claude Code to do it (e.g. "do FF-03").
 4. Claude Code works on a branch, ticks the item off in `ROADMAP.md`, moves it to "Recently done"
    with the commit hash, and commits that with the code.
