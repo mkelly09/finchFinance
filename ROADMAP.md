@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done; FF-08 done; FF-09 now every two weeks to R2; FF-09 done).
+> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done; FF-08 done; FF-09 now every two weeks to R2; FF-09 done; added FF-42 and FF-43, Home card and category checkmark).
 > Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-40, CARLETON import rule).
 
 ---
@@ -74,6 +74,24 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Next: correct numbers, less typing
 
+- [ ] **FF-42 Home leads with what's left.** *(Feature)* Replace the purple Cash Flow Health card at the top of Home with one
+  large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
+  "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
+  unspent limit by category, buckets funded, buckets still to fund, money received and expected, or the sum behind
+  "Left over". Display only: every total keeps today's calculation in `category_progress` (`home/views.py`).
+  *Watch out:* pinned categories hide rows from the summaries after the totals are worked out, so build the lists from
+  the full set. Business Expense stays out and bucket-paid spending is left out, as in the totals. Use the same card
+  for a negative result, in red (today's card is always purple because the view sends `success`/`danger` but the CSS
+  is named `positive`/`negative`).
+  *Done when:* tests show each list adds up to its total, with and without pins. Idea 3 in the Dec 2026 UI review.
+- [ ] **FF-43 Mark a category as done for the month.** *(Feature)* "Left over" assumes every limit gets spent in full. Add a
+  green checkmark beside each category in FF-42's "Left to spend" list, off by default. Ticked, the category's unspent
+  limit moves from "Left to spend" to "Left over"; unticking puts it back. Example: Arnprior Heat, limit $168, spent
+  $137, takes $989 to $1,020.
+  *Rules:* saved per category and month, so each month starts unticked. A later expense in a ticked category still
+  counts as spent and lowers "Left over". Categories at or over their limit need no checkmark. Read-only once the month
+  is closed. *Needs:* a small table (category + month, unique) and a migration; change only the remaining-budget part
+  of `category_progress`. *Done when:* tests cover tick, untick, a late expense and a new month. Builds on FF-42.
 - [ ] **FF-39 Set the CRA split by hand on one expense.** *(Feature)* Today a split can only be set per budget category,
   CRA category or property. Let one expense carry its own business / personal / rental split that beats every rule.
   *Fields:* on `Expense`, nullable `split_business_pct` and `split_rental_pct`, both percent of the **whole** expense
