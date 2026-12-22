@@ -8,7 +8,8 @@ a yellow warning on every page if a backup fails, is more than 16 days old, or h
   README, packed as `finchfinance-YYYYMMDD-HHMMSS.tar.gz.gpg`.
 - **Encryption:** GnuPG (AES-256) with the passphrase in `BACKUP_PASSPHRASE`. **Without the passphrase no backup can
   be opened**, so it must also be in Apple Passwords (step 6).
-- **Schedule:** a systemd timer runs `manage.py backup_offsite` every night at about 3:30. The command only makes a
+- **Schedule:** a systemd timer runs `manage.py backup_offsite` every night at about 3:30 server time (UTC), i.e.
+  10:30 pm in Toronto. The command only makes a
   backup when 14 days have passed since the last good one, so a failed night is retried the next night.
 
 ## Keeping it free
