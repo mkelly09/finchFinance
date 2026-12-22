@@ -5,7 +5,6 @@
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
 > Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41).
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-40, CARLETON import rule).
 
 ---
 
