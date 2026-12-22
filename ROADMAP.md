@@ -4,8 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done; FF-08 done; FF-09 now every two weeks to R2; FF-09 done; added FF-42 and FF-43, Home card and category checkmark).
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-40, CARLETON import rule).
+> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-43).
 
 ---
 
@@ -137,10 +136,6 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-16 Learn category rules from edits.** *(Feature)* When a category is changed during import review, save a
   vendor→category rule; replace the hardcoded `EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES` and rent bands with
   that table (Notion). Builds on FF-15.
-- [ ] **FF-40 Fix the "CARLETON" import rule.** *(Bug)* The rule maps any description containing "CARLETON" to Golf,
-  so the vet bill ("CARLETONVETERINARYSERV", filed under Jazz Dog) and "UPS Carleton" come in as Golf too. Match
-  Carleton Golf & Yacht Club specifically (e.g. "CARLETON GOLF") and send the vet to Jazz Dog; the bank writes it with
-  no space ("CARLETONVET…"), so match both spellings. Test each. Small; FF-16 would replace these hardcoded rules later.
 - [ ] **FF-17 One-click bucket funding.** *(Feature)* "Fund buckets" screen: every bucket with its monthly target, tick and
   adjust, create all transfers at once; mirror in Wealthsimple (Notion).
 - [ ] **FF-18 Month-end cash plan (replaces Forecast).** *(Feature)* The Forecast tab goes unused; Mike runs this
@@ -209,6 +204,8 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-40** Import rule: only Carleton Golf & Yacht Club comes in as Golf; any vet ("VETERINAR..." anywhere, or
+  VET / VETS as a word) as Jazz Dog; other Carletons (`UPS CARLETON`) get no category (`3ac8520`).
 - 2026-12 **FF-09** Encrypted off-server backup of the database and receipts to Cloudflare R2 every two weeks
   (GnuPG AES-256, newest 26 kept, bucket capped at 8 GB so R2 stays free), from a daily systemd timer; status on the
   Profile page and a warning banner when a backup fails or is overdue (`aff783a`, `ec0f97a`). Set up on the server
