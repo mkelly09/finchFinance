@@ -46,6 +46,35 @@
         </div>
       </div>
 
+      <!-- Off-server backups (FF-09) -->
+      <div class="card mb-4" id="backups">
+        <div class="card-header fw-semibold">Off-server backups</div>
+        <div class="card-body">
+          {% if not offsite_backup %}
+            <p class="mb-0 text-muted">Not set up on this server (see BACKUPS.md).</p>
+          {% else %}
+            <p class="mb-2">
+              Last successful backup:
+              {% if offsite_backup.last_ok %}<strong>{{ offsite_backup.last_ok.finished_at|date:"M j, Y g:i a" }}</strong>
+              ({{ offsite_backup.last_ok.size_bytes|filesizeformat }}){% else %}<strong>none yet</strong>{% endif %}
+            </p>
+            {% if offsite_backup.recent %}
+              <table class="table table-sm mb-0">
+                <thead><tr><th>Started</th><th>Result</th></tr></thead>
+                <tbody>
+                  {% for run in offsite_backup.recent %}
+                    <tr>
+                      <td>{{ run.started_at|date:"M j, Y g:i a" }}</td>
+                      <td>{% if run.ok %}✅ {{ run.size_bytes|filesizeformat }}{% elif run.finished_at %}❌ {{ run.error|truncatechars:80 }}{% else %}running…{% endif %}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            {% endif %}
+          {% endif %}
+        </div>
+      </div>
+
       <!-- Passkeys -->
       <div class="card">
         <div class="card-header fw-semibold">Face ID / Passkeys</div>
