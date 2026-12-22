@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split).
+> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41).
 
 ---
 
@@ -43,6 +43,7 @@ and a few management commands.
 | Rental properties | Properties, units, mortgages (amortization, historical balance by year), CRA expense categories, three-way allocation rules (business / personal / rental), tax summary, CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
 | Auth & profile | Login required everywhere, passkeys, user profile | `/profile/`, `/webauthn/...` |
 | Mobile | Responsive tables, PWA install, camera capture for receipts | |
+| Tests | `home/tests/`, one file per area, with `factories.py` for test data; GitHub runs them on every PR | `python manage.py test home` |
 
 ## 3. Plan: Now, Next, Later
 
@@ -54,8 +55,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-06 Test harness + CI.** *(Ops)* `home/tests/` with factories, a GitHub Action running tests on every PR.
-  Start with bucket balances, signals, allocation, month-end totals, TD CSV parsing. Delete stray `home/test.py`.
 - [ ] **FF-07 Upgrade to Django 5.2 LTS** *(Security)* (4.2 support ended April 2026). Pin exact versions in `requirements.txt`.
 - [ ] **FF-08 Get financial data out of git.** *(Security)* Add `backups/` and `import_statements/` to `.gitignore`,
   `git rm --cached` them; month-end zips write to a TrueNAS path set in `.env`. Decide on history scrub.
@@ -70,6 +69,10 @@ review doc (2026-12-20) linked from the Claude project.
   about +$47K once Foxview counts from Jan 30). Count Foxview from Jan 30 and rebuild the January snapshot (TFSA/RRSP
   also need moving from Liquid to Investments there). Also fix the Mar, Apr, Jun and Jul snapshots, whose property
   totals are about $1,150 too high (e.g. $1,626,151.81 instead of $1,625,000).
+- [ ] **FF-41 Saved month-end close leaves out Jenna's transfers.** *(Bug)* Step 2 of the close (the summary) counts
+  transfers from "Jenna (EXT)" as income, like the Dashboard, but step 5 recomputes the totals without them, so the
+  saved `MonthEndClose` income and net savings are lower than what the summary showed. Compute the totals once and use
+  them in both steps; decide whether to correct past closes. Found while writing FF-06's month-end tests.
 
 ### Next: correct numbers, less typing
 
@@ -186,6 +189,9 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-06** Tests live in `home/tests/` (one file per area, `factories.py` for test data) and GitHub runs
+  them on every pull request. New tests cover bucket balances, the balance signals, the allocation engine (including
+  Foxview's rules), month-end totals and reading TD CSVs; `home/test.py` is gone (`01755a2`).
 - 2026-12 **FF-38** Import from screenshots: paste one or more screenshots of bank ledgers (picking the account for
   each) on the Activity page's Screenshot tab, the Import page or an account page; Claude Haiku reads the rows into the
   usual review table. Pending rows are kept and badged, rows already entered (same account and amount, within 3 days)
