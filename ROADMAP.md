@@ -186,8 +186,8 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
-- 2026-12 **FF-40** Import rule: only Carleton Golf & Yacht Club comes in as Golf; the vet (`CARLETONVETERINARYSERV`,
-  `CARLETON VET`) as Jazz Dog; other Carletons (`UPS CARLETON`) get no category (`3ac8520`).
+- 2026-12 **FF-40** Import rule: only Carleton Golf & Yacht Club comes in as Golf; any vet ("VETERINAR..." anywhere, or
+  VET / VETS as a word) as Jazz Dog; other Carletons (`UPS CARLETON`) get no category (`3ac8520`).
 - 2026-12 **FF-09** Encrypted off-server backup of the database and receipts to Cloudflare R2 every two weeks
   (GnuPG AES-256, newest 26 kept, bucket capped at 8 GB so R2 stays free), from a daily systemd timer; status on the
   Profile page and a warning banner when a backup fails or is overdue (`aff783a`, `ec0f97a`). Set up on the server

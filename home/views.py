@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 import json
 import calendar
 from calendar import monthrange
@@ -97,13 +98,17 @@ EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES = {
     # Only the golf club is Golf; other Carletons (the vet, "UPS CARLETON") aren't. The bank sometimes drops the space.
     "CARLETON GOLF": "Golf",
     "CARLETONGOLF": "Golf",
-    "CARLETON VET": "Jazz Dog",
-    "CARLETONVET": "Jazz Dog",      # "CARLETONVETERINARYSERV"
+    "CARLETONVET": "Jazz Dog",      # vets are also matched by VET_PATTERN below
     "FARM BOY": "Groceries",
     "AMAZON": "Miscellaneous",
 }
 
 EXACT_ETFR_SNOW_REMOVAL_AMOUNT = Decimal("180.80")
+
+# Any vet is Jazz Dog: "VETERINAR..." anywhere (even run together, as in CARLETONVETERINARYSERV), or VET / VETS
+# as a word of its own. Not "VET" inside other words, which would catch CORVETTE or VETERAN.
+VET_PATTERN = re.compile(r"VETERINAR|\bVETS?\b")
+VET_CATEGORY_NAME = "Jazz Dog"
 
 
 def get_category_cached(name, cache, missing_set):
@@ -175,6 +180,11 @@ def apply_income_rules(desc_upper, amount, entry_type_default, parsed_date=None)
 def apply_expense_rules(desc_upper, amount, category_cache, missing_categories):
     if "E-TFR" in desc_upper and amount == EXACT_ETFR_SNOW_REMOVAL_AMOUNT:
         return get_category_cached("Arnprior Snow Removal", category_cache, missing_categories)
+
+    if VET_PATTERN.search(desc_upper):
+        cat = get_category_cached(VET_CATEGORY_NAME, category_cache, missing_categories)
+        if cat:
+            return cat
 
     for keyword, cat_name in EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES.items():
         if keyword in desc_upper:

@@ -79,7 +79,7 @@ class TDCsvTests(TestCase):
 
 
 class CarletonRuleTests(TestCase):
-    """FF-40: only Carleton Golf & Yacht Club is Golf; the vet is Jazz Dog; other Carletons get no category."""
+    """FF-40: only Carleton Golf & Yacht Club is Golf; any vet is Jazz Dog; other Carletons get no category."""
 
     def setUp(self):
         make_category("Golf")
@@ -96,8 +96,16 @@ class CarletonRuleTests(TestCase):
             ("CARLETONGOLF", "Golf"),
             ("CARLETONVETERINARYSERV", "Jazz Dog"),
             ("CARLETON VET SERVICES", "Jazz Dog"),
+            ("CARLETONVET", "Jazz Dog"),
+            ("ALTA VISTA ANIMAL HOSPITAL VET", "Jazz Dog"),
+            ("Bank St Vets", "Jazz Dog"),
+            ("VCA VETERINARY HOSP", "Jazz Dog"),
+            ("SQ *MOBILEVETERINARIAN", "Jazz Dog"),
             ("UPS CARLETON", None),
             ("CARLETON", None),
+            ("CORVETTE PARTS", None),
+            ("VETERANS MEMORIAL", None),
+            ("CHEVETTE", None),
         ):
             with self.subTest(description=description):
                 self.assertEqual(self.category(description), expected)
