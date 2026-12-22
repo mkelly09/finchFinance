@@ -22,8 +22,8 @@ HAS_GPG = shutil.which("gpg") is not None
 class FakeR2:
     """Just enough of the boto3 S3 client: upload, download, list, delete."""
 
-    def __init__(self, keys=()):
-        self.objects = {k: b"old" for k in keys}
+    def __init__(self, keys=(), size=3):
+        self.objects = {k: b"o" * size for k in keys}
 
     def upload_file(self, path, bucket, key):
         self.objects[key] = Path(path).read_bytes()
@@ -35,8 +35,9 @@ class FakeR2:
         fake = self
 
         class Paginator:
-            def paginate(self, Bucket, Prefix):
-                yield {"Contents": [{"Key": k} for k in sorted(fake.objects) if k.startswith(Prefix)]}
+            def paginate(self, Bucket, Prefix=""):
+                yield {"Contents": [{"Key": k, "Size": len(v)} for k, v in sorted(fake.objects.items())
+                                    if k.startswith(Prefix)]}
         return Paginator()
 
     def delete_objects(self, Bucket, Delete):
@@ -121,6 +122,44 @@ class BackupAndRestoreTests(BackupTestCase):
         kept = sorted(self.r2.objects)
         self.assertEqual(kept, ["finchfinance-20250104-033000.tar.gz.gpg", "finchfinance-20250105-033000.tar.gz.gpg",
                                 OffsiteBackup.objects.get().object_key, "other-file"])
+
+
+class SizeCapTests(BackupTestCase):
+    """The bucket never grows past OFFSITE_BACKUP_MAX_BYTES, so R2 stays free."""
+
+    def setUp(self):
+        super().setUp()
+        # A stand-in for gpg that makes a 100-byte "backup".
+        patch = mock.patch.object(offsite_backup, "encrypt", lambda src, dst, pw: Path(dst).write_bytes(b"x" * 100))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def old(self, n, size=100):
+        return [f"finchfinance-2025010{i}-033000.tar.gz.gpg" for i in range(1, n + 1)], size
+
+    def test_oldest_backups_make_room(self):
+        keys, size = self.old(4)
+        self.r2 = FakeR2(keys, size)
+        with mock.patch.object(offsite_backup.settings, "OFFSITE_BACKUP_MAX_BYTES", 350):
+            self.backup()
+        self.assertEqual(sorted(self.r2.objects), keys[2:] + [OffsiteBackup.objects.get().object_key])
+        self.assertLessEqual(sum(len(v) for v in self.r2.objects.values()), 350)
+
+    def test_too_big_is_not_uploaded_and_warns(self):
+        keys, size = self.old(2)
+        self.r2 = FakeR2(keys, size)
+        self.r2.objects["someone-elses-file"] = b"y" * 300
+        with mock.patch.object(offsite_backup.settings, "OFFSITE_BACKUP_MAX_BYTES", 350), \
+                self.assertRaises(CommandError):
+            self.backup()
+        self.assertEqual(sorted(self.r2.objects), sorted(keys + ["someone-elses-file"]))  # nothing deleted
+        run = OffsiteBackup.objects.get()
+        self.assertFalse(run.ok)
+        self.assertIn("cap", offsite_backup.status()["problem"])
+
+    def test_cap_default_is_8_gb(self):
+        from django.conf import settings
+        self.assertEqual(settings.OFFSITE_BACKUP_MAX_BYTES, 8 * 1024 ** 3)
 
 
 class BackupFailureTests(BackupTestCase):

@@ -176,6 +176,9 @@ R2_SECRET_ACCESS_KEY = config('R2_SECRET_ACCESS_KEY', default='')
 R2_BUCKET = config('R2_BUCKET', default='finchfinance-backups')
 OFFSITE_BACKUP_EVERY_DAYS = 14
 OFFSITE_BACKUP_KEEP = 26  # one year
+# Never let the bucket grow past this, so R2 stays inside its 10 GB free storage: the oldest backups are
+# deleted first, and a backup that still doesn't fit is not uploaded (the app then shows a warning).
+OFFSITE_BACKUP_MAX_BYTES = config('OFFSITE_BACKUP_MAX_GB', default=8, cast=float) * 1024 ** 3
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

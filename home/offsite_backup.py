@@ -139,19 +139,56 @@ def is_due(now=None):
     return last is None or now - last.finished_at >= timedelta(days=settings.OFFSITE_BACKUP_EVERY_DAYS) - timedelta(hours=6)
 
 
+def bucket_objects(client):
+    """Every object in the bucket as {key: size in bytes}."""
+    objects = {}
+    for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.R2_BUCKET):
+        objects.update({o["Key"]: o["Size"] for o in page.get("Contents", [])})
+    return objects
+
+
+def _is_backup(key):
+    return key.startswith(PREFIX) and key.endswith(SUFFIX)
+
+
 def backup_keys(client):
-    keys = []
-    for page in client.get_paginator("list_objects_v2").paginate(Bucket=settings.R2_BUCKET, Prefix=PREFIX):
-        keys += [o["Key"] for o in page.get("Contents", []) if o["Key"].endswith(SUFFIX)]
-    return sorted(keys)  # names hold the time, so oldest first
+    return sorted(k for k in bucket_objects(client) if _is_backup(k))  # names hold the time, so oldest first
+
+
+def _delete(client, keys):
+    if keys:  # deletes are free in R2
+        client.delete_objects(Bucket=settings.R2_BUCKET, Delete={"Objects": [{"Key": k} for k in keys]})
 
 
 def prune(client):
     """Delete all but the newest OFFSITE_BACKUP_KEEP backups. Returns the deleted keys."""
     old = backup_keys(client)[:-settings.OFFSITE_BACKUP_KEEP]
-    if old:
-        client.delete_objects(Bucket=settings.R2_BUCKET, Delete={"Objects": [{"Key": k} for k in old]})
+    _delete(client, old)
     return old
+
+
+def make_room(client, new_size):
+    """Keep the bucket under OFFSITE_BACKUP_MAX_BYTES (below R2's 10 GB free storage) once a backup of
+    `new_size` bytes is added: delete the oldest backups if needed, and refuse if that isn't enough.
+    Returns the deleted keys."""
+    cap = settings.OFFSITE_BACKUP_MAX_BYTES
+    gb = 1024 ** 3
+    objects = bucket_objects(client)
+    total = sum(objects.values())
+    oldest_first = sorted(k for k in objects if _is_backup(k))
+    others = total - sum(objects[k] for k in oldest_first)
+    if new_size + others > cap:
+        raise BackupError(
+            f"Not uploaded: this backup ({new_size / gb:.2f} GB) would take the bucket past the "
+            f"{cap / gb:.0f} GB cap, which keeps R2 free. Decide what to do before raising "
+            f"OFFSITE_BACKUP_MAX_GB in .env.")
+    deleted = []
+    while oldest_first and total + new_size > cap:
+        key = oldest_first.pop(0)
+        total -= objects[key]
+        deleted.append(key)
+    _delete(client, deleted)
+    return deleted
 
 
 def run_backup(client=None):
@@ -168,8 +205,9 @@ def run_backup(client=None):
             encrypt(archive, encrypted, settings.BACKUP_PASSPHRASE)
             archive.unlink()
             size = encrypted.stat().st_size
+            pruned = make_room(client, size)
             client.upload_file(str(encrypted), settings.R2_BUCKET, key)
-        pruned = prune(client)
+        pruned += prune(client)
     except Exception as exc:
         run.error = f"{type(exc).__name__}: {exc}"[:2000]
         run.finished_at = timezone.now()

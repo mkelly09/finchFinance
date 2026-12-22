@@ -10,15 +10,23 @@ a yellow warning on every page if a backup fails or is more than 16 days old.
   be opened**, so it must also be in the password manager.
 - **Schedule:** a systemd timer runs `manage.py backup_offsite` every night at about 3:30. The command only makes a
   backup when 14 days have passed since the last good one, so a failed night is retried the next night.
+- **Staying free:** R2 has no spending cap, so the command keeps the bucket under 8 GB (R2's free storage is 10 GB):
+  it deletes the oldest backups to make room, and if one backup still won't fit it uploads nothing and the app
+  shows the warning. Then decide what to do; raising `OFFSITE_BACKUP_MAX_GB` in `.env` is the only way past it.
+  Uploads and listings are about 20 operations a month (1 million are free), deletes and downloads out are free.
 
 ## One-time setup
 
 ### 1. Cloudflare R2
 1. In the Cloudflare dashboard open **R2 Object Storage** (the first time, it asks to enable R2; the first 10 GB are free).
-2. **Create bucket**, name `finchfinance-backups`, location Automatic.
+2. **Create bucket**, name `finchfinance-backups`, location Automatic, default storage class **Standard**
+   (not Infrequent Access: the free tier doesn't cover it, and it charges for reads).
 3. Back on the R2 page, note the **Account ID**.
 4. **Manage API tokens → Create API token**: permission **Object Read & Write**, applied to the
    `finchfinance-backups` bucket only. Copy the **Access Key ID** and **Secret Access Key** (shown once).
+   If a charge ever appears that you don't expect, delete this token: it stops all use of the bucket.
+5. **Manage Account → Billing → Billable Usage → budget alerts**: create one at **$0.01**, so Cloudflare emails you
+   as soon as any usage-based charge appears. (Alerts don't stop anything; the 8 GB cap above does.)
 
 ### 2. Passphrase
 In the password manager, generate a 32-character password of **letters and digits only** and save it as
