@@ -6,6 +6,7 @@ For every *(UI)* item in `ROADMAP.md`. Read this first, then open the item's moc
   beside it is how it should look. Numbers and names in the mock-ups are made up; take real ones from the view.
 - **Copy the look, not the script.** The mock-ups work out totals in JavaScript only so they can be clicked. In the app,
   totals come from the Django view.
+- **Desktop first.** Mike uses the desktop about 90% of the time. Get 1440px right, then check the phone.
 - **Stay in scope.** Restyle only the screen the item names. Other pages change with their own items.
 
 ## Colours: one job each
@@ -41,7 +42,8 @@ styles, and don't put colours in templates or views.
 ## Words and numbers
 
 - Plain names: Buckets (not Withholdings), Left over, Left to spend, Set aside, Money in.
-- `$1,234.56` in lists and `$1,234` in summaries. Negatives are `−$1,234.56`.
+- `$1,234.56` in lists and `$1,234` in summaries. Negatives are `−$1,234.56`. Dates are `Dec 16`, or `Nov 30, 2025` in
+  another year. Use the filters from FF-52.
 - Never rely on colour alone: pair it with a word or a check mark.
 
 ## Before you call it done
