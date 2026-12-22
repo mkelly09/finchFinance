@@ -11,4 +11,6 @@ with the commit hash, and update the "What's built" table if the feature set cha
 ## Project basics
 - Django app; nearly all code is in `home/` (`models.py`, `views.py`, `templates/`, `allocation.py`).
 - Run locally: `python manage.py runserver` (settings read from `.env`, see `.env.example`).
+- Tests: `python manage.py test home` (in `home/tests/`, one file per area; `factories.py` makes test data).
+  GitHub runs them on every PR (`.github/workflows/tests.yml`); add tests with each change.
 - Prod is a self-hosted VM; `pull_prod.sh` copies the prod DB and media down for local testing.
