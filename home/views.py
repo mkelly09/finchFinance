@@ -94,7 +94,11 @@ EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES = {
     "CHATGPT": "Digital Subscriptions",
     "SPOTIFY": "Digital Subscriptions",
     "NOTION": "Digital Subscriptions",
-    "CARLETON": "Golf",
+    # Only the golf club is Golf; other Carletons (the vet, "UPS CARLETON") aren't. The bank sometimes drops the space.
+    "CARLETON GOLF": "Golf",
+    "CARLETONGOLF": "Golf",
+    "CARLETON VET": "Jazz Dog",
+    "CARLETONVET": "Jazz Dog",      # "CARLETONVETERINARYSERV"
     "FARM BOY": "Groceries",
     "AMAZON": "Miscellaneous",
 }

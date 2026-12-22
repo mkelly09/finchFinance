@@ -4,7 +4,8 @@ from decimal import Decimal
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
-from home.tests.factories import PLAIN_STORAGES, log_in, make_account
+from home.tests.factories import PLAIN_STORAGES, log_in, make_account, make_category
+from home.views import apply_expense_rules
 
 # TD's layout: no header row; date (MM/DD/YYYY), description, withdrawal, deposit, balance.
 TD_CSV = """\
@@ -75,3 +76,28 @@ class TDCsvTests(TestCase):
                                                  "bank_account": self.account.pk})
         self.assertEqual(response.context["step"], "upload")
         self.assertContains(response, "No valid transactions")
+
+
+class CarletonRuleTests(TestCase):
+    """FF-40: only Carleton Golf & Yacht Club is Golf; the vet is Jazz Dog; other Carletons get no category."""
+
+    def setUp(self):
+        make_category("Golf")
+        make_category("Jazz Dog")
+
+    def category(self, description):
+        found = apply_expense_rules(description.upper(), Decimal("50.00"), {}, set())
+        return found.name if found else None
+
+    def test_carletons(self):
+        for description, expected in (
+            ("CARLETON GOLF & YACHT CLU", "Golf"),
+            ("Carleton Golf and Yacht Club", "Golf"),
+            ("CARLETONGOLF", "Golf"),
+            ("CARLETONVETERINARYSERV", "Jazz Dog"),
+            ("CARLETON VET SERVICES", "Jazz Dog"),
+            ("UPS CARLETON", None),
+            ("CARLETON", None),
+        ):
+            with self.subTest(description=description):
+                self.assertEqual(self.category(description), expected)
