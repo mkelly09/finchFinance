@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done; FF-08 done).
+> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done; FF-08 done; FF-09 now every two weeks to R2).
 > Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-40, CARLETON import rule).
 
 ---
@@ -56,8 +56,15 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-09 Nightly off-box backup + restore test.** *(Data safety)* SQLite `.backup` + `media/` to the TrueNAS pool via cron.
-  Mount the TrueNAS share on the VM and set `BACKUP_DIR` in `.env` to it, so month-end zips go there too (FF-08).
+- [ ] **FF-09 Off-server backup every two weeks + restore test.** *(Data safety)* Every two weeks the server makes one
+  encrypted full copy of the database (SQLite `.backup`) and `media/`, and uploads it to Cloudflare R2. Not the TrueNAS
+  pool: the VM runs on that same box. Skip `backups/`; the month-end zips repeat the same receipts.
+  *Keep:* the last 26 copies (one year), about 1.3 GB at today's 50 MB each; R2's first 10 GB is free.
+  *Failure sign:* show the last successful backup date in the app, with a warning when a run fails or is overdue.
+  *Second copy:* once a month, by hand, copy the latest backup to the USB drive from the personal laptop.
+  *Done when:* one backup has been downloaded from R2, decrypted and opened in a local copy of the app.
+  *Mike sets up:* R2 in the Cloudflare account, its keys in the server's `.env`, and the encryption password in his
+  password manager (without it no backup can be opened).
 - [ ] **FF-10 Dev/ops quality of life.** *(Ops)* `pull_prod.sh <vm-ip>` takes the IP as an argument and backs up the
   local `db.sqlite3` with a timestamp first; DHCP reservation for the VM (outside the repo).
 - [ ] **FF-35 Account ledger disagrees with the live balance.** *(Bug)* The running balance on `/accounts/<id>/` starts from the
