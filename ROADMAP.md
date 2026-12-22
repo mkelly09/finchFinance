@@ -5,6 +5,7 @@
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
 > Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41).
+> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-40, CARLETON import rule).
 
 ---
 
@@ -121,6 +122,10 @@ review doc (2026-12-20) linked from the Claude project.
 - [ ] **FF-16 Learn category rules from edits.** *(Feature)* When a category is changed during import review, save a
   vendor→category rule; replace the hardcoded `EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES` and rent bands with
   that table (Notion). Builds on FF-15.
+- [ ] **FF-40 Fix the "CARLETON" import rule.** *(Bug)* The rule maps any description containing "CARLETON" to Golf,
+  so the vet bill ("CARLETONVETERINARYSERV", filed under Jazz Dog) and "UPS Carleton" come in as Golf too. Match
+  Carleton Golf & Yacht Club specifically (e.g. "CARLETON GOLF") and send the vet to Jazz Dog; the bank writes it with
+  no space ("CARLETONVET…"), so match both spellings. Test each. Small; FF-16 would replace these hardcoded rules later.
 - [ ] **FF-17 One-click bucket funding.** *(Feature)* "Fund buckets" screen: every bucket with its monthly target, tick and
   adjust, create all transfers at once; mirror in Wealthsimple (Notion).
 - [ ] **FF-18 Month-end cash plan (replaces Forecast).** *(Feature)* The Forecast tab goes unused; Mike runs this
