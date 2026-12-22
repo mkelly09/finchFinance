@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done).
+> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done; FF-08 done).
 > Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-40, CARLETON import rule).
 
 ---
@@ -56,9 +56,8 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-08 Get financial data out of git.** *(Security)* Add `backups/` and `import_statements/` to `.gitignore`,
-  `git rm --cached` them; month-end zips write to a TrueNAS path set in `.env`. Decide on history scrub.
 - [ ] **FF-09 Nightly off-box backup + restore test.** *(Data safety)* SQLite `.backup` + `media/` to the TrueNAS pool via cron.
+  Mount the TrueNAS share on the VM and set `BACKUP_DIR` in `.env` to it, so month-end zips go there too (FF-08).
 - [ ] **FF-10 Dev/ops quality of life.** *(Ops)* `pull_prod.sh <vm-ip>` takes the IP as an argument and backs up the
   local `db.sqlite3` with a timestamp first; DHCP reservation for the VM (outside the repo).
 - [ ] **FF-35 Account ledger disagrees with the live balance.** *(Bug)* The running balance on `/accounts/<id>/` starts from the
@@ -193,6 +192,10 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-08** Bank statements (`import_statements/`), month-end backups (`backups/`) and local database copies
+  are no longer tracked by git. Month-end zips go to `BACKUP_DIR` in `.env` (default: `backups/` as before) (`97a057b`).
+  Old commits still contain the 12 files that had been committed. Mike decided not to scrub history: the GitHub
+  repo is private and will stay private.
 - 2026-12 **FF-07** Django 5.2 LTS (security support to April 2028); every requirement pinned to an exact version
   that installs on the server's Python 3.10; static files configured with `STORAGES` (`1c8d0b1`). webauthn stays on 2.x.
 - 2026-12 **FF-06** Tests live in `home/tests/` (one file per area, `factories.py` for test data) and GitHub runs

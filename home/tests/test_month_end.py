@@ -1,13 +1,17 @@
 """Month-end close totals: income, expenses and savings for the month."""
 import io
+import tempfile
+import zipfile
 from contextlib import redirect_stdout
 from datetime import date
+from pathlib import Path
 from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase, override_settings
 
 from home.models import MonthEndClose
+from home.views import create_comprehensive_backup
 from home.tests.factories import (
     PLAIN_STORAGES, log_in, make_account, make_expense, make_income, make_income_category, make_transfer,
 )
@@ -53,3 +57,24 @@ class MonthEndTotalsTests(TestCase):
         self.assertEqual(close.total_expenses, Decimal("1500.50"))
         self.assertEqual(close.net_savings, Decimal("1499.50"))
         self.assertEqual(close.transaction_count, 4)
+
+
+class BackupFolderTests(TestCase):
+    """Month-end backups go to BACKUP_DIR (set in .env), not into the app folder."""
+
+    def test_zip_written_to_backup_dir(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, tmp, True)
+        (tmp / "app").mkdir()
+        (tmp / "app" / "db.sqlite3").write_bytes(b"db")
+        (tmp / "media").mkdir()
+        (tmp / "media" / "receipt.pdf").write_bytes(b"pdf")
+        with self.settings(BACKUP_DIR=str(tmp / "nas"), BASE_DIR=tmp / "app", MEDIA_ROOT=tmp / "media"), \
+                redirect_stdout(io.StringIO()):
+            name, info = create_comprehensive_backup("2026-06")
+        self.assertEqual(list((tmp / "nas").iterdir()), [tmp / "nas" / name])  # temp files cleaned up
+        with zipfile.ZipFile(tmp / "nas" / name) as backup:
+            names = backup.namelist()
+        self.assertIn("media/receipt.pdf", names)
+        self.assertTrue(any(n.startswith("database_2026-06") for n in names))
+        self.assertFalse((tmp / "app" / "backups").exists())

@@ -5767,7 +5767,7 @@ def create_comprehensive_backup(month_str, description="Month-end close"):
     from datetime import datetime
 
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    backup_dir = os.path.join(settings.BASE_DIR, 'backups')
+    backup_dir = str(settings.BACKUP_DIR)
     os.makedirs(backup_dir, exist_ok=True)
 
     # Temporary directory for backup components

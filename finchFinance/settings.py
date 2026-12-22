@@ -161,6 +161,10 @@ STORAGES = {
 MEDIA_URL = "/receipts/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Where month-end close writes its backup zips (a full copy of the database and receipts).
+# Point it at a folder off this server, e.g. a TrueNAS share mounted on the VM. Never inside git.
+BACKUP_DIR = config('BACKUP_DIR', default=str(BASE_DIR / 'backups'))
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
