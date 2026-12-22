@@ -56,10 +56,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-08b Decide on scrubbing git history.** *(Security)* FF-08 stopped tracking the financial files, but old
-  commits still contain 12 of them (7 TD statement CSVs, 2 month-end zips with the whole database, 3 JSON exports).
-  Fine to leave if the repo stays private; otherwise remove them with git filter-repo + force push, then re-clone on
-  the PC and the server. Mike to decide.
 - [ ] **FF-09 Nightly off-box backup + restore test.** *(Data safety)* SQLite `.backup` + `media/` to the TrueNAS pool via cron.
   Mount the TrueNAS share on the VM and set `BACKUP_DIR` in `.env` to it, so month-end zips go there too (FF-08).
 - [ ] **FF-10 Dev/ops quality of life.** *(Ops)* `pull_prod.sh <vm-ip>` takes the IP as an argument and backs up the
@@ -198,7 +194,8 @@ review doc (2026-12-20) linked from the Claude project.
 
 - 2026-12 **FF-08** Bank statements (`import_statements/`), month-end backups (`backups/`) and local database copies
   are no longer tracked by git. Month-end zips go to `BACKUP_DIR` in `.env` (default: `backups/` as before) (`97a057b`).
-  Old commits still contain the files: see FF-08b.
+  Old commits still contain the 12 files that had been committed. Mike decided not to scrub history: the GitHub
+  repo is private and will stay private.
 - 2026-12 **FF-07** Django 5.2 LTS (security support to April 2028); every requirement pinned to an exact version
   that installs on the server's Python 3.10; static files configured with `STORAGES` (`1c8d0b1`). webauthn stays on 2.x.
 - 2026-12 **FF-06** Tests live in `home/tests/` (one file per area, `factories.py` for test data) and GitHub runs
