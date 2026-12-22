@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-43).
+> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-44).
 
 ---
 
@@ -162,6 +162,17 @@ outside the Now, Next, Later order: start this section when he says it's UI day.
 (`ui-day`), one commit per item so any item can be undone alone, then one PR for the day. Move whatever doesn't fit
 to the next UI day.
 
+- [ ] **FF-44 Bucket bars show progress to the total goal, in honest colours.** *(UI)* On the Buckets page
+  (`withholding_overview.html`) any deposit this month fills the bar and turns it red: the `widthratio` arguments are in
+  the wrong order and it returns text, so every comparison falls through. Work the percentages out in the view instead.
+  *Bar:* `derived_balance` / `target_amount`, capped at 100%, with a lighter tip for this month's deposits (no tip once
+  the goal is reached). Under it: "$3,091 of $6,360" and "49%, $3,269 to go", or "Goal reached, $600 extra".
+  *This month, beside the bar:* green check and amount when the monthly target is met, amber "$0 of $475" when not,
+  "No monthly amount" when none is set. *No total goal* (12 of 19 buckets today): group below, show the balance, no bar.
+  *Red* only when `next_due_date` has passed and the bucket is empty or short of its goal (e.g. Foxview Winter Utils).
+  *Home:* same idea for the expense bars in `category_progress`: red only when more than 1% over the limit, amber from
+  90%, green below. Today a payment exactly on budget is red. *Done when:* tests cover no goal, part-way, goal passed,
+  a withdrawal in the same month, past due, and exactly on budget. Idea 1 in the Dec 2026 UI review.
 - [ ] **FF-42 Home leads with what's left.** *(UI)* Replace the purple Cash Flow Health card at the top of Home with one
   large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
   "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
