@@ -160,7 +160,8 @@ review doc (2026-12-20) linked from the Claude project. **UI day** is separate: 
 Screen changes picked from the December 2026 UI review. Mike plans to do most of them together in one day, so they sit
 outside the Now, Next, Later order: start this section when he says it's UI day. Work top to bottom on one branch
 (`ui-day`), one commit per item so any item can be undone alone, then one PR for the day. Move whatever doesn't fit
-to the next UI day.
+to the next UI day. **Before coding, read `docs/ui/STYLE.md` and open the item's mock-up:** the text below says what each
+item does, the mock-up says how it looks.
 
 - [ ] **FF-44 Bucket bars show progress to the total goal, in honest colours.** *(UI)* On the Buckets page
   (`withholding_overview.html`) any deposit this month fills the bar and turns it red: the `widthratio` arguments are in
@@ -173,6 +174,7 @@ to the next UI day.
   *Home:* same idea for the expense bars in `category_progress`: red only when more than 1% over the limit, amber from
   90%, green below. Today a payment exactly on budget is red. *Done when:* tests cover no goal, part-way, goal passed,
   a withdrawal in the same month, past due, and exactly on budget. Idea 1 in the Dec 2026 UI review.
+  *Design:* `docs/ui/ff-44-bucket-bars.html` and `.png`.
 - [ ] **FF-42 Home leads with what's left.** *(UI)* Replace the purple Cash Flow Health card at the top of Home with one
   large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
   "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
@@ -183,6 +185,7 @@ to the next UI day.
   for a negative result, in red (today's card is always purple because the view sends `success`/`danger` but the CSS
   is named `positive`/`negative`).
   *Done when:* tests show each list adds up to its total, with and without pins. Idea 3 in the Dec 2026 UI review.
+  *Design:* `docs/ui/ff-42-43-home-card.html` (tap the parts to see each list) and `.png`.
 - [ ] **FF-43 Mark a category as done for the month.** *(UI)* "Left over" assumes every limit gets spent in full. Add a
   green checkmark beside each category in FF-42's "Left to spend" list, off by default. Ticked, the category's unspent
   limit moves from "Left to spend" to "Left over"; unticking puts it back. Example: Arnprior Heat, limit $168, spent
@@ -191,6 +194,7 @@ to the next UI day.
   counts as spent and lowers "Left over". Categories at or over their limit need no checkmark. Read-only once the month
   is closed. *Needs:* a small table (category + month, unique) and a migration; change only the remaining-budget part
   of `category_progress`. *Done when:* tests cover tick, untick, a late expense and a new month. Builds on FF-42.
+  *Design:* same mock-up as FF-42; tick a category to see the numbers move.
 
 ### Later: insight
 
