@@ -1,0 +1,31 @@
+# Runs the test suite on every pull request (and on main after a merge).
+# The result shows as a green tick or red cross on the PR.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Throwaway settings for the test run only; the real ones live in .env on the server.
+      SECRET_KEY: ci-only-not-a-real-secret
+      DEBUG: "False"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"  # matches the server (Ubuntu, Python 3.10.12)
+          cache: pip
+      - name: Install requirements
+        run: pip install -r requirements.txt
+      - name: Django checks
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Run tests
+        run: python manage.py test home

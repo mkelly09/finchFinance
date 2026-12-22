@@ -1,0 +1,77 @@
+"""Reading a TD bank CSV into the import review table, with the automatic category rules."""
+from decimal import Decimal
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+
+from home.tests.factories import PLAIN_STORAGES, log_in, make_account
+
+# TD's layout: no header row; date (MM/DD/YYYY), description, withdrawal, deposit, balance.
+TD_CSV = """\
+12/03/2026,TIM HORTONS #1234,2.50,,1000.00
+12/04/2026,GLOBALIZATION P PAY,,"7,024.99",8024.99
+
+12/01/2026,SEND E-TRANSFER RENT,,2500.00,10524.99
+12/05/2026,JI140 TFR-TO C/C,293.12,,10231.87
+12/06/2026,HYDRO ONE BPY,144.44,,10087.43
+12/07/2026,HYDRO ONE BPY,412.10,,9675.33
+12/08/2026,SEND E-TFR ***abc,180.80,,9494.53
+2026-12-09,SOMETHING NEW,15.00,,9479.53
+not a date,ignored row,1.00,,
+"""
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class TDCsvTests(TestCase):
+    def setUp(self):
+        log_in(self.client)
+        self.account = make_account("TD Chequing")
+
+    def upload(self, text=TD_CSV):
+        csv_file = SimpleUploadedFile("accountactivity.csv", text.encode("utf-8"), content_type="text/csv")
+        response = self.client.post("/import-transactions/", {"step": "upload", "csv_file": csv_file,
+                                                 "bank_account": self.account.pk})
+        self.assertEqual(response.context["step"], "review")
+        return response.context["formset"].initial
+
+    def by_vendor(self, rows):
+        return {(r["vendor_name"], r["amount"]): r for r in rows}
+
+    def test_rows_dates_and_amounts(self):
+        rows = self.upload()
+        self.assertEqual(len(rows), 7)  # card payment and the junk row left out
+        first = rows[0]
+        self.assertEqual(str(first["date"]), "2026-12-03")
+        self.assertEqual(first["amount"], Decimal("2.50"))
+        self.assertEqual(first["entry_type"], "expense")
+        self.assertEqual(rows[-1]["vendor_name"], "SOMETHING NEW")  # YYYY-MM-DD dates work too
+        self.assertEqual(rows[1]["amount"], Decimal("7024.99"))   # thousands separator
+
+    def test_card_payments_are_left_out(self):
+        self.assertNotIn("JI140 TFR-TO C/C", [r["vendor_name"] for r in self.upload()])
+
+    def test_category_rules(self):
+        rows = self.by_vendor(self.upload())
+        self.assertEqual(rows["TIM HORTONS #1234", Decimal("2.50")]["expense_category"].name, "Restaurants")
+        self.assertEqual(rows["SEND E-TFR ***abc", Decimal("180.80")]["expense_category"].name,
+                         "Arnprior Snow Removal")
+        self.assertIsNone(rows["SOMETHING NEW", Decimal("15.00")]["expense_category"])
+
+    def test_two_hydro_bills_split_between_the_houses(self):
+        rows = self.by_vendor(self.upload())
+        self.assertEqual(rows["HYDRO ONE BPY", Decimal("144.44")]["expense_category"].name, "Arnprior Hydro")
+        self.assertEqual(rows["HYDRO ONE BPY", Decimal("412.10")]["expense_category"].name, "Foxview Hydro")
+
+    def test_income_rules(self):
+        rows = self.by_vendor(self.upload())
+        pay = rows["GLOBALIZATION P PAY", Decimal("7024.99")]
+        self.assertEqual((pay["entry_type"], pay["income_source"].name), ("income", "Employment Income"))
+        rent = rows["SEND E-TRANSFER RENT", Decimal("2500.00")]
+        self.assertEqual(rent["income_source"].name, "Arnprior Rental Income (MAIN)")
+
+    def test_file_with_no_transactions(self):
+        csv_file = SimpleUploadedFile("empty.csv", b"Date,Description\n", content_type="text/csv")
+        response = self.client.post("/import-transactions/", {"step": "upload", "csv_file": csv_file,
+                                                 "bank_account": self.account.pk})
+        self.assertEqual(response.context["step"], "upload")
+        self.assertContains(response, "No valid transactions")
