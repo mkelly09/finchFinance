@@ -11,8 +11,10 @@ class Command(BaseCommand):
         parser.add_argument("--force", action="store_true", help="Back up now even if one isn't due.")
 
     def handle(self, *args, force=False, **options):
-        if not offsite_backup.is_configured():
-            raise CommandError("Off-server backup isn't set up: add BACKUP_PASSPHRASE and the R2_ settings to .env.")
+        try:
+            offsite_backup.check_settings()
+        except offsite_backup.BackupError as exc:
+            raise CommandError(f"Off-server backup isn't set up. {exc}")
         if not force and not offsite_backup.is_due():
             last = offsite_backup.last_success()
             self.stdout.write(f"Not due: last backup {last.finished_at:%Y-%m-%d}. Use --force to back up anyway.")

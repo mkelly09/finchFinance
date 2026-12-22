@@ -100,8 +100,9 @@ class BackupAndRestoreTests(BackupTestCase):
         self.backup()
         with mock.patch.object(offsite_backup.settings, "BACKUP_PASSPHRASE", "wrong"), \
                 mock.patch.object(offsite_backup, "r2_client", return_value=self.r2), \
-                self.assertRaises(CommandError):
+                self.assertRaises(CommandError) as caught:
             call_command("restore_offsite", str(self.tmp / "restored"), stdout=io.StringIO())
+        self.assertIn("Wrong passphrase", str(caught.exception))
 
     def test_only_when_due(self):
         self.backup()
@@ -178,6 +179,38 @@ class BackupFailureTests(BackupTestCase):
             with self.assertRaises(CommandError):
                 self.backup()
             self.assertIsNone(offsite_backup.status())
+
+
+class PlainErrorsTests(BackupTestCase):
+    """Mistakes made while setting up or restoring give one plain line, not a traceback."""
+
+    def test_missing_settings_are_named(self):
+        with mock.patch.object(offsite_backup.settings, "R2_ACCESS_KEY_ID", ""), \
+                mock.patch.object(offsite_backup.settings, "R2_SECRET_ACCESS_KEY", ""):
+            for command in (["restore_offsite", "--list"], ["restore_offsite", str(self.tmp / "x")], ["backup_offsite"]):
+                with self.subTest(command=command), self.assertRaises(CommandError) as caught:
+                    call_command(*command, stdout=io.StringIO())
+                self.assertIn("R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY", str(caught.exception))
+
+    def test_r2_refusal_is_one_line(self):
+        from botocore.exceptions import ClientError
+        error = ClientError({"Error": {"Code": "InvalidAccessKeyId", "Message": "The key is wrong"}}, "ListObjectsV2")
+        self.r2.get_paginator = mock.Mock(side_effect=error)
+        with mock.patch.object(offsite_backup, "r2_client", return_value=self.r2), \
+                self.assertRaises(CommandError) as caught:
+            call_command("restore_offsite", "--list", stdout=io.StringIO())
+        self.assertEqual(str(caught.exception), "R2 refused the request (InvalidAccessKeyId): The key is wrong")
+
+    def test_gpg_found_in_git_for_windows(self):
+        fake_git = self.tmp / "Git" / "cmd" / "git.exe"
+        gpg = self.tmp / "Git" / "usr" / "bin" / "gpg.exe"
+        for path in (fake_git, gpg):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"")
+        which = {"gpg": None, "git": str(fake_git)}
+        with mock.patch.object(offsite_backup.shutil, "which", which.get), \
+                mock.patch.object(offsite_backup, "_on_windows", return_value=True):
+            self.assertEqual(offsite_backup.find_gpg(), str(gpg.resolve()))
 
 
 class BackupStatusTests(TestCase):

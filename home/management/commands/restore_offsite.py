@@ -17,7 +17,9 @@ class Command(BaseCommand):
             raise CommandError("Give a folder to unpack into, e.g. restore_offsite C:/finch-restore")
         try:
             if list_only:
-                for name in offsite_backup.backup_keys(offsite_backup.r2_client()):
+                offsite_backup.check_settings()
+                client = offsite_backup.r2_client()
+                for name in offsite_backup._plain_r2_errors(offsite_backup.backup_keys, client):
                     self.stdout.write(name)
                 return
             key = offsite_backup.restore(folder, key=key)

@@ -38,9 +38,49 @@ class BackupError(Exception):
     pass
 
 
+SETTING_NAMES = ("BACKUP_PASSPHRASE", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET")
+
+
+def missing_settings():
+    return [name for name in SETTING_NAMES if not getattr(settings, name)]
+
+
 def is_configured():
-    return all([settings.BACKUP_PASSPHRASE, settings.R2_ACCOUNT_ID, settings.R2_ACCESS_KEY_ID,
-                settings.R2_SECRET_ACCESS_KEY, settings.R2_BUCKET])
+    return not missing_settings()
+
+
+def check_settings():
+    missing = missing_settings()
+    if missing:
+        raise BackupError("Not set (in .env, or in this terminal with $env:NAME=\"...\"): " + ", ".join(missing))
+
+
+def _on_windows():
+    return os.name == "nt"
+
+
+def find_gpg():
+    """gpg on the PATH, or on Windows the copy that comes with Git for Windows (often not on PyCharm's PATH)."""
+    found = shutil.which("gpg")
+    if found or not _on_windows():
+        return found
+    candidates = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "usr" / "bin" / "gpg.exe"]
+    git = shutil.which("git")
+    if git:  # ...\Git\cmd\git.exe -> ...\Git\usr\bin\gpg.exe
+        candidates.insert(0, Path(git).resolve().parent.parent / "usr" / "bin" / "gpg.exe")
+    return next((str(c) for c in candidates if c.is_file()), None)
+
+
+def _plain_r2_errors(call, *args, **kwargs):
+    """Run an R2 call, turning boto3's long errors into a one-line BackupError."""
+    from botocore.exceptions import BotoCoreError, ClientError
+    try:
+        return call(*args, **kwargs)
+    except ClientError as exc:
+        error = exc.response.get("Error", {})
+        raise BackupError(f"R2 refused the request ({error.get('Code', 'error')}): {error.get('Message', exc)}") from exc
+    except BotoCoreError as exc:
+        raise BackupError(f"Couldn't reach R2: {exc}") from exc
 
 
 def r2_client():
@@ -87,9 +127,9 @@ def make_archive(folder):
 def _gpg(args, passphrase, folder):
     """Run gpg inside `folder`, where all its files are, using names relative to it: Git for Windows' gpg
     misreads Windows paths ("C:/..."), and on Linux this changes nothing."""
-    gpg = shutil.which("gpg")
+    gpg = find_gpg()
     if not gpg:
-        raise BackupError("GnuPG (gpg) is not installed.")
+        raise BackupError("GnuPG (gpg) wasn't found. On Windows it comes with Git for Windows.")
     home = Path(folder) / "gnupg"  # a throwaway keyring folder: symmetric encryption needs no keys
     home.mkdir(exist_ok=True)
     os.chmod(home, 0o700)
@@ -98,7 +138,10 @@ def _gpg(args, passphrase, folder):
          "--passphrase-fd", "0", *args],
         input=passphrase.encode(), capture_output=True, timeout=600, cwd=str(folder))
     if result.returncode != 0:
-        raise BackupError("gpg failed: " + result.stderr.decode(errors="replace").strip()[-500:])
+        message = result.stderr.decode(errors="replace").strip()
+        if "bad session key" in message.lower() or "bad passphrase" in message.lower():
+            raise BackupError("Wrong passphrase: BACKUP_PASSPHRASE doesn't match the one the backup was made with.")
+        raise BackupError("gpg failed: " + message[-500:])
 
 
 def _same_folder(source, target):
@@ -193,8 +236,7 @@ def make_room(client, new_size):
 
 def run_backup(client=None):
     """Make, encrypt and upload one backup, recording the run. Raises BackupError on failure."""
-    if not is_configured():
-        raise BackupError("Off-server backup isn't set up: BACKUP_PASSPHRASE and the R2_ settings are needed in .env.")
+    check_settings()
     run = OffsiteBackup.objects.create()
     try:
         client = client or r2_client()
@@ -223,11 +265,10 @@ def run_backup(client=None):
 
 def restore(folder, key=None, client=None):
     """Download a backup (the newest unless `key` is given), decrypt it and unpack it into `folder`."""
-    if not settings.BACKUP_PASSPHRASE:
-        raise BackupError("BACKUP_PASSPHRASE is not set in .env.")
+    check_settings()
     client = client or r2_client()
     if key is None:
-        keys = backup_keys(client)
+        keys = _plain_r2_errors(backup_keys, client)
         if not keys:
             raise BackupError(f"No backups in the {settings.R2_BUCKET} bucket.")
         key = keys[-1]
@@ -235,7 +276,7 @@ def restore(folder, key=None, client=None):
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="finch-restore-") as work:
         encrypted = Path(work) / key
-        client.download_file(settings.R2_BUCKET, key, str(encrypted))
+        _plain_r2_errors(client.download_file, settings.R2_BUCKET, key, str(encrypted))
         archive = Path(work) / "backup.tar.gz"
         decrypt(encrypted, archive, settings.BACKUP_PASSPHRASE)
         unpack(archive, folder)
