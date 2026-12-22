@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done; FF-08 done; FF-09 now every two weeks to R2).
+> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done; FF-08 done; FF-09 now every two weeks to R2; FF-09 code ready).
 > Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-40, CARLETON import rule).
 
 ---
@@ -44,6 +44,7 @@ and a few management commands.
 | Rental properties | Properties, units, mortgages (amortization, historical balance by year), CRA expense categories, three-way allocation rules (business / personal / rental), tax summary, CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
 | Auth & profile | Login required everywhere, passkeys, user profile | `/profile/`, `/webauthn/...` |
 | Mobile | Responsive tables, PWA install, camera capture for receipts | |
+| Backups | Month-end zips (`BACKUP_DIR`); encrypted off-server copy to Cloudflare R2 every two weeks, last 26 kept, status on Profile and a warning banner (`BACKUPS.md`) | `manage.py backup_offsite`, `restore_offsite` |
 | Tests | `home/tests/`, one file per area, with `factories.py` for test data; GitHub runs them on every PR | `python manage.py test home` |
 
 ## 3. Plan: Now, Next, Later
@@ -65,6 +66,8 @@ review doc (2026-12-20) linked from the Claude project.
   *Done when:* one backup has been downloaded from R2, decrypted and opened in a local copy of the app.
   *Mike sets up:* R2 in the Cloudflare account, its keys in the server's `.env`, and the encryption password in his
   password manager (without it no backup can be opened).
+  *Status:* code ready (`aff783a`): `backup_offsite` / `restore_offsite`, a systemd timer in `deploy/`, status on
+  the Profile page, warning banner. Left: Mike's setup and the restore test, both in `BACKUPS.md`; tick it then.
 - [ ] **FF-10 Dev/ops quality of life.** *(Ops)* `pull_prod.sh <vm-ip>` takes the IP as an argument and backs up the
   local `db.sqlite3` with a timestamp first; DHCP reservation for the VM (outside the repo).
 - [ ] **FF-35 Account ledger disagrees with the live balance.** *(Bug)* The running balance on `/accounts/<id>/` starts from the
