@@ -7,7 +7,7 @@ a yellow warning on every page if a backup fails, is more than 16 days old, or h
 - **What's in a backup:** `db.sqlite3` (a consistent copy, safe to take while the app runs), `media/` (receipts) and a
   README, packed as `finchfinance-YYYYMMDD-HHMMSS.tar.gz.gpg`.
 - **Encryption:** GnuPG (AES-256) with the passphrase in `BACKUP_PASSPHRASE`. **Without the passphrase no backup can
-  be opened**, so it must also be in the password manager.
+  be opened**, so it must also be in Apple Passwords (step 6).
 - **Schedule:** a systemd timer runs `manage.py backup_offsite` every night at about 3:30. The command only makes a
   backup when 14 days have passed since the last good one, so a failed night is retried the next night.
 
@@ -57,7 +57,7 @@ Work through these in order. Steps 1 to 5 are in the Cloudflare dashboard (dash.
 6. TTL (expiry): **Forever**. An expiring key would stop the backups; the app would show the warning when it did.
 7. **Create Account API token**. Copy the **Access Key ID** and the **Secret Access Key** now: the secret is shown
    only once.
-8. Save the Account ID, Access Key ID and Secret Access Key in the password manager as "finchFinance R2 backup key".
+8. Keep the three values somewhere temporary (e.g. Notepad, unsaved) until step 6 puts them in Apple Passwords.
 
 ### 4. Budget alert
 1. **Manage Account → Billing → Billable Usage → Create budget alert**.
@@ -73,9 +73,43 @@ account starting to cost money.
    `finchfinance-backup-server`. That stops all use of the bucket at once (the app then shows a backup warning).
 3. Check the bucket's size and files, then make a new token (step 3) and put it in the server's `.env` (step 7).
 
-### 6. Passphrase
-In the password manager, generate a 32-character password of **letters and digits only** (no spaces, `#` or
-quotes) and save it as "finchFinance backup passphrase". It must never be lost: it is the only way to open a backup.
+### 6. Apple Passwords: the passphrase and the R2 key
+Apple Passwords keeps passwords in iCloud Keychain, so they're on your iPhone and in iCloud, not just on this PC.
+That matters: the backup passphrase is needed exactly when the server or the PC is gone.
+
+**a. Check iCloud sync is on** (iPhone): **Settings → [your name] → iCloud → Passwords** (on some versions
+"Passwords and Keychain") → on. This is what keeps a copy off the phone.
+
+**b. Make the backup passphrase** on the PC, in PyCharm's terminal (it prints 32 random letters and digits):
+```
+python -c "import secrets, string; print(''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(32)))"
+```
+
+**c. Save the passphrase** (iPhone):
+1. Open the **Passwords** app (the key icon). Unlock it with Face ID or your passcode.
+2. Tap **+** (New Password).
+3. **Website or Label:** `finchFinance backup passphrase`
+4. **User Name:** `finchfinance`
+5. **Password:** the 32 characters from b. Type them carefully, then compare with the PC character by character.
+6. **Notes:** `Opens the R2 backups (BACKUPS.md). Without it no backup can be opened. Also in .env as BACKUP_PASSPHRASE.`
+7. Tap **Save**.
+
+**d. Save the R2 key** the same way, as a second entry:
+1. **Website or Label:** `finchFinance R2 backup key`
+2. **User Name:** the **Access Key ID**
+3. **Password:** the **Secret Access Key**
+4. **Notes:** `Account ID: <the Account ID>. Bucket: finchfinance-backups. Token name: finchfinance-backup-server.`
+5. Tap **Save**.
+
+Typing long values on the phone is error-prone. If you'd rather copy and paste on the PC, install **iCloud for
+Windows** from the Microsoft Store, sign in, turn on **Passwords**, and use the **iCloud Passwords** app it adds
+to make the same two entries.
+
+**e. Optional paper copy of the passphrase:** written down and kept with important papers. If iCloud were ever
+lost, this is the only other way into the backups.
+
+Keep Notepad open until step 7 is done (you'll paste from it), then close it **without saving**. If you did save
+it as a file, delete the file and empty the Recycle Bin: the secret key shouldn't sit on the PC in plain text.
 
 ### 7. The server
 1. Deploy the FF-09 code as usual (`sudo /opt/finchfinance/deploy.sh`). It installs `boto3` and adds one table.
