@@ -209,7 +209,7 @@ class PlainErrorsTests(BackupTestCase):
             path.write_bytes(b"")
         which = {"gpg": None, "git": str(fake_git)}
         with mock.patch.object(offsite_backup.shutil, "which", which.get), \
-                mock.patch.object(offsite_backup.os, "name", "nt"):
+                mock.patch.object(offsite_backup, "_on_windows", return_value=True):
             self.assertEqual(offsite_backup.find_gpg(), str(gpg.resolve()))
 
 

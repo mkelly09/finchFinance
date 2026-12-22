@@ -55,10 +55,14 @@ def check_settings():
         raise BackupError("Not set (in .env, or in this terminal with $env:NAME=\"...\"): " + ", ".join(missing))
 
 
+def _on_windows():
+    return os.name == "nt"
+
+
 def find_gpg():
     """gpg on the PATH, or on Windows the copy that comes with Git for Windows (often not on PyCharm's PATH)."""
     found = shutil.which("gpg")
-    if found or os.name != "nt":
+    if found or not _on_windows():
         return found
     candidates = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "usr" / "bin" / "gpg.exe"]
     git = shutil.which("git")
