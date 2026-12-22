@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41).
+> Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-06 done; added FF-41; FF-07 done).
 > Last updated: 2026-12-22 (added FF-39, per-expense CRA split; FF-40, CARLETON import rule).
 
 ---
@@ -56,7 +56,6 @@ review doc (2026-12-20) linked from the Claude project.
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-07 Upgrade to Django 5.2 LTS** *(Security)* (4.2 support ended April 2026). Pin exact versions in `requirements.txt`.
 - [ ] **FF-08 Get financial data out of git.** *(Security)* Add `backups/` and `import_statements/` to `.gitignore`,
   `git rm --cached` them; month-end zips write to a TrueNAS path set in `.env`. Decide on history scrub.
 - [ ] **FF-09 Nightly off-box backup + restore test.** *(Data safety)* SQLite `.backup` + `media/` to the TrueNAS pool via cron.
@@ -194,6 +193,8 @@ review doc (2026-12-20) linked from the Claude project.
 
 ## 4. Recently done
 
+- 2026-12 **FF-07** Django 5.2 LTS (security support to April 2028); every requirement pinned to an exact version
+  that installs on the server's Python 3.10; static files configured with `STORAGES` (`1c8d0b1`). webauthn stays on 2.x.
 - 2026-12 **FF-06** Tests live in `home/tests/` (one file per area, `factories.py` for test data) and GitHub runs
   them on every pull request. New tests cover bucket balances, the balance signals, the allocation engine (including
   Foxview's rules), month-end totals and reading TD CSVs; `home/test.py` is gone (`01755a2`).
