@@ -141,6 +141,11 @@
 </nav>
 
 <div class="container-fluid">
+  {% if offsite_backup.problem %}
+    <div class="alert alert-warning mt-3 mb-0" role="alert">
+      ⚠️ {{ offsite_backup.problem }} <a href="{% url 'profile' %}#backups" class="alert-link">Backup details</a>
+    </div>
+  {% endif %}
   {% if messages %}
     <div class="mt-3">
       {% for message in messages %}

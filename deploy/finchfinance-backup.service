@@ -1,0 +1,14 @@
+# Off-server backup (FF-09). Started daily by finchfinance-backup.timer; the command itself only
+# makes a backup when 14 days have passed since the last good one, so a failed day is retried the next day.
+# Install: see BACKUPS.md.
+[Unit]
+Description=finchFinance off-server backup to Cloudflare R2
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=finchfinance
+WorkingDirectory=/opt/finchfinance
+ExecStart=/opt/finchfinance/.venv/bin/python manage.py backup_offsite
+Nice=10

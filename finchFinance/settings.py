@@ -96,6 +96,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'home.context_processors.offsite_backup',
             ],
         },
     },
@@ -110,7 +111,8 @@ WSGI_APPLICATION = 'finchFinance.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        # SQLITE_PATH lets a restored backup be opened in a local copy of the app (BACKUPS.md).
+        'NAME': config('SQLITE_PATH', default=str(BASE_DIR / 'db.sqlite3')),
     }
 }
 
@@ -159,11 +161,24 @@ STORAGES = {
 # Served by home.views.serve_receipt, which requires login. Not "/media/", because Nginx on the
 # server intercepts that path and would bypass the login check. Keep the media folder private.
 MEDIA_URL = "/receipts/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = config("MEDIA_ROOT", default=str(BASE_DIR / "media"))
 
 # Where month-end close writes its backup zips (a full copy of the database and receipts).
 # Point it at a folder off this server, e.g. a TrueNAS share mounted on the VM. Never inside git.
 BACKUP_DIR = config('BACKUP_DIR', default=str(BASE_DIR / 'backups'))
+
+# Off-server backup (FF-09): every two weeks an encrypted copy of the database and receipts goes to
+# Cloudflare R2. Off until BACKUP_PASSPHRASE is set. See BACKUPS.md.
+BACKUP_PASSPHRASE = config('BACKUP_PASSPHRASE', default='')
+R2_ACCOUNT_ID = config('R2_ACCOUNT_ID', default='')
+R2_ACCESS_KEY_ID = config('R2_ACCESS_KEY_ID', default='')
+R2_SECRET_ACCESS_KEY = config('R2_SECRET_ACCESS_KEY', default='')
+R2_BUCKET = config('R2_BUCKET', default='finchfinance-backups')
+OFFSITE_BACKUP_EVERY_DAYS = 14
+OFFSITE_BACKUP_KEEP = 26  # one year
+# Never let the bucket grow past this, so R2 stays inside its 10 GB free storage: the oldest backups are
+# deleted first, and a backup that still doesn't fit is not uploaded (the app then shows a warning).
+OFFSITE_BACKUP_MAX_BYTES = config('OFFSITE_BACKUP_MAX_GB', default=8, cast=float) * 1024 ** 3
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
