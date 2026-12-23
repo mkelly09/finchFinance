@@ -194,17 +194,6 @@ and after each item.
 
 **Day 1: Home and Buckets**
 
-- [ ] **FF-52 One way to write money and dates.** *(UI)* Small. Do it before the other screens. Today negatives are
-  written three ways (`$-18,742.36`, `-$6,909.34`, `−$293.12`) and dates change style between pages. Replace the
-  `floatformat` + `intcomma` pairs and date formats in all templates with shared filters in `finance_filters.py`:
-  - `money`: cents, for lists and single transactions, `−$1,742.36`. `money0`: no cents, for totals, cards and charts,
-    `−$40,909`. Both put the minus before the `$`, use the real minus sign, and show blank for no value (0 stays `$0`).
-    Income in a list gets a plus sign, green.
-  - `day`: `Dec 16`, or `Nov 30, 2025` outside the current year. Months are written `December 2026`.
-  *Watch out:* leave form inputs, CSV and tax pack exports, `data-` attributes and anything JavaScript reads as they are
-  (`2026-12-16`, plain numbers). Amounts and dates that JavaScript writes after an edit need the same format.
-  *Done when:* tests cover negative, zero, blank and last year's dates, and no page shows `$-`. Idea 10 in the Dec 2026 UI
-  review. *Design:* `docs/ui/ff-52-money-dates.html` and `.png`.
 - [ ] **FF-51 One month picker that remembers.** *(UI)* Medium. Each page has its own picker, with five different button labels
   (Go, Update View, Apply, Update Ledger, View Year), and forgets the month when you leave. Make one shared include: arrows
   either side of "December 2026", and a click on the name opens a year of months with a check on closed ones and a "This
@@ -529,6 +518,10 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-52** One way to write money and dates (UI Day 1): `money`, `money0`, `day` and `month` filters in
+  `finance_filters.py` used by every template (real minus before the `$`, plus on income in lists, blank for no value,
+  `Dec 16` / `Nov 30, 2025` / `December 2026`); the Activity pop-up edit and table sorting follow suit. A crawl of 269
+  pages on a copy of the real data found no `$-`; figures check unchanged (`fa8b84e`).
 - 2026-12 **FF-64** The shared look (UI Day 1): colour tokens and `ui-` parts (title, card, row, bar, buttons,
   switch, "⋯" menu, pop-up, "Saved, Undo") in `finch-ui.css`, Inter served from `static/`, and `/ui-parts/` showing each
   part (not in the menu). `manage.py figures_check` (read-only; `--compare` two files) and `manage.py screenshots`
