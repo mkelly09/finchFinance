@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-56).
+> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-58).
 
 ---
 
@@ -146,7 +146,7 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
   table counts it as Investments (same label, $103K apart); pick one meaning. Show a "valued <date>" label next to each
   property's market value (Mike revalues roughly every 5 years) and remove the FF-11 "over a year old" revaluation
   prompt. Record account balances in the month-end close as of month-end, not on the day the close is run (closes
-  happen up to two weeks into the next month). Show the asset-allocation pie by equity as well as gross value.
+  happen up to two weeks into the next month). (Asset allocation after mortgages as well as full value is now in FF-58.)
 - [ ] **FF-27 Net worth explained** *(Insight)* (moved up from Later)**:** each month's change split into cash saved, investment
   contributions, market return, mortgage principal and property value (e.g. Nov 2026: +$16,001 = +$7,983 cash,
   +$4,500 investments, +$3,518 principal). One investment-update form at month end, since the RRSP/TFSA balances only
@@ -162,8 +162,8 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
 ### UI days: the look and feel
 
 Screen changes picked from the December 2026 UI review. Mike plans to do them together, so they sit outside the Now, Next,
-Later order: start this section when he says it's UI day. It has grown past one day, so it is split in two. Work top to
-bottom on one branch per day (`ui-day-1`, `ui-day-2`), one commit per item so any item can be undone alone, then one PR for
+Later order: start this section when he says it's UI day. It has grown past one day, so it is split in three. Work top
+to bottom on one branch per day (`ui-day-1` to `ui-day-3`), one commit per item so any item can be undone alone, then one PR for
 the day. Move whatever doesn't fit to the next day. **Before coding, read `docs/ui/STYLE.md` and open the item's mock-up:**
 the text below says what each item does, the mock-up says how it looks. **Desktop comes first:** Mike uses it about 90%
 of the time, so get that right, then make sure the phone works.
@@ -335,6 +335,34 @@ of the time, so get that right, then make sure the phone works.
   *Watch out:* log out stays a POST form; keep the backup warning and profile switch; leave room at the bottom of phone
   pages so the bar covers nothing. *Done when:* every page is reachable by keyboard and phone, and the current tab is
   marked. Idea 5 in the Dec 2026 UI review. *Design:* `docs/ui/ff-47-navigation.html` and `.png`.
+
+**Day 3: net worth and graphs**
+
+- [ ] **FF-57 One theme for every graph.** *(UI)* Small. The app has 9 graphs across four templates, each set up by hand with its own
+  colours and pop-ups. Put the theme in one file, `home/static/js/finch-charts.js`, that sets the Chart.js defaults and
+  offers a line and a stacked-bar helper, then use it for all of them: net worth, rental property (cash flow, mortgage
+  balance, principal and interest), income category and expense category. The rules are in `docs/ui/STYLE.md` under Graphs.
+  *Every graph gets:* a marker on each data point and a pop-up when you hover anywhere near a month (tap on a phone, arrow
+  keys on the keyboard) with the month, the amount and the change from the month before.
+  *Watch out:* load one pinned Chart.js version everywhere; today net worth uses 3.9.1 and the others whatever is newest.
+  *Done when:* no template sets graph colours, fonts or pop-ups of its own, and every graph shows the same figures as
+  before. Mike's request, with idea 14. *Design:* `docs/ui/ff-58-net-worth.html` (hover the graphs) and `.png`.
+- [ ] **FF-58 Net worth page: the number, the trend, and why.** *(UI)* Medium. **Needs FF-36 and FF-37 first**, which fix the figures it
+  shows, and FF-57 for the graphs. Rebuild `net_worth_tracker.html` in this order:
+  *Top:* net worth at the last month-end, the change that month and over six months, and today's live total in small
+  text. One switch, 6 months / 1 year / All, sets the range of every graph over time.
+  *Net worth graph:* one line with a marker and pop-up for each month.
+  *What changed:* cash, investments, mortgages paid down, plus property value or card debt when they moved. The lines add
+  up to the month's change. They are the differences between two snapshots; FF-27 later splits investments into
+  contributions and market return.
+  *What you own:* bars in place of the asset allocation pie, with dollars and percent, switched between "After mortgages"
+  and "Full value". Clicking a row opens the accounts or homes behind it, which replaces the breakdown tables.
+  *What it is made of:* the asset breakdown over time as one stacked bar a month. Homes count after mortgages, so each
+  bar adds up to that month's net worth. Card debt, once FF-12 tracks it, comes off cash.
+  *Each home:* value with the date it was set, mortgage left and what's yours, with today's two graphs side by side.
+  *Every month in numbers:* today's history table, folded away. *Goes away:* the trend cards and coloured header bars.
+  *Done when:* tests cover the lines adding up to the change, bars matching each snapshot, one closed month only, and no
+  properties. Idea 14 in the Dec 2026 UI review. *Design:* `docs/ui/ff-58-net-worth.html` and `.png`.
 
 ### Later: insight
 

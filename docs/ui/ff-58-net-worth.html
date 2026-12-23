@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-58 Net worth page</title>
+<!-- Design reference for FF-57 (the graph theme) and FF-58. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+
+main{max-width:1160px;margin:0 auto;padding:22px 24px 30px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+h1{font-size:15px;font-weight:500;color:#54646a;margin:0}h2{font-size:17px;margin:0}
+.big{font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.seg{display:inline-flex;background:#e3eae7;border-radius:10px;padding:3px}
+.seg button{border:0;background:none;font:500 14px Inter,system-ui,sans-serif;color:#1d2a2f;padding:7px 13px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fdfefe;font-weight:600;box-shadow:0 1px 2px #1d2a2f26}
+.card{margin-top:14px}.g{display:grid;grid-template-columns:1fr 1fr;gap:14px}.g>.card{margin-top:14px}
+.hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.key{display:flex;gap:16px;font-size:14px;flex-wrap:wrap}.key i,.dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.ch{position:relative;margin-top:8px}.ch svg{display:block;width:100%;outline-offset:4px}.ch svg:focus-visible{outline:3px solid #1f6f5c}
+.ch text{font:12px Inter,system-ui,sans-serif;fill:#54646a}
+.tip{position:absolute;pointer-events:none;background:#fdfefe;border:1px solid #c5d0cb;border-radius:10px;box-shadow:0 6px 18px #1d2a2f2b;padding:9px 12px;font-size:14px;white-space:nowrap;z-index:3}
+.tip[hidden]{display:none}.tip div{display:flex;justify-content:space-between;gap:18px;font-variant-numeric:tabular-nums}.tip .t{color:#54646a;font-size:13px}.tip b{font-weight:700}
+.tip s{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:7px;vertical-align:4px}
+.row{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid #dde4e1;font-variant-numeric:tabular-nums}.row:first-of-type{border:0}
+.own{display:block;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:9px 0;cursor:pointer}.own .p{display:flex;justify-content:space-between;margin-bottom:6px;font-variant-numeric:tabular-nums}.own:hover .p>span:first-child{text-decoration:underline}.in{padding:0 0 8px 14px;font-size:15px}.own .b{display:block;height:14px;border-radius:0 4px 4px 0}
+.fig{display:flex;gap:26px;margin:10px 0 4px;flex-wrap:wrap}.fig b{display:block;font-size:19px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.two h3{font-size:14px;margin:8px 0 0;font-weight:600}
+summary{cursor:pointer;font-weight:600}table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 6px;border-top:1px solid #dde4e1}th:first-child,td:first-child{text-align:left}th{color:#54646a;font-weight:500;border:0}.sc{overflow-x:auto}
+@media(max-width:760px){main{padding:16px 14px}.g{grid-template-columns:1fr;gap:0}.big{font-size:34px}.card{padding:14px}.two{gap:12px}}
+</style></head><body>
+<main>
+<div class="top"><div><h1>Net worth at the end of November</h1><div class="big" id="nw"></div><div id="chg"></div><small style="margin-top:4px">Today so far: $592,140</small></div>
+<div class="seg" id="range" aria-label="Months shown"><button data-n="6" aria-pressed="false">6 months</button><button data-n="12" aria-pressed="true">1 year</button><button data-n="99" aria-pressed="false">All</button></div></div>
+<section class="card"><h2>Net worth</h2><div class="ch" id="c1"></div></section>
+<div class="g"><section class="card"><h2>What changed in November</h2><div id="what" style="margin-top:6px"></div></section>
+<section class="card"><div class="hd"><h2>What you own</h2><div class="seg" id="mode"><button data-m="eq" aria-pressed="true">After mortgages</button><button data-m="full" aria-pressed="false">Full value</button></div></div><div id="own"></div></section></div>
+<section class="card"><div class="hd"><h2>What it is made of, month by month</h2><div class="key"><span><i style="background:#1f8a68"></i>Investments</span><span><i style="background:#d99a1c"></i>Cash</span><span><i style="background:#3a6fb0"></i>Homes, after mortgages</span></div></div><div class="ch" id="c2"></div></section>
+<div class="g" id="homes"></div>
+<details class="card"><summary>Every month in numbers</summary><div class="sc"><table id="tb"></table></div></details>
+</main>
+<script>
+// Made-up figures, 15 month-end closes. One chart helper draws every graph, so they all look and behave the same.
+const M=['Sep 2025','Oct 2025','Nov 2025','Dec 2025','Jan 2026','Feb 2026','Mar 2026','Apr 2026','May 2026','Jun 2026','Jul 2026','Aug 2026','Sep 2026','Oct 2026','Nov 2026'];
+const cash=[31200,33900,30400,27800,32100,35600,38900,34200,37700,41300,44800,39900,42600,45100,48300];
+const inv=[142000,143900,147200,149100,152600,151300,155800,158900,162700,165100,169400,172800,171900,176200,179700];
+const H=[{n:'Maple Street',v:520000,d:'Mar 2025',m:i=>318400-1080*i-4*i*i},{n:'Lakeside',v:385000,d:'Jun 2025',m:i=>251900-815*i-3*i*i}];
+const C={homes:'#3a6fb0',cash:'#d99a1c',inv:'#1f8a68',ink:'#1d2a2f',debt:'#54646a'};
+const eq=M.map((_,i)=>H.reduce((a,h)=>a+h.v-h.m(i),0)),nw=M.map((_,i)=>cash[i]+inv[i]+eq[i]);
+const L=M.length-1,$=v=>'$'+Math.round(v).toLocaleString('en-CA'),S=v=>(v<0?'\u2212':'+')+$(Math.abs(v)),K=v=>v?'$'+Math.round(v/1000)+'K':'$0',q=s=>document.getElementById(s);
+let N=12,sel={};
+const NS='http://www.w3.org/2000/svg',el=(p,t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;p.append(e);return e};
+function ticks(lo,hi,n){const r=(hi-lo)/n,p=10**Math.floor(Math.log10(r)),s=[1,2,2.5,5,10].map(x=>x*p).find(x=>x>=r);const o=[];for(let v=Math.floor(lo/s)*s;v<hi+s*.999;v+=s)o.push(v);return o}
+// o: {h, series:[{name,color,data}], stack, total}
+function chart(box,o){
+ const W=box.clientWidth,h=o.h,a=Math.max(0,M.length-N),idx=M.map((_,i)=>i).slice(a),l=48,r=16,t=12,b=26;box.replaceChildren();
+ const sum=i=>o.series.reduce((x,s)=>x+s.data[i],0),all=o.stack?[0,...idx.map(sum)]:o.series.flatMap(s=>idx.map(i=>s.data[i]));
+ const T=ticks(Math.min(...all),Math.max(...all),o.n||4),lo=T[0],hi=T.at(-1),Y=v=>t+(hi-v)/(hi-lo)*(h-t-b),bw=(W-l-r)/idx.length,R=bw<34?3:4.5,X=k=>l+bw*(k+.5);
+ const s=el(box,'svg',{viewBox:`0 0 ${W} ${h}`,height:h,tabindex:0,role:'img','aria-label':o.label+'. Use the left and right arrow keys to read each month.'});
+ T.forEach(v=>{el(s,'line',{x1:l,x2:W-r,y1:Y(v),y2:Y(v),stroke:'#e3e9e6'});el(s,'text',{x:l-8,y:Y(v)+4,'text-anchor':'end'},K(v))});
+ const step=Math.ceil(40/bw);idx.forEach((i,k)=>{if((idx.length-1-k)%step==0)el(s,'text',{x:X(k),y:h-7,'text-anchor':'middle'},M[i].slice(0,3)+(M[i].startsWith('Jan')&&bw>58?' '+M[i].slice(4):''))});
+ const cross=el(s,'line',{y1:t,y2:h-b,stroke:'#54646a','stroke-width':1,visibility:'hidden'}),marks=[];
+ if(o.stack){const w=Math.min(24,bw*.6);idx.forEach((i,k)=>{let y=0;const g=el(s,'g',{});o.series.forEach((c,j)=>{const y0=Y(y),y1=Y(y+c.data[i]),last=j==o.series.length-1,x=X(k)-w/2;y+=c.data[i];const top=y1+(last?0:2);
+   last?el(g,'path',{d:`M${x} ${y0}V${top+4}q0-4 4-4H${x+w-4}q4 0 4 4V${y0}z`,fill:c.color}):el(g,'rect',{x,width:w,y:top,height:y0-top,fill:c.color})});marks.push([g])})}
+ else{idx.forEach(()=>marks.push([]));o.series.forEach(c=>{el(s,'polyline',{points:idx.map((i,k)=>X(k)+','+Y(c.data[i])).join(' '),fill:'none',stroke:c.color,'stroke-width':2,'stroke-linejoin':'round'});
+   idx.forEach((i,k)=>marks[k].push(el(s,'circle',{cx:X(k),cy:Y(c.data[i]),r:R,fill:c.color,stroke:'#fdfefe','stroke-width':bw<34?0:2})))})}
+ const tip=document.createElement('div');tip.className='tip';tip.hidden=true;box.append(tip);
+ const line=(x,y,cls,color)=>{const d=document.createElement('div'),p=document.createElement('span'),v=document.createElement('b');if(cls)d.className=cls;if(color){const k=document.createElement('s');k.style.background=color;p.append(k)}p.append(x);v.textContent=y;d.append(p,v);tip.append(d)};
+ let cur=-1;
+ function show(k){cur=k;const i=idx[k];tip.replaceChildren();const val=o.stack?sum(i):o.series[0].data[i],prev=i?(o.stack?sum(i-1):o.series[0].data[i-1]):null;
+  line(M[i],'','t');if(o.stack){[...o.series].reverse().forEach(c=>line(c.name,$(c.data[i]),'',c.color));line('Net worth',$(val))}else line(o.series[0].name,$(val));
+  if(prev!=null)line('Change from '+M[i-1].slice(0,3),S(val-prev),'t');
+  tip.hidden=false;cross.setAttribute('x1',X(k));cross.setAttribute('x2',X(k));cross.setAttribute('visibility',o.stack?'hidden':'visible');
+  marks.forEach((m,j)=>m.forEach(e=>o.stack?e.setAttribute('opacity',j==k?1:.45):e.setAttribute('r',j==k?R+2.5:R)));
+  // Stacked: beside the bar. Lines: above the point, on the side the line is not on.
+  const w=tip.offsetWidth,up=val>=(prev??val),x=o.stack?(X(k)+20+w>W?X(k)-w-20:X(k)+20):up?X(k)-w+10:X(k)-10;
+  tip.style.left=Math.max(0,Math.min(W-w,x))+'px';tip.style.top=(o.stack?t:Y(val)-tip.offsetHeight-14)+'px'}
+ function hide(){cur=-1;tip.hidden=true;cross.setAttribute('visibility','hidden');marks.forEach(m=>m.forEach(e=>o.stack?e.setAttribute('opacity',1):e.setAttribute('r',R)))}
+ const at=e=>show(Math.max(0,Math.min(idx.length-1,Math.floor((e.clientX-s.getBoundingClientRect().left-l)/bw))));
+ s.addEventListener('pointermove',at);s.addEventListener('pointerdown',at);s.addEventListener('pointerleave',hide);s.addEventListener('blur',hide);
+ s.addEventListener('focus',()=>{if(cur<0&&s.matches(':focus-visible'))show(idx.length-1)});
+ s.addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();show(Math.max(0,Math.min(idx.length-1,(cur<0?idx.length-1:cur)+d)))}if(e.key=='Escape')hide()});
+}
+H.forEach((h,j)=>{h.debt=M.map((_,i)=>h.m(i));h.eq=h.debt.map(m=>h.v-m);
+ q('homes').insertAdjacentHTML('beforeend',`<section class="card"><h2>${h.n}</h2><div class="fig"><div><small>Value, set ${h.d}</small><b>${$(h.v)}</b></div><div><small>Mortgage left</small><b>${$(h.debt[L])}</b></div><div><small>Yours</small><b>${$(h.eq[L])}</b></div></div><div class="two"><div><h3>Yours, after the mortgage</h3><div class="ch" id="e${j}"></div></div><div><h3>Mortgage left</h3><div class="ch" id="d${j}"></div></div></div></section>`)});
+function draw(){
+ chart(q('c1'),{h:270,label:'Net worth by month',series:[{name:'Net worth',color:C.ink,data:nw}]});
+ chart(q('c2'),{h:270,stack:1,label:'Net worth split into homes, cash and investments',series:[{name:'Homes',color:C.homes,data:eq},{name:'Cash',color:C.cash,data:cash},{name:'Investments',color:C.inv,data:inv}]});
+ H.forEach((h,j)=>{chart(q('e'+j),{h:170,n:3,label:h.n+' equity',series:[{name:'Yours',color:C.homes,data:h.eq}]});chart(q('d'+j),{h:170,n:3,label:h.n+' mortgage',series:[{name:'Mortgage left',color:C.debt,data:h.debt}]})})}
+// Each row opens to the accounts or homes behind it.
+const ACC={Investments:[['Retirement plan',96400],['Tax-free savings',58300],['Work pension',25000]],Cash:[['Savings',36900],['Chequing',9100],['Joint chequing',2300]]};
+let mode='eq',opened='';
+function own(){const f=h=>mode=='eq'?h.eq[L]:h.v,d=H.reduce((a,h)=>a+f(h),0),R=[['Homes',d,C.homes],['Investments',inv[L],C.inv],['Cash',cash[L],C.cash]],t=R.reduce((a,r)=>a+r[1],0);
+ q('own').innerHTML=R.map(r=>`<button class="own" data-r="${r[0]}" aria-expanded="${opened==r[0]}"><span class="p"><span>${r[0]}</span><span><b>${$(r[1])}</b> &nbsp;${Math.round(r[1]/t*100)}%</span></span><span class="b" style="width:${r[1]/d*100}%;background:${r[2]}"></span></button>`+(opened==r[0]?'<div class="in">'+(ACC[r[0]]||H.map(h=>[h.n,f(h)])).map(a=>`<div class="row"><span>${a[0]}</span><b>${$(a[1])}</b></div>`).join('')+'</div>':'')).join('')}
+q('own').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;const n=b.dataset.r;opened=opened==n?'':n;own();document.querySelector(`[data-r="${n}"]`).focus()});
+q('nw').textContent=$(nw[L]);q('chg').innerHTML=`<b>${S(nw[L]-nw[L-1])}</b> in November, <b>${S(nw[L]-nw[L-6])}</b> in six months`;
+q('what').innerHTML=[['Cash saved',cash[L]-cash[L-1]],['Investments',inv[L]-inv[L-1]],['Mortgages paid down',eq[L]-eq[L-1]],['<b>Total</b>',nw[L]-nw[L-1]]].map(r=>`<div class="row"><span>${r[0]}</span><b>${S(r[1])}</b></div>`).join('');
+q('tb').innerHTML='<tr><th>Month</th><th>Cash</th><th>Investments</th><th>Homes, after mortgages</th><th>Net worth</th><th>Change</th></tr>'+M.map((m,i)=>`<tr><td>${m}</td><td>${$(cash[i])}</td><td>${$(inv[i])}</td><td>${$(eq[i])}</td><td><b>${$(nw[i])}</b></td><td>${i?S(nw[i]-nw[i-1]):''}</td></tr>`).reverse().join('');
+const pick=(g,f)=>q(g).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...q(g).children].forEach(x=>x.setAttribute('aria-pressed',x==b));f(b.dataset)});
+pick('range',d=>{N=+d.n;draw()});pick('mode',d=>{mode=d.m;own()});own();draw();addEventListener('resize',draw);
+</script>
+</body></html>

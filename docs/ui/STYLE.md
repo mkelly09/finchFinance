@@ -39,6 +39,27 @@ styles, and don't put colours in templates or views.
 - Lists are rows with a thin divider: name with small grey detail under it on the left, amount on the right.
 - Anything you tap is at least 44px high and works with the keyboard.
 
+## Graphs
+
+Every graph uses the shared theme from FF-57. Hover the graphs in `ff-58-net-worth.html` to see how they behave.
+
+| What | Colour |
+|---|---|
+| Net worth, and any graph with a single total | `#1d2a2f` |
+| Homes (after mortgages) | `#3a6fb0` |
+| Investments | `#1f8a68` |
+| Cash | `#d99a1c` |
+| Mortgage or other debt | `#54646a` |
+
+- A colour belongs to one thing and never changes between graphs. Stack them homes, cash, investments, from the bottom:
+  that order was checked for colour blindness. Money in and out graphs use `--ui-go` for in and `--ui-soft` for out.
+- Lines are straight and 2px, with no fill under them. Markers are 9px with a 2px white ring, or 6px and no ring on small
+  graphs. The one you point at grows. Bars are at most 24px wide with a 2px gap between parts.
+- The pop-up finds the nearest month, so you never have to hit the dot. It shows the month, each part, the total, and the
+  change from the month before. It sits clear of the line. Tap and arrow keys work too.
+- Thin grey gridlines, short labels (`$580K`), one scale per graph. Bars start at $0; lines may start higher.
+- Two or more things in a graph need a legend. Bars replace pies. Every figure is also in a table on the page.
+
 ## Words and numbers
 
 - Plain names: Buckets (not Withholdings), Left over, Left to spend, Set aside, Money in.
