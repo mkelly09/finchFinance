@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-59).
+> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-60).
 
 ---
 
@@ -121,7 +121,7 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
   Bank Accounts "unallocated" column and `WithholdingCategory.balance`, which still read it.
 - [ ] **FF-15 Vendor aliases (fix vendor spellings).** *(Feature)* Vendor table with aliases so "NOTION LABS",
   "NOTION AWTTHJW" and "Notion" are one vendor; normalise on import and add; one-time merge of existing names (Notion).
-  *Do it before FF-59,* the category page by vendor.
+  *Do it before FF-59 and FF-60,* which group by vendor.
 - [ ] **FF-16 Learn category rules from edits.** *(Feature)* When a category is changed during import review, save a
   vendor→category rule; replace the hardcoded `EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES` and rent bands with
   that table (Notion). Builds on FF-15.
@@ -337,7 +337,7 @@ of the time, so get that right, then make sure the phone works.
   pages so the bar covers nothing. *Done when:* every page is reachable by keyboard and phone, and the current tab is
   marked. Idea 5 in the Dec 2026 UI review. *Design:* `docs/ui/ff-47-navigation.html` and `.png`.
 
-**Day 3: graphs, net worth and categories**
+**Day 3: graphs, net worth, categories and receipts**
 
 - [ ] **FF-57 One theme for every graph.** *(UI)* Small. The app has 9 graphs across four templates, each set up by hand with its own
   colours and pop-ups. Put the theme in one file, `home/static/js/finch-charts.js`, that sets the Chart.js defaults and
@@ -382,6 +382,25 @@ of the time, so get that right, then make sure the phone works.
   *Goes away:* the date card and the stack of monthly tables. *Done when:* tests cover vendors adding up to the total, two
   spellings as one vendor, separating them again, e-transfers with and without a note, a single month and an empty year.
   Idea 15 in the Dec 2026 UI review. *Design:* `docs/ui/ff-59-category-page.html` (click a month or a vendor) and `.png`.
+
+- [ ] **FF-60 Missing receipts, grouped by who sends the bill.** *(UI)* Medium. **Needs FF-15 first**, for one name per biller.
+  The Missing receipts section of `rental_tax_summary.html` lists every expense on its own row, so 56 rows look like 56
+  jobs. Group them: one row per biller with the number of bills, the total and one button. Mortgage interest is its own
+  group, and vendors with a single bill share a "One-time bills" group. Clicking a name shows its bills. On top: how many
+  are missing, how many are done, and the existing tax package download as "Export for accountant".
+  *One file for many:* a yearly statement can cover all of a biller's payments: "Add one file for 22". The button says this
+  for mortgage interest; for other billers pick "All of them" when adding a file.
+  *Several files at once:* choose them together, then say which bill each is for. A month in the file name
+  (`bill_2026-02.pdf`) picks the bill; otherwise you choose. No AI.
+  *Needs:* today an `ExpenseAttachment` belongs to one expense. Move the file to its own table so several attachments can
+  point to it, with a migration that keeps every existing receipt and its web address.
+  *Watch out:* removing a receipt from one expense must not delete a file others still use; delete the file with its last
+  link. In the tax package zip, put a shared file in once, named after the biller and what it covers. Receipts can still
+  be added in closed months. The list keeps its current rule: the selected property and year, CRA category set, no file.
+  *Before filing:* Mike checks with an accountant that a yearly lender statement is enough for the interest.
+  *Done when:* tests cover one file for many, several files at once, undo, deleting one of several links, the zip, and
+  existing receipts after the migration. Idea 16 in the Dec 2026 UI review.
+  *Design:* `docs/ui/ff-60-receipts.html` (the buttons work with sample files) and `.png`.
 
 ### Later: insight
 
