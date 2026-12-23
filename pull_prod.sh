@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copy the production database and media/ down to this machine, for testing with real data.
 #
-#   bash pull_prod.sh              uses the server at 192.168.1.73
+#   bash pull_prod.sh              uses the server at 192.168.1.72
 #   bash pull_prod.sh 192.168.1.80 uses another address (if the VM's address changed)
 #
 # Your current local db.sqlite3 is kept first as db.sqlite3.local-backup-<date>-<time>.
@@ -9,7 +9,7 @@
 # and the local database is only replaced once the download has finished and checks out.
 set -euo pipefail
 
-HOST="${1:-192.168.1.73}"
+HOST="${1:-192.168.1.72}"
 REMOTE="finch@$HOST"
 REMOTE_PATH="/opt/finchfinance"
 cd "$(dirname "$0")"
