@@ -650,3 +650,436 @@
 .border-start-cyan {
     border-left: 4px solid #0dcaf0 !important;
 }
+
+
+/* ============================================================================================================
+   SHARED LOOK (FF-64): tokens and ui- parts from docs/ui/STYLE.md, for the new screens of the UI days.
+   Nothing uses these yet; each screen switches over with its own roadmap item, and FF-65 removes the old styles
+   above. Colours live here only: never in templates or views. Copy sizes from the mock-ups in docs/ui/.
+   ============================================================================================================ */
+
+@font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../fonts/inter/inter-latin-wght.woff2") format("woff2"); /* SIL Open Font License: fonts/inter/OFL.txt */
+}
+
+:root {
+    /* One job each */
+    --ui-ink: #1d2a2f;      /* text and numbers */
+    --ui-soft: #54646a;     /* labels, dates, secondary text */
+    --ui-page: #eef2f0;     /* page background */
+    --ui-card: #fdfefe;     /* cards */
+    --ui-line: #dde4e1;     /* borders and dividers */
+    --ui-go: #1f6f5c;       /* buttons, links, progress, done */
+    --ui-go-soft: #dcebe5;  /* selected item, small status label */
+    --ui-new: #6cc7ac;      /* the part of a bar added this month */
+    --ui-warn: #8a5a00;     /* not done yet, or close to a limit */
+    --ui-bad: #b3372b;      /* over a limit or past due, nothing else */
+
+    /* Helpers taken from the mock-ups */
+    --ui-edge: #b9c6c0;     /* border of plain buttons, pop-ups and inputs */
+    --ui-track: #e4eae7;    /* empty part of a bar */
+    --ui-hover: #e9f2ee;    /* row under the pointer */
+
+    /* Home bar only */
+    --ui-home-spent: #1f6f5c;
+    --ui-home-to-spend: #a9cbbf;
+    --ui-home-set-aside: #37566b;
+    --ui-home-to-set-aside: #b7c7d3;
+    --ui-home-left-over: #e5b53a;
+
+    /* Graphs (FF-57 uses these) */
+    --ui-graph-total: #1d2a2f;
+    --ui-graph-homes: #3a6fb0;
+    --ui-graph-investments: #1f8a68;
+    --ui-graph-cash: #d99a1c;
+    --ui-graph-debt: #54646a;
+
+    --ui-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --ui-radius: 14px;
+}
+
+/* A page or part of a page in the new look: put class="ui" on its outer element. */
+.ui {
+    font: 16px/1.45 var(--ui-font);
+    color: var(--ui-ink);
+}
+.ui *, .ui *::before, .ui *::after { box-sizing: border-box; }
+body.ui-body { background: var(--ui-page); }
+
+.ui a { color: var(--ui-go); }
+.ui a:focus-visible, .ui button:focus-visible, .ui [tabindex]:focus-visible,
+.ui input:focus-visible, .ui select:focus-visible {
+    outline: 3px solid var(--ui-go);
+    outline-offset: 2px;
+}
+
+/* ----- Words ----- */
+.ui-page-title { font-size: 24px; font-weight: 700; margin: 0 0 14px; line-height: 1.25; }
+.ui-section-title { font-size: 18px; font-weight: 700; margin: 0 0 6px; line-height: 1.3; }
+.ui-small { font-size: 14px; }
+.ui-soft { color: var(--ui-soft); }
+.ui-warn { color: var(--ui-warn); }
+.ui-bad { color: var(--ui-bad); }
+.ui-good { color: var(--ui-go); font-weight: 600; }
+.ui-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ui-big {
+    font-size: 52px; font-weight: 700; letter-spacing: -1.5px; line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+.ui-tag {   /* small status label, e.g. "Paid" */
+    display: inline-block; background: var(--ui-go-soft); color: var(--ui-ink);
+    border-radius: 20px; padding: 3px 11px; font-size: 13px; font-weight: 600;
+}
+
+/* ----- Card ----- */
+.ui-card {
+    background: var(--ui-card);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    padding: 20px;
+}
+
+/* ----- List row: name with grey detail under it on the left, amount on the right ----- */
+.ui-row {
+    display: flex; align-items: center; gap: 12px;
+    min-height: 52px; padding: 9px 0;
+    border-top: 1px solid var(--ui-line);
+}
+.ui-row:first-child { border-top: 0; }
+.ui-row-main { flex: 1; min-width: 0; }
+.ui-row-detail { display: block; color: var(--ui-soft); font-size: 13px; font-weight: 400; }
+.ui-row-amount {
+    margin-left: auto; text-align: right; font-weight: 600;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+a.ui-row, button.ui-row {
+    width: 100%; color: inherit; text-decoration: none; background: none;
+    border-left: 0; border-right: 0; border-bottom: 0; font: inherit; text-align: left; cursor: pointer;
+}
+a.ui-row:hover, button.ui-row:hover { background: var(--ui-hover); }
+
+/* ----- Bar: progress toward a goal or a limit ----- */
+.ui-bar {
+    display: flex; gap: 2px; height: 10px; border-radius: 5px;
+    background: var(--ui-track); overflow: hidden;
+}
+.ui-bar > span { display: block; height: 100%; background: var(--ui-go); }
+.ui-bar > .ui-bar-new { background: var(--ui-new); }    /* added this month */
+.ui-bar > .ui-bar-warn { background: var(--ui-warn); }
+.ui-bar > .ui-bar-bad { background: var(--ui-bad); }
+
+/* ----- Buttons: main (one per screen) and plain ----- */
+.ui-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; padding: 0 18px; border-radius: 9px;
+    font: 600 15px var(--ui-font); color: var(--ui-ink); text-decoration: none; cursor: pointer;
+    border: 1px solid var(--ui-edge); background: var(--ui-card);
+}
+.ui-btn:hover { background: var(--ui-hover); }
+.ui-btn-go { border-color: var(--ui-go); background: var(--ui-go); color: var(--ui-card); }
+.ui-btn-go:hover { background: #185a4a; }
+.ui-btn:disabled, .ui-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.ui-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ----- Switch: <button class="ui-switch" role="switch" aria-checked="false"><span class="ui-switch-track"></span>
+         Label</button>. Script flips aria-checked. ----- */
+.ui-switch {
+    display: inline-flex; align-items: center; gap: 10px; min-height: 44px;
+    border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.ui-switch-track {
+    position: relative; flex: none; width: 44px; height: 26px; border-radius: 13px;
+    background: var(--ui-edge); transition: background .2s;
+}
+.ui-switch-track::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--ui-card); transition: left .2s;
+}
+.ui-switch[aria-checked="true"] .ui-switch-track { background: var(--ui-go); }
+.ui-switch[aria-checked="true"] .ui-switch-track::after { left: 21px; }
+
+/* ----- "⋯" menu: <div class="ui-menu-wrap"><button class="ui-menu-btn" aria-label="More for …" aria-expanded>⋯</button>
+         <div class="ui-menu" hidden><button>…</button></div></div> ----- */
+.ui-menu-wrap { position: relative; }
+.ui-menu-btn {
+    border: 0; background: none; min-width: 44px; min-height: 44px; border-radius: 9px;
+    font-size: 18px; color: var(--ui-soft); cursor: pointer;
+}
+.ui-menu-btn:hover, .ui-menu-btn[aria-expanded="true"] { background: var(--ui-page); }
+.ui-menu {
+    position: absolute; right: 0; top: 44px; z-index: 20; width: 210px; padding: 6px;
+    background: var(--ui-card); border: 1px solid #c5d0cb; border-radius: 12px;
+    box-shadow: 0 6px 18px rgba(29, 42, 47, .17);
+}
+.ui-menu[hidden] { display: none; }
+.ui-menu > button, .ui-menu > a {
+    display: block; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px;
+    background: none; text-align: left; font: 500 15px var(--ui-font); color: var(--ui-ink);
+    line-height: 44px; text-decoration: none; cursor: pointer;
+}
+.ui-menu > button:hover, .ui-menu > a:hover { background: var(--ui-page); }
+.ui-menu > .ui-bad { color: var(--ui-bad); }
+
+/* ----- Pop-up: <dialog class="ui-dialog"> ----- */
+.ui-dialog {
+    width: 560px; max-width: calc(100vw - 24px); padding: 20px;
+    border: 1px solid var(--ui-edge); border-radius: var(--ui-radius);
+    background: var(--ui-card); color: var(--ui-ink); font: 16px/1.45 var(--ui-font);
+}
+.ui-dialog::backdrop { background: rgba(29, 42, 47, .4); }
+.ui-dialog h2 { font-size: 18px; margin: 0 0 14px; }
+.ui-dialog .ui-btns { margin-top: 16px; }
+@media (max-width: 600px) {
+    .ui-dialog .ui-btns { width: 100%; }
+    .ui-dialog .ui-btns > * { flex: 1; }
+}
+
+/* ----- "Saved, Undo" message: <div class="ui-toast" role="status">Saved <button>Undo</button></div> ----- */
+.ui-toast {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1100;
+    max-width: calc(100vw - 24px); width: max-content;
+    background: var(--ui-ink); color: var(--ui-card);
+    border-radius: 10px; padding: 11px 16px; font: 15px var(--ui-font);
+}
+.ui-toast[hidden] { display: none; }
+.ui-toast button, .ui-toast a {
+    margin-left: 12px; border: 0; background: none; padding: 0; cursor: pointer;
+    font: 600 15px var(--ui-font); color: var(--ui-home-to-spend); text-decoration: underline;
+}
+
+@media (max-width: 560px) {
+    .ui-big { font-size: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ui *, .ui *::after { transition: none !important; }
+}
+
+/* ----- Month picker (FF-51): {% month_picker month %}. Arrows either side of the month; the name opens a year. ----- */
+.ui-month {
+    position: relative; display: inline-flex; align-items: center;
+    background: var(--ui-card); border: 1px solid var(--ui-edge); border-radius: 9px;
+}
+.ui-month-arrow {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px;
+    font-size: 20px; color: var(--ui-ink) !important; text-decoration: none; border-radius: 9px;
+}
+.ui-month-name {
+    border: 0; background: none; height: 44px; min-width: 176px; padding: 0 10px;
+    font: 600 16px var(--ui-font); color: var(--ui-ink); cursor: pointer;
+}
+a.ui-month-arrow:hover, .ui-month-name:hover { background: var(--ui-page); }
+.ui-month-pick {
+    position: absolute; top: 52px; right: 0; z-index: 30; width: 320px; padding: 12px;
+    background: var(--ui-card); border: 1px solid var(--ui-edge); border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(29, 42, 47, .14);
+}
+.ui-month-pick[hidden], .ui-month-year[hidden] { display: none; }
+.ui-month-yr { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.ui-month-yr button {
+    border: 0; background: none; width: 44px; height: 40px; color: var(--ui-go); font-size: 18px; cursor: pointer;
+}
+.ui-month-yr button:disabled { color: var(--ui-edge); cursor: default; }
+.ui-month-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 8px; }
+.ui-month-grid a {
+    display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px;
+    border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-card);
+    color: var(--ui-ink) !important; text-decoration: none; font-size: 15px;
+}
+.ui-month-grid a:hover { background: var(--ui-hover); }
+.ui-month-grid a.on { background: var(--ui-go-soft); border-color: var(--ui-go); color: #17503f !important; font-weight: 600; }
+.ui-month-foot { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ui-soft); }
+.ui-month-foot a { color: var(--ui-go); text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; }
+@media (max-width: 600px) {
+    .ui-month { display: flex; width: 100%; }
+    .ui-month-name { flex: 1; }
+    .ui-month-pick { left: 0; right: auto; width: 100%; }
+}
+
+/* ----- Buckets page (FF-44) ----- */
+.ui-buckets { max-width: 1160px; margin: 0 auto; padding: 24px 0 60px; }
+.ui-buckets > * + * { margin-top: 14px; }
+.ui-buckets-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ui-buckets-head .ui-page-title { margin-bottom: 2px; }
+.ui-buckets-head p { margin: 0; }
+.ui-fund-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ui-fund-top .ui-section-title { margin: 0; }
+.ui-fund-from { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; }
+.ui-fund-from label { font-weight: 600; }
+.ui select, .ui input[type=text], .ui input[type=number], .ui input[type=date] {
+    min-height: 44px; padding: 0 10px; border: 1px solid var(--ui-edge); border-radius: 8px;
+    background: var(--ui-card); color: var(--ui-ink); font: 16px var(--ui-font);
+}
+.ui-fund-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; margin-top: 8px; }
+.ui-fund-list .ui-row:first-child { border-top: 1px solid var(--ui-line); }
+.ui-fund-list .ui-row:nth-child(2) { border-top: 1px solid var(--ui-line); }
+.ui-fund-row input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--ui-go); flex: none; margin: 0 4px; }
+.ui-fund-row label { cursor: pointer; }
+.ui-fund-amount { width: 132px; text-align: right; font-variant-numeric: tabular-nums; }
+.ui-fund-amount:disabled { opacity: .45; }
+.ui-fund-done { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--ui-line); }
+.ui-legend { display: flex; gap: 22px; flex-wrap: wrap; align-items: center; }
+.ui-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.ui-legend i { display: inline-block; width: 34px; height: 10px; border-radius: 5px; }
+.ui-legend-before { background: var(--ui-go); }
+.ui-legend-added { background: var(--ui-new); }
+.ui-legend-togo { background: var(--ui-track); border: 1px solid var(--ui-line); }
+.ui-goal-head, .ui-goal-row { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr minmax(150px, .8fr); gap: 16px; align-items: center; }
+.ui-goal-head { padding-bottom: 8px; font-weight: 600; }
+.ui-goal-head span:last-child, .ui-goal-month { text-align: right; }
+.ui-goal-row { border-top: 1px solid var(--ui-line); padding: 12px 0; min-height: 56px; }
+.ui-goal-name { font-weight: 600; color: var(--ui-ink) !important; text-decoration: none; }
+.ui-goal-name:hover { text-decoration: underline; }
+.ui-goal-labels { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.ui-goal-month { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ui-nogoal-saved { display: flex; justify-content: space-between; gap: 8px; }
+.ui-buckets-tools { margin-top: 18px; }
+.ui-form { display: flex; flex-direction: column; gap: 4px; }
+.ui-form label { font-weight: 600; font-size: 14px; margin-top: 8px; }
+.ui-form-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ui-form-pair input { width: 100%; }
+@media (max-width: 760px) {
+    .ui-buckets { padding: 16px 12px 48px; }
+    .ui-buckets-head > .ui-month { width: 100%; }
+    .ui-fund-top .ui-btn-go { width: 100%; order: 2; }
+    .ui-fund-list { grid-template-columns: 1fr; }
+    .ui-fund-list .ui-row:nth-child(2) { border-top: 1px solid var(--ui-line); }
+    .ui-goal-head { display: none; }
+    .ui-goal-row { grid-template-columns: 1fr auto; gap: 6px 12px; }
+    .ui-goal-progress { grid-column: 1 / -1; grid-row: 2; }
+    .ui-goal-month { grid-column: 2; grid-row: 1; }
+}
+.ui-buckets-head { flex-wrap: nowrap; }
+.ui-buckets-head > div:first-child { flex: 1; min-width: 0; }
+.ui-buckets-head > .ui-month { flex: none; }
+.ui-row-detail.ui-bad { color: var(--ui-bad); font-weight: 600; }
+.ui-goal-month .ui-soft { font-weight: 400; }
+@media (max-width: 760px) {
+    .ui-buckets-head { flex-wrap: wrap; }
+    .ui-fund-amount { width: 96px; }
+}
+/* Fund these: the pop-up that confirms each transfer */
+.ui-fund-confirm { width: 760px; }
+.ui-fund-confirm p { margin: 0 0 10px; }
+.ui-fund-confirm-top { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.ui-fund-confirm-top label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.ui-fund-confirm-head, .ui-fund-line {
+    display: grid; grid-template-columns: 1.3fr 1.5fr 1.1fr 110px; gap: 10px; align-items: center;
+}
+.ui-fund-confirm-head { font-weight: 600; padding-bottom: 6px; }
+.ui-fund-confirm-head span:last-child, .ui-fund-line-amount { text-align: right; }
+.ui-fund-line { border-top: 1px solid var(--ui-line); padding: 6px 0; }
+.ui-fund-line select { width: 100%; }
+.ui-fund-line-name { font-weight: 600; }
+.ui-fund-line-to::before { content: "→ "; }
+@media (max-width: 760px) {
+    .ui-fund-confirm-head { display: none; }
+    .ui-fund-line { grid-template-columns: 1fr auto; }
+    .ui-fund-line select { grid-column: 1 / -1; grid-row: 2; }
+    .ui-fund-line-to { grid-column: 1 / -1; grid-row: 3; }
+    .ui-fund-line-amount { grid-column: 2; grid-row: 1; }
+}
+
+/* ============================================
+   Home: the "Left over" card (FF-42)
+   ============================================ */
+.ui-home-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.ui-home-head .ui-page-title { margin: 0; }
+.ui-home-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 24px; }
+.ui-left-lead { margin: 0; }
+.ui-left-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ui-tag-bad { background: #f6e1de; color: var(--ui-bad); }
+.ui-left-bar { display: flex; gap: 2px; height: 44px; border-radius: 9px; overflow: hidden; margin: 16px 0 10px; background: var(--ui-track); }
+.ui-left-seg { border: 0; padding: 0; cursor: pointer; min-width: 6px; flex: 1 1 0; }
+.ui-left-seg[aria-expanded="true"] { box-shadow: inset 0 -7px 0 var(--ui-ink); }
+.ui-seg-spent { background: var(--ui-home-spent); }
+.ui-seg-to-spend { background: var(--ui-home-to-spend); }
+.ui-seg-set-aside { background: var(--ui-home-set-aside); }
+.ui-seg-to-set-aside { background: var(--ui-home-to-set-aside); }
+.ui-seg-left-over { background: var(--ui-home-left-over); }
+.ui-seg-money-in { background: transparent; }
+.ui-left-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.ui-left-key {
+    font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 9px;
+    min-height: 44px; padding: 6px 10px; display: flex; align-items: center; gap: 9px; cursor: pointer; text-align: left;
+}
+.ui-left-key:hover { background: var(--ui-hover); }
+.ui-left-key i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.ui-left-key b { margin-left: auto; }
+.ui-left-key[aria-expanded="true"] { background: var(--ui-go-soft); border-color: var(--ui-go); }
+.ui-left-list-title { display: flex; justify-content: space-between; gap: 12px; margin: 0; }
+.ui-left-list > p { margin: 4px 0 10px; }
+.ui-left-list .ui-row:first-of-type { border-top: 1px solid var(--ui-line); }
+.ui-left-total { font-weight: 700; border-top: 2px solid var(--ui-ink) !important; }
+@media (max-width: 900px) {
+    .ui-home-top { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+    .ui-left-keys { grid-template-columns: 1fr; }
+    .ui-big { font-size: 46px; }
+}
+/* Home: tick a category as done for the month (FF-43) */
+.ui-left-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.ui-tick-form { margin: 0; flex: none; }
+.ui-tick { width: 44px; height: 44px; margin: -4px 0 -4px -8px; border: 0; background: none; padding: 8px; cursor: pointer; color: transparent; }
+.ui-tick span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ui-soft); }
+.ui-tick[aria-pressed="true"] { color: var(--ui-card); }
+.ui-tick[aria-pressed="true"] span { background: var(--ui-go); border-color: var(--ui-go); }
+.ui-tick:disabled { cursor: default; opacity: .55; }
+.ui-tick-row a.ui-row-main { color: inherit; text-decoration: none; }
+.ui-tick-row a.ui-row-main:hover { text-decoration: underline; }
+.ui-tick-row.is-done a.ui-row-main { color: var(--ui-soft); }
+.ui-tick-row.is-done s { color: var(--ui-soft); font-weight: 400; }
+/* Home: shorter lists beside the card (FF-42/43 follow-up) */
+.ui-left-list .ui-row { min-height: 46px; padding: 6px 0; }
+.ui-left-list .ui-tick { width: 40px; height: 40px; padding: 6px; }
+.ui-left-show {
+    font: inherit; font-weight: 600; color: var(--ui-go); background: none; border: 0; border-top: 1px solid var(--ui-line);
+    width: 100%; text-align: left; padding: 10px 0 2px; cursor: pointer;
+}
+.ui-left-show:hover { text-decoration: underline; }
+.ui-left-fold {
+    font: inherit; color: inherit; background: var(--ui-go-soft); border: 0; border-radius: 9px; width: 100%;
+    display: flex; align-items: center; gap: 12px; text-align: left; padding: 8px 10px; margin-top: 10px; cursor: pointer;
+}
+.ui-left-fold:hover { background: var(--ui-hover); }
+.ui-left-fold-tick {
+    display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; flex: none;
+    background: var(--ui-go); color: var(--ui-card); font-weight: 700;
+}
+.ui-left-fold .ui-row-amount { font-weight: 600; }
+.ui-left-fold[aria-expanded="true"] { border-radius: 9px 9px 0 0; }
+.ui-left-fold + .ui-left-more .ui-row:first-child { border-top: 0; }
+
+/* ============================================
+   Home: categories in groups (FF-46)
+   ============================================ */
+.ui-groups-pins { margin: 0 0 10px; }
+.ui-groups-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ui-groups-col { display: grid; gap: 16px; }
+.ui-group .ui-section-title { margin-bottom: 4px; }
+.ui-group .ui-row { min-height: 46px; padding: 6px 0; color: inherit; text-decoration: none; }
+.ui-group .ui-row:first-of-type { border-top: 1px solid var(--ui-line); }
+.ui-group a.ui-row:hover { background: var(--ui-hover); }
+.ui-group-row .ui-row-main { flex: 0 1 auto; min-width: 8em; }
+.ui-group-bar { flex: 1 1 auto; max-width: 200px; margin-left: auto; height: 9px; border-radius: 5px; background: var(--ui-track); overflow: hidden; }
+.ui-group-bar span { display: block; height: 100%; border-radius: 5px; background: var(--ui-go); }
+.ui-group-bar .is-close { background: var(--ui-home-left-over); }
+.ui-group-bar .is-over { background: var(--ui-bad); }
+.ui-group-row .ui-row-amount { min-width: 9.5em; }
+.ui-group-bar + .ui-row-amount { margin-left: 12px; }
+.ui-group-note { margin: 6px 0 0; }
+.ui-groups-foot { margin: 0; }
+.ui-groups-all { font: inherit; color: var(--ui-go); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.ui-group-all { margin-top: 16px; }
+@media (max-width: 900px) {
+    .ui-groups-cols { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+    .ui-group-row .ui-row-main { min-width: 0; }
+    .ui-group-bar { flex: 0 0 64px; }
+    .ui-group-row .ui-row-amount { min-width: 0; }
+}

@@ -3,6 +3,7 @@ import io
 import re
 import json
 import calendar
+import uuid
 from calendar import monthrange
 from collections import defaultdict
 from datetime import datetime, date, timedelta
@@ -27,11 +28,15 @@ from django.utils import timezone
 
 from . import buckets as bucket_money
 from . import month_totals
-from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
+from . import months
+from . import bucket_funding, category_groups, home_card
+from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
+from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
 from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
 from .forms import TransactionForm, CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
+    CategoryMonthDone,
     Expense,
     ExpenseAttachment,
     Income,
@@ -234,14 +239,9 @@ def build_income_rental_unit_map():
 
 def dashboard(request):
     today = date.today()
-    selected_month_str = request.GET.get("month", today.strftime("%Y-%m"))
-
-    try:
-        year, month = map(int, selected_month_str.split("-"))
-    except ValueError:
-        year, month = today.year, today.month
-
-    selected_date = date(year, month, 1)
+    selected_date = months.selected(request)
+    year, month = selected_date.year, selected_date.month
+    selected_month_str = selected_date.strftime("%Y-%m")
     first_day = date(year, month, 1)
     last_day = date(year, month, monthrange(year, month)[1])
     selected_month_display = first_day.strftime("%B %Y")
@@ -345,12 +345,12 @@ def dashboard(request):
                             'transaction': {
                                 'id': expense.id,
                                 'date': expense.date.strftime('%Y-%m-%d'),
-                                'date_display': expense.date.strftime('%Y-%m-%d'),
+                                'date_display': format_day(expense.date),
                                 'vendor_name': expense.vendor_name,
                                 'category_name': expense.category.name,
                                 'location': expense.location,
                                 'amount': str(expense.amount),
-                                'amount_display': f"{expense.amount:,.2f}",
+                                'amount_display': format_money(expense.amount),
                                 'notes': expense.notes or '',
                                 'bank_account_id': expense.bank_account.id if expense.bank_account else '',
                                 'bank_account_name': expense.bank_account.name if expense.bank_account else '',
@@ -440,11 +440,11 @@ def dashboard(request):
                             'transaction': {
                                 'id': income.id,
                                 'date': income.date.strftime('%Y-%m-%d'),
-                                'date_display': income.date.strftime('%Y-%m-%d'),
+                                'date_display': format_day(income.date),
                                 'source_name': income.income_category.name if income.income_category else (income.category or 'Uncategorized'),
                                 'income_category_id': income.income_category.id if income.income_category else '',
                                 'amount': str(income.amount),
-                                'amount_display': f"{income.amount:,.2f}",
+                                'amount_display': format_money(income.amount, plus=True),
                                 'taxable': income.taxable,
                                 'notes': income.notes or '',
                                 'bank_account_id': income.bank_account.id if income.bank_account else '',
@@ -721,15 +721,14 @@ def dashboard(request):
 
 def category_progress(request):
     today = date.today()
-    selected_month_str = request.GET.get("month", today.strftime("%Y-%m"))
-    try:
-        year, month = map(int, selected_month_str.split("-"))
-    except ValueError:
-        year, month = today.year, today.month
-
-    first_day = date(year, month, 1)
+    first_day = months.selected(request)
+    year, month = first_day.year, first_day.month
+    selected_month_str = first_day.strftime("%Y-%m")
     last_day = date(year, month, monthrange(year, month)[1])
     selected_month_display = first_day.strftime("%B %Y")
+
+    if request.method == "POST" and request.POST.get("action") == "category_done":
+        return _mark_category_done(request, first_day)
 
     def get_progress_color(percent):
         """Get a granular color based on percentage (0-100+)"""
@@ -775,13 +774,20 @@ def category_progress(request):
         ).values('category_id').annotate(total=Sum('amount'))
     }
 
+    # The lists behind each part of the top card (home/home_card.py, FF-42), gathered with the totals.
+    card = home_card.Collector(first_day)
+    # Categories ticked as done this month (FF-43): their unspent limit counts as Left over, not Left to spend.
+    done_ids = set(CategoryMonthDone.objects.filter(month=first_day).values_list("category_id", flat=True))
+    total_freed = Decimal("0.00")
+    freed_count = 0
+
     # ========= EXPENSE PROGRESS =========
     expense_summaries = []
     total_expenses_actual = Decimal("0.00")
     total_expenses_remaining = Decimal("0.00")
 
     _expense_snaps = (
-        month_close_record.expense_snapshots.select_related('category').all()
+        month_close_record.expense_snapshots.select_related('category__home_property').all()
         if month_close_record else None
     )
     if _expense_snaps and _expense_snaps.exists():
@@ -795,8 +801,14 @@ def category_progress(request):
                 cash_flow_spent = total_spent - wf_funded
                 total_expenses_actual += cash_flow_spent
                 if cash_flow_spent < monthly_limit:
-                    total_expenses_remaining += (monthly_limit - cash_flow_spent)
+                    if snap.category_id in done_ids:
+                        total_freed += (monthly_limit - cash_flow_spent)
+                        freed_count += 1
+                    else:
+                        total_expenses_remaining += (monthly_limit - cash_flow_spent)
+                card.category(snap.category, monthly_limit, cash_flow_spent, wf_funded, done=snap.category_id in done_ids)
             expense_summaries.append({
+                "category": snap.category,
                 "name": snap.category.name,
                 "target": monthly_limit,
                 "actual": total_spent,
@@ -805,7 +817,7 @@ def category_progress(request):
             })
     else:
         # Open/current month: use live model values
-        for category in Category.objects.filter(is_archived=False).exclude(monthly_limit__isnull=True):
+        for category in Category.objects.filter(is_archived=False).exclude(monthly_limit__isnull=True).select_related("home_property"):
             total_spent = (
                 Expense.objects.filter(category=category, date__range=(first_day, last_day))
                 .aggregate(total=Sum("amount"))["total"]
@@ -823,12 +835,18 @@ def category_progress(request):
                 cash_flow_spent = total_spent - wf_funded
                 total_expenses_actual += cash_flow_spent
                 if cash_flow_spent < category.monthly_limit:
-                    total_expenses_remaining += (category.monthly_limit - cash_flow_spent)
+                    if category.id in done_ids:
+                        total_freed += (category.monthly_limit - cash_flow_spent)
+                        freed_count += 1
+                    else:
+                        total_expenses_remaining += (category.monthly_limit - cash_flow_spent)
+                card.category(category, category.monthly_limit, cash_flow_spent, wf_funded, done=category.id in done_ids)
             else:
                 if total_spent < category.monthly_limit:
                     pass  # Don't add to total_expenses_remaining
 
             expense_summaries.append({
+                "category": category,
                 "name": category.name,
                 "target": category.monthly_limit,
                 "actual": total_spent,
@@ -855,6 +873,7 @@ def category_progress(request):
                 total_income_actual += total_received
                 if target > 0 and total_received < target:
                     total_income_remaining += (target - total_received)
+                card.income(snap.income_category, target, total_received)
             income_summaries.append({
                 "id": snap.income_category.id,
                 "name": snap.income_category.name,
@@ -876,6 +895,7 @@ def category_progress(request):
                 total_income_actual += total_received
                 if target > 0 and total_received < target:
                     total_income_remaining += (target - total_received)
+                card.income(inc_cat, target, total_received)
             percent_received = (total_received / target * 100) if target > 0 else 0
             income_summaries.append({
                 "id": inc_cat.id,
@@ -952,6 +972,7 @@ def category_progress(request):
         # Calculate remaining planned contributions
         remaining_contrib = bucket_month.to_fund(monthly_target)
         total_withholding_remaining += remaining_contrib
+        card.bucket(bucket, monthly_target, contrib, remaining_contrib)
 
         # Progress bar is based on monthly contributions vs monthly_target
         percent = (contrib / monthly_target) * Decimal("100")
@@ -1006,6 +1027,11 @@ def category_progress(request):
         health_class = "secondary"
         health_icon = "➖"
 
+    card.jenna(jenna_transfers, jenna_remaining)
+    card_parts = card.parts(
+        money_in=total_projected_income, spent=total_expenses_actual, to_spend=total_expenses_remaining,
+        set_aside=total_withholding_actual, to_set_aside=total_withholding_remaining, left_over=cash_flow_balance)
+
     # Filter summaries to pinned categories if the user has any pinned
     from .models import UserProfile
     show_all = request.GET.get("show_all") == "1"
@@ -1028,6 +1054,7 @@ def category_progress(request):
             withholding_summaries = [s for s in withholding_summaries if s["name"] in pinned_withholding_names]
 
     context = {
+        "category_groups": category_groups.build(expense_summaries, first_day),  # FF-46, after pins
         "income_summaries": income_summaries,
         "expense_summaries": expense_summaries,
         "withholding_summaries": withholding_summaries,
@@ -1049,8 +1076,39 @@ def category_progress(request):
         "health_status": health_status,
         "health_class": health_class,
         "health_icon": health_icon,
+        # The top card (FF-42)
+        "card_parts": card_parts,
+        "card_bar": [p for p in card_parts if p.key != "money-in"],
+        "card_open": "to-spend",
+        "card_past": last_day < today,
+        "card_month_name": MONTHS_FULL[month - 1],
+        "card_freed": total_freed,
+        "card_freed_count": freed_count,
+        "card_closed": month_close_record is not None,
     }
     return render(request, "category_progress.html", context)
+
+def _mark_category_done(request, first_day):
+    """FF-43: tick or untick a category as done for the month on Home. Not in a closed month."""
+    ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    back = reverse("category_progress") + f"?month={first_day:%Y-%m}"
+    close = locked_close_for(first_day)
+    if close:
+        error = f"{close.month_display} is closed, so its categories can't be ticked or unticked."
+        if ajax:
+            return JsonResponse({"error": error}, status=400)
+        messages.error(request, error)
+        return redirect(back)
+    category = get_object_or_404(Category, pk=request.POST.get("category"))
+    done = request.POST.get("done") == "1"
+    if done:
+        CategoryMonthDone.objects.get_or_create(category=category, month=first_day)
+    else:
+        CategoryMonthDone.objects.filter(category=category, month=first_day).delete()
+    if ajax:
+        return JsonResponse({"done": done})
+    return redirect(back)
+
 
 def category_expense_list(request, category_name):
     today = date.today()
@@ -1492,15 +1550,12 @@ def rental_properties(request):
 
 def rental_property_detail(request, property_id):
     # Allow POST to carry the same month/range as GET
-    selected_month_str = request.POST.get("month") or request.GET.get("month")
     range_key = request.POST.get("range") or request.GET.get("range", "6")
     today = date.today()
 
-    try:
-        year, month = map(int, (selected_month_str or "").split("-"))
-    except Exception:
-        year, month = today.year, today.month
-        selected_month_str = f"{year:04d}-{month:02d}"
+    selected_first = months.selected(request)
+    year, month = selected_first.year, selected_first.month
+    selected_month_str = selected_first.strftime("%Y-%m")
 
     prop = get_object_or_404(RentalProperty.objects.prefetch_related("mortgages"), pk=property_id)
 
@@ -2806,12 +2861,22 @@ def rental_tax_category_detail(request, property_id, cra_category_id):
 class CategoryForm(ModelForm):
     class Meta:
         model = Category
-        fields = ["name", "monthly_limit"]
+        fields = ["name", "monthly_limit", "group", "home_property"]
+        labels = {"group": "On Home", "home_property": "Property"}
 
-class CategoryForm(ModelForm):
-    class Meta:
-        model = Category
-        fields = ["name", "monthly_limit"]
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["group"].widget.attrs["class"] = "form-select"
+        self.fields["home_property"].widget.attrs["class"] = "form-select"
+        self.fields["home_property"].empty_label = "None"
+
+    def clean(self):
+        data = super().clean()
+        if data.get("group") == Category.HOME and not data.get("home_property"):
+            self.add_error("home_property", "Pick the property for a Home category.")
+        if data.get("group") != Category.HOME:
+            data["home_property"] = None
+        return data
 
 class IncomeCategoryForm(ModelForm):
     class Meta:
@@ -2851,7 +2916,7 @@ def _delete_or_explain(request, obj, alternative):
 
 
 def category_list(request):
-    expense_categories = Category.objects.filter(is_archived=False).order_by("name")
+    expense_categories = Category.objects.filter(is_archived=False).select_related("home_property").order_by("name")
     archived_categories = Category.objects.filter(is_archived=True).order_by("name")
     income_categories = IncomeCategory.objects.filter(is_archived=False).order_by("name")
     archived_income_categories = IncomeCategory.objects.filter(is_archived=True).order_by("name")
@@ -2903,7 +2968,8 @@ def category_list(request):
                 except IntegrityError:
                     messages.error(request, "An expense category with that name already exists.")
             else:
-                messages.error(request, "Please correct the errors in the expense category form.")
+                problems = "; ".join(e for errors in form.errors.values() for e in errors)
+                messages.error(request, f"Please correct the expense category form: {problems}")
 
         if action == "income_delete":
             inc = get_object_or_404(IncomeCategory, pk=request.POST.get("id"))
@@ -2959,6 +3025,8 @@ def category_list(request):
         "income_form": income_form,
         "withholding_form": withholding_form,
         "withholding_accounts": withholding_accounts,
+        "category_groups": Category.GROUPS,
+        "properties": RentalProperty.objects.order_by("name"),
     })
 
 class BankAccountForm(ModelForm):
@@ -3021,9 +3089,9 @@ def bank_account_detail(request, account_id):
     # --- Date range selection ---
     today = date.today()
 
-    # Default to last 12 months
-    default_start = date(today.year - 1, today.month, 1)
-    default_end = date(today.year, today.month, monthrange(today.year, today.month)[1])
+    # FF-51: From and To start on the month the other pages show
+    default_start = months.selected(request, remember=False)
+    default_end = months.last_day(default_start)
 
     # Allow override via query params
     start_date_str = request.GET.get("start_date")
@@ -4609,106 +4677,135 @@ def withholding_overview(request):
 
     # Determine selected month
     today = date.today()
-    month_param = (request.GET.get("month") or "").strip()
-    if month_param:
-        try:
-            year, month = map(int, month_param.split("-"))
-            month_start = date(year, month, 1)
-        except ValueError:
-            month_start = date(today.year, today.month, 1)
-    else:
-        month_start = date(today.year, today.month, 1)
+    month_start = months.selected(request)
+    month_name = MONTHS_FULL[month_start.month - 1]
+    closed = locked_close_for(month_start) is not None
 
-    _, last_day = monthrange(month_start.year, month_start.month)
-    month_end = date(month_start.year, month_start.month, last_day)
+    if request.method == "POST" and request.POST.get("action") == "fund_buckets":
+        return _fund_buckets(request, month_start, closed)
+    if request.method == "POST" and request.POST.get("action") == "undo_funding":
+        return _undo_funding(request, month_start)
 
-    selected_month = month_start.strftime("%Y-%m")
-    selected_month_display = month_start.strftime("%B %Y")
+    accounts = list(BankAccount.objects.filter(is_withholding_account=True, is_active=True).order_by("name"))
+    all_buckets = list(
+        WithholdingCategory.objects.filter(account__in=accounts).select_related("account").order_by("name"))
+    bucket_rows = bucket_funding.rows(all_buckets, month_start, today)
 
-    # Get withholding accounts and their buckets
-    accounts = (
-        BankAccount.objects
-        .filter(is_withholding_account=True, is_active=True)
-        .prefetch_related("withholding_categories")
-        .order_by("name")
-    )
+    # Header: money in buckets, and money in each account that isn't in a bucket
+    in_buckets = sum((r.balance for r in bucket_rows), Decimal("0.00"))
+    by_account = {}
+    for r in bucket_rows:
+        by_account[r.bucket.account_id] = by_account.get(r.bucket.account_id, Decimal("0.00")) + r.balance
+    not_assigned = [(a, (a.current_balance or Decimal("0.00")) - by_account.get(a.id, Decimal("0.00")))
+                    for a in accounts]
+    not_assigned = [(a, gap) for a, gap in not_assigned if abs(gap) >= 1]
 
-    # Collect bucket IDs
-    bucket_ids = []
-    for account in accounts:
-        for bucket in account.withholding_categories.all():
-            if bucket.id is not None:
-                bucket_ids.append(bucket.id)
-
-    # Get withholding accounts for the modal dropdown
-    withholding_accounts = BankAccount.objects.filter(
-        is_withholding_account=True,
-        is_active=True
-    ).order_by("name")
-
-    if not bucket_ids:
-        return render(
-            request,
-            "withholding_overview.html",
-            {
-                "accounts": accounts,
-                "selected_month": selected_month,
-                "selected_month_display": selected_month_display,
-                "withholding_accounts": withholding_accounts,
-                "all_buckets": WithholdingCategory.objects.select_related("account").order_by("account__name", "name"),
-                "today": today,
-            },
-        )
-
-    # Balance today and this month's activity per bucket, from home/buckets.py (FF-14).
-    bucket_months = bucket_money.month_summary(
-        [b for account in accounts for b in account.withholding_categories.all()], month_start, month_end)
-
-    # Build per-bucket summaries and attach them to bucket objects
-    for account in accounts:
-        account_total_balance = Decimal("0.00")
-        account_month_contrib = Decimal("0.00")
-        account_month_payout = Decimal("0.00")
-
-        for bucket in account.withholding_categories.all():
-            bucket_month = bucket_months[bucket.id]
-            balance = bucket_month.balance
-            month_contrib = bucket_month.deposited
-            month_payout = bucket_month.paid_out
-
-            # Attach to bucket instance for template
-            bucket.derived_balance = balance
-            bucket.month_contrib = month_contrib
-            bucket.month_payout = month_payout
-            bucket.month_net = month_contrib - month_payout
-            # Remaining to target, shown only when the bucket has one
-            bucket.remaining_to_target = bucket_month.remaining_to_target if bucket.target_amount else None
-
-            # Accumulate per-account
-            account_total_balance += balance
-            account_month_contrib += month_contrib
-            account_month_payout += month_payout
-
-        account.total_bucket_balance = account_total_balance
-        account.total_month_contrib = account_month_contrib
-        account.total_month_payout = account_month_payout
-
-    all_buckets = WithholdingCategory.objects.select_related("account").order_by(
-        "account__name", "name"
-    )
+    to_fund = [r for r in bucket_rows if r.to_fund > 0]
+    funded = [r for r in bucket_rows if r.month_met]
+    with_goal = [r for r in bucket_rows if r.has_goal]
+    without_goal = [r for r in bucket_rows if not r.has_goal]
+    sources = bucket_funding.last_sources([r.bucket for r in to_fund])
+    for r in to_fund:
+        r.source = sources.get(r.bucket.id)
+    # The "Saved, Undo" message after Fund these: shown once; Undo still works from it on this page.
+    last_funding = request.session.pop("bucket_last_funding", None)
+    if last_funding:
+        request.session["bucket_undo"] = last_funding
+    fund_token = uuid.uuid4().hex
+    request.session.setdefault("bucket_fund_tokens", [])
+    request.session["bucket_fund_tokens"] = (request.session["bucket_fund_tokens"] + [fund_token])[-20:]
 
     return render(
         request,
         "withholding_overview.html",
         {
-            "accounts": accounts,
-            "selected_month": selected_month,
-            "selected_month_display": selected_month_display,
-            "withholding_accounts": withholding_accounts,
-            "all_buckets": all_buckets,
+            "selected_month": month_start.strftime("%Y-%m"),
+            "selected_month_display": month_start.strftime("%B %Y"),
+            "month_name": month_name,
+            "closed": closed,
+            "in_buckets": in_buckets,
+            "not_assigned": not_assigned,
+            "to_fund": to_fund,
+            "to_fund_total": sum((r.to_fund for r in to_fund), Decimal("0.00")),
+            "funded": funded,
+            "with_goal": with_goal,
+            "without_goal": without_goal,
+            "source_accounts": bucket_funding.source_accounts(),
+            "last_funding": last_funding,
+            "fund_token": fund_token,
+            "funding_date": bucket_funding.funding_date(month_start, today),
+            "withholding_accounts": accounts,
+            "all_buckets": sorted(all_buckets, key=lambda b: (b.account.name, b.name)),
             "today": today,
         },
     )
+
+
+def _fund_buckets(request, month_start, closed):
+    """FF-44 "Fund these": one transfer per ticked bucket, each from its own account, all or none, once per page."""
+    back = reverse("withholding_overview") + f"?month={month_start:%Y-%m}"
+    token = request.POST.get("fund_token", "")
+    unused = request.session.get("bucket_fund_tokens", [])
+    if token not in unused:
+        messages.info(request, "Those buckets were already funded; nothing new was recorded.")
+        return redirect(back)
+    request.session["bucket_fund_tokens"] = [t for t in unused if t != token]  # a second click finds it gone
+    if closed:
+        messages.error(request, f"{month_start:%B %Y} is closed, so nothing was recorded.")
+        return redirect(back)
+
+    try:
+        day = bucket_funding.funding_date(month_start)
+        if request.POST.get("date"):
+            try:
+                day = datetime.strptime(request.POST["date"], "%Y-%m-%d").date()
+            except ValueError:
+                raise bucket_funding.FundingError("the date isn't a date.")
+        everyday = {a.pk: a for a in bucket_funding.source_accounts()}
+        items = []
+        for bucket in WithholdingCategory.objects.filter(
+                pk__in=request.POST.getlist("fund"), account__is_withholding_account=True).select_related("account"):
+            amount = bucket_funding.parse_amount(request.POST.get(f"amount_{bucket.pk}", ""))
+            try:
+                from_account = everyday.get(int(request.POST.get(f"from_{bucket.pk}") or 0))
+            except ValueError:
+                from_account = None
+            items.append((bucket, amount, from_account))
+        items.sort(key=lambda item: item[0].name)
+        transfers = bucket_funding.fund(items, day)
+    except (bucket_funding.FundingError, MonthLockedError) as error:
+        request.session["bucket_fund_tokens"] = unused  # nothing was recorded: the same form may try again
+        messages.error(request, f"Nothing was recorded: {error}")
+        return redirect(back)
+
+    total = sum((t.amount for t in transfers), Decimal("0.00"))
+    sources = sorted({t.from_account.name for t in transfers})
+    request.session["bucket_last_funding"] = {
+        "ids": [t.pk for t in transfers],
+        "text": (f"Recorded {len(transfers)} transfer{'s' if len(transfers) != 1 else ''}, {format_money(total)}, "
+                 f"from {', '.join(sources)}. Move the money at the bank too."),
+    }
+    return redirect(back)
+
+
+def _undo_funding(request, month_start):
+    """The "Undo" in the message after Fund these: removes that batch of transfers."""
+    back = reverse("withholding_overview") + f"?month={month_start:%Y-%m}"
+    last = request.session.pop("bucket_last_funding", None) or request.session.pop("bucket_undo", None)
+    try:
+        ids = [int(i) for i in request.POST.getlist("undo_ids")]
+    except ValueError:
+        ids = []
+    if not last or sorted(ids) != sorted(last.get("ids", [])):
+        messages.info(request, "There's nothing to undo.")
+        return redirect(back)
+    try:
+        count = bucket_funding.undo(ids)
+    except MonthLockedError as error:
+        messages.error(request, f"Couldn't undo: {error}")
+        return redirect(back)
+    messages.success(request, f"Removed {count} transfer{'s' if count != 1 else ''}.")
+    return redirect(back)
 
 
 
@@ -5625,14 +5722,9 @@ def month_forecast_worksheet(request):
     per month to ForecastWorksheet so it persists across daily visits.
     """
     today = date.today()
-    month_str = request.GET.get('month', today.strftime('%Y-%m'))
-    try:
-        year, month_num = map(int, month_str.split('-'))
-        month_first_day = date(year, month_num, 1)
-    except (ValueError, AttributeError):
-        year, month_num = today.year, today.month
-        month_str = today.strftime('%Y-%m')
-        month_first_day = date(year, month_num, 1)
+    month_first_day = months.selected(request)
+    year, month_num = month_first_day.year, month_first_day.month
+    month_str = month_first_day.strftime('%Y-%m')
 
     _, last_day_num = monthrange(year, month_num)
     month_last_day = date(year, month_num, last_day_num)
@@ -6984,3 +7076,7 @@ def profile(request):
     credentials = WebAuthnCredential.objects.filter(user=user).order_by("-created_at")
     return render(request, "profile.html", {"user": user, "credentials": credentials})
 
+
+def ui_parts(request):
+    """FF-64: the shared parts of the new look, once each, with made-up figures (not in the menu)."""
+    return render(request, "ui_parts.html")

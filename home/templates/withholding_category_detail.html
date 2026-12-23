@@ -70,8 +70,8 @@
   <h1 class="finch-page-header">🪣 {{ category.name }}</h1>
   <p class="finch-page-subtitle">
     {% if category.target_amount %}
-      Target: <strong class="amount-net">{{ category.target_amount|currency }}</strong>
-      {% if category.next_due_date %}• Next due: {{ category.next_due_date }}{% endif %}
+      Target: <strong class="amount-net">{{ category.target_amount|money }}</strong>
+      {% if category.next_due_date %}• Next due: {{ category.next_due_date|day }}{% endif %}
     {% else %}
       Withholding bucket transaction history
     {% endif %}
@@ -105,7 +105,7 @@
       <div class="d-flex justify-content-between align-items-center">
         <h5 class="mb-0">💰 Balance & Activity</h5>
         <div>
-          Total for period: <strong>{{ range_total|currency }}</strong>
+          Total for period: <strong>{{ range_total|money }}</strong>
         </div>
       </div>
     </div>
@@ -115,7 +115,7 @@
           <div class="finch-summary-icon">💰</div>
           <div class="finch-summary-label">Current Balance</div>
           <div class="finch-summary-value amount-net">
-            {{ derived_balance|currency }}
+            {{ derived_balance|money }}
           </div>
         </div>
       </div>
@@ -160,7 +160,7 @@
                       data-expense-obj="{{ row.expense_obj|safe }}"
                     {% endif %}
                     onclick="handleRowClick(this)">
-                  <td>{{ row.date|date:"Y-m-d" }}</td>
+                  <td>{{ row.date|day }}</td>
                   <td>
                     {% if row.kind == "transfer_in" %}
                       <span class="badge bg-success-subtle text-success border border-success-subtle">Transfer in</span>
@@ -175,9 +175,9 @@
                   <td>{{ row.description }}</td>
                   <td class="text-end">
                     {% if row.signed_amount >= 0 %}
-                      <span class="amount-income">+{{ row.signed_amount|currency }}</span>
+                      <span class="amount-income">{{ row.signed_amount|money:"+" }}</span>
                     {% else %}
-                      <span class="amount-expense">-{{ row.signed_amount|negate|currency }}</span>
+                      <span class="amount-expense">{{ row.signed_amount|money }}</span>
                     {% endif %}
                   </td>
                 </tr>
@@ -873,7 +873,8 @@
    * Parse currency string to number
    */
   function parseCurrency(text) {
-    const cleaned = text.replace(/[$,+]/g, '');
+    // FF-52: amounts read −$1,742.36 (real minus sign), or +$2,500.00
+    const cleaned = text.replace(/\u2212/g, '-').replace(/[^0-9.-]/g, '');
     return parseFloat(cleaned) || 0;
   }
 
@@ -881,8 +882,9 @@
    * Parse date string to comparable value
    */
   function parseDate(dateStr) {
-    const date = new Date(dateStr);
-    return date.getTime();
+    // FF-52: dates read 'Dec 16' this year and 'Nov 30, 2025' in other years
+    const text = /\d{4}/.test(dateStr) ? dateStr : dateStr + ', ' + new Date().getFullYear();
+    return new Date(text).getTime() || 0;
   }
 
   // Initialize sorting for transactions table

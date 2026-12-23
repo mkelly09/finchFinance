@@ -86,6 +86,18 @@ Look for the part in the app before making a new one. The item in the middle col
   another year. Use the filters from FF-52.
 - Never rely on colour alone: pair it with a word or a check mark.
 
+## Tools (FF-64)
+
+- **The parts:** open `/ui-parts/` in the app (not in the menu) to see each shared part with its markup in
+  `home/templates/ui_parts.html`. Classes start with `ui-`; put `class="ui"` on the outer element of a restyled screen.
+- **Figures check:** `python manage.py figures_check --out figures/before.txt` before the change, the same with
+  `after.txt` after it, then `python manage.py figures_check --compare figures/before.txt figures/after.txt`. It reads
+  the local database only and changes nothing. `figures/` is in .gitignore: the files hold real figures.
+- **Screenshots:** with `python manage.py runserver` running, `python manage.py screenshots "?month=2026-12"
+  docs/ui/ff-42-43-46-home-page.html` saves the page and the mock-up at 1440px and 390px to `screenshots/` (ignored).
+  It needs `pip install -r requirements-dev.txt` and `python -m playwright install chromium` once, on your computer only.
+  In Git Bash, write page paths without the leading slash.
+
 ## Before you call it done
 
 1. Take screenshots of the page at 1440px and 390px wide and compare them with the mock-up.

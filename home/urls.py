@@ -56,6 +56,7 @@ urlpatterns = [
 
     # Net Worth Tracker
     path('net-worth/', views.net_worth_tracker, name='net_worth_tracker'),
+    path('ui-parts/', views.ui_parts, name='ui_parts'),
 
     # User Profile
     path('profile/', views.profile, name='profile'),

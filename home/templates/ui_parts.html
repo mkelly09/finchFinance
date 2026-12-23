@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% comment %}
+  FF-64: every shared part of the new look, once, with made-up figures. Not linked from the menu: open /ui-parts/.
+  Copy markup from here when a UI item needs a part (docs/ui/STYLE.md, "Shared parts").
+{% endcomment %}
+{% block body_attrs %} class="ui-body"{% endblock %}
+{% block content %}
+<div class="ui ui-parts" style="max-width: 1160px; margin: 0 auto; padding: 24px 0 80px;">
+  <h1 class="ui-page-title">Shared parts</h1>
+  <p class="ui-soft">The new look's parts from <code>docs/ui/STYLE.md</code>, with made-up figures. Not in the menu.</p>
+
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start;">
+
+    <section class="ui-card">
+      <h2 class="ui-section-title">Card, main number</h2>
+      <p class="ui-soft" style="margin: 0;">If the rest of the month goes to plan, you end with</p>
+      <div class="ui-big">$1,284</div>
+      <p style="margin: 8px 0 0;"><span class="ui-tag">Paid</span> <span class="ui-good">✓ Done</span>
+        <span class="ui-warn">Not in yet</span> <span class="ui-bad">Over by $40</span></p>
+    </section>
+
+    <section class="ui-card">
+      <h2 class="ui-section-title">List rows</h2>
+      <div class="ui-row">
+        <div class="ui-row-main">Groceries<span class="ui-row-detail">Dec 16 · Farm Boy</span></div>
+        <div class="ui-row-amount">−$142.18</div>
+      </div>
+      <a class="ui-row" href="#">
+        <div class="ui-row-main">Pay<span class="ui-row-detail">Dec 15 · a row you can open</span></div>
+        <div class="ui-row-amount ui-good">+$4,000.00</div>
+      </a>
+      <div class="ui-row">
+        <div class="ui-row-main">A very long category name that has to wrap on a phone without pushing the amount off
+          <span class="ui-row-detail">Nov 30, 2025</span></div>
+        <div class="ui-row-amount ui-bad">−$1,742.36</div>
+      </div>
+    </section>
+
+    <section class="ui-card">
+      <h2 class="ui-section-title">Bars</h2>
+      <p class="ui-small ui-soft" style="margin: 0 0 6px;">Vacation: $450 of $1,000, $150 of it this month</p>
+      <div class="ui-bar" role="img" aria-label="45% of the goal, 15% added this month">
+        <span style="width: 30%;"></span><span class="ui-bar-new" style="width: 15%;"></span>
+      </div>
+      <p class="ui-small ui-soft" style="margin: 14px 0 6px;">Restaurants: $380 of $400</p>
+      <div class="ui-bar" role="img" aria-label="95% of the limit"><span class="ui-bar-warn" style="width: 95%;"></span></div>
+      <p class="ui-small ui-soft" style="margin: 14px 0 6px;">Subscriptions: $140 of $100, over</p>
+      <div class="ui-bar" role="img" aria-label="Over the limit"><span class="ui-bar-bad" style="width: 100%;"></span></div>
+    </section>
+
+    <section class="ui-card">
+      <h2 class="ui-section-title">Buttons and switch</h2>
+      <div class="ui-btns">
+        <button type="button" class="ui-btn ui-btn-go">Fund these 3</button>
+        <button type="button" class="ui-btn">Cancel</button>
+        <button type="button" class="ui-btn" disabled>Can't now</button>
+      </div>
+      <p style="margin: 12px 0 0;">
+        <button type="button" class="ui-switch" role="switch" aria-checked="true" data-ui-switch>
+          <span class="ui-switch-track"></span>Show paid items
+        </button>
+      </p>
+    </section>
+
+    <section class="ui-card">
+      <h2 class="ui-section-title">"⋯" menu and pop-up</h2>
+      <div class="ui-row">
+        <div class="ui-row-main">Chequing<span class="ui-row-detail">Updated Dec 16</span></div>
+        <div class="ui-row-amount">$35,099.06</div>
+        <div class="ui-menu-wrap">
+          <button type="button" class="ui-menu-btn" aria-label="More for Chequing" aria-expanded="false"
+                  aria-controls="ui-parts-menu" data-ui-menu>⋯</button>
+          <div class="ui-menu" id="ui-parts-menu" hidden>
+            <button type="button" data-ui-open="ui-parts-dialog">Edit</button>
+            <button type="button">Reconcile</button>
+            <button type="button" class="ui-bad">Close account</button>
+          </div>
+        </div>
+      </div>
+      <p style="margin: 8px 0 0;"><button type="button" class="ui-btn" data-ui-open="ui-parts-dialog">Open the pop-up</button></p>
+    </section>
+
+  </div>
+
+  <dialog class="ui-dialog" id="ui-parts-dialog" aria-labelledby="ui-parts-dialog-title">
+    <h2 id="ui-parts-dialog-title">Edit expense</h2>
+    <p class="ui-soft" style="margin: 0;">Pop-ups use a &lt;dialog&gt;: Esc closes it and focus stays inside.</p>
+    <div class="ui-btns">
+      <button type="button" class="ui-btn ui-btn-go" data-ui-save>Save</button>
+      <button type="button" class="ui-btn" data-ui-close>Cancel</button>
+    </div>
+  </dialog>
+
+  <div class="ui-toast" role="status" id="ui-parts-toast" hidden>Saved <button type="button" data-ui-undo>Undo</button></div>
+</div>
+
+<script>
+// Only enough script to try the parts here; each screen wires up its own.
+document.querySelectorAll("[data-ui-switch]").forEach(sw => sw.addEventListener("click", () =>
+  sw.setAttribute("aria-checked", sw.getAttribute("aria-checked") === "true" ? "false" : "true")));
+document.querySelectorAll("[data-ui-menu]").forEach(btn => {
+  const menu = document.getElementById(btn.getAttribute("aria-controls"));
+  const show = open => { btn.setAttribute("aria-expanded", open); menu.hidden = !open; };
+  btn.addEventListener("click", () => show(menu.hidden));
+  document.addEventListener("click", e => { if (!btn.parentElement.contains(e.target)) show(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") show(false); });
+});
+document.querySelectorAll("[data-ui-open]").forEach(btn => btn.addEventListener("click", () =>
+  document.getElementById(btn.dataset.uiOpen).showModal()));
+document.querySelectorAll("[data-ui-close]").forEach(btn => btn.addEventListener("click", () => btn.closest("dialog").close()));
+const toast = document.getElementById("ui-parts-toast");
+document.querySelectorAll("[data-ui-save]").forEach(btn => btn.addEventListener("click", () => {
+  btn.closest("dialog").close();
+  toast.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { toast.hidden = true; }, 6000);
+}));
+document.querySelectorAll("[data-ui-undo]").forEach(btn => btn.addEventListener("click", () => { toast.hidden = true; }));
+</script>
+{% endblock %}

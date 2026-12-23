@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -195,6 +196,14 @@
                   <label class="form-label">Monthly Limit</label>
                   {{ expense_form.monthly_limit }}
                 </div>
+                <div class="col-md-6">
+                  <label class="form-label">On Home</label>
+                  {{ expense_form.group }}
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Property <span class="text-muted small">(Home categories only)</span></label>
+                  {{ expense_form.home_property }}
+                </div>
                 <div class="col-12">
                   <button type="submit" class="btn btn-success w-100">Add Expense Category</button>
                 </div>
@@ -209,6 +218,7 @@
                 <tr>
                   <th>Category Name</th>
                   <th>Monthly Limit</th>
+                  <th>On Home</th>
                   <th style="width:230px;">Actions</th>
                 </tr>
               </thead>
@@ -216,10 +226,11 @@
                 {% for cat in expense_categories %}
                 <tr>
                   <td><a href="{% url 'category_expense_list' cat.name %}" class="text-decoration-none fw-bold">{{ cat.name }}</a></td>
-                  <td>${{ cat.monthly_limit|floatformat:2|intcomma }}</td>
+                  <td>{{ cat.monthly_limit|money }}</td>
+                  <td>{% if cat.group == "home" and cat.home_property %}Home: {{ cat.home_property.name }}{% else %}{{ cat.get_group_display }}{% endif %}</td>
                   <td class="action-buttons">
                     <button type="button" class="btn btn-sm btn-primary"
-                            onclick="openExpenseModal('{{ cat.id }}', '{{ cat.name|escapejs }}', '{{ cat.monthly_limit }}')">
+                            onclick="openExpenseModal('{{ cat.id }}', '{{ cat.name|escapejs }}', '{{ cat.monthly_limit }}', '{{ cat.group }}', '{{ cat.home_property_id|default:'' }}')">
                       Edit
                     </button>
                     <form method="post" style="display:inline;">
@@ -269,7 +280,7 @@
                   {% for cat in archived_categories %}
                   <tr class="text-muted">
                     <td><a href="{% url 'category_expense_list' cat.name %}" class="text-decoration-none text-muted fw-bold">{{ cat.name }}</a> <span class="badge bg-secondary ms-1">Archived</span></td>
-                    <td>${{ cat.monthly_limit|floatformat:2|intcomma }}</td>
+                    <td>{{ cat.monthly_limit|money }}</td>
                     <td class="action-buttons">
                       <form method="post" style="display:inline;">
                         {% csrf_token %}
@@ -348,7 +359,7 @@
                   <td><strong>{{ inc.name }}</strong></td>
                   <td>
                     {% if inc.monthly_target %}
-                      ${{ inc.monthly_target|floatformat:2|intcomma }}
+                      {{ inc.monthly_target|money }}
                     {% else %}
                       <span class="text-muted">—</span>
                     {% endif %}
@@ -488,15 +499,15 @@
                   <td><span class="badge-account">{{ wh.account.name }}</span></td>
                   <td>
                     {% if wh.monthly_target %}
-                      ${{ wh.monthly_target|floatformat:2|intcomma }}
+                      {{ wh.monthly_target|money }}
                     {% else %}
                       <span class="text-muted">—</span>
                     {% endif %}
                   </td>
-                  <td>${{ wh.target_amount|floatformat:2|intcomma }}</td>
+                  <td>{{ wh.target_amount|money }}</td>
                   <td>
                     {% if wh.next_due_date %}
-                      {{ wh.next_due_date|date:"M d, Y" }}
+                      {{ wh.next_due_date|day }}
                     {% else %}
                       <span class="text-muted">—</span>
                     {% endif %}
@@ -601,6 +612,21 @@
       <input type="number" step="0.01" class="form-control" name="monthly_limit" id="edit-expense-monthly-limit" required>
     </div>
 
+    <div class="mb-3">
+      <label class="form-label" for="edit-expense-group">On Home:</label>
+      <select class="form-select" name="group" id="edit-expense-group">
+        {% for value, label in category_groups %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label" for="edit-expense-property">Property (Home categories only):</label>
+      <select class="form-select" name="home_property" id="edit-expense-property">
+        <option value="">None</option>
+        {% for prop in properties %}<option value="{{ prop.pk }}">{{ prop.name }}</option>{% endfor %}
+      </select>
+    </div>
+
     <div class="text-end mt-3">
       <button type="submit" class="btn btn-primary me-2">Save Changes</button>
       <button type="button" class="btn btn-secondary" onclick="closeExpenseModal()">Cancel</button>
@@ -703,10 +729,12 @@
   }
 
   // -------- Expense modal --------
-  function openExpenseModal(id, name, limit) {
+  function openExpenseModal(id, name, limit, group, property) {
     document.getElementById("edit-expense-id").value = id;
     document.getElementById("edit-expense-name").value = name;
     document.getElementById("edit-expense-monthly-limit").value = limit;
+    document.getElementById("edit-expense-group").value = group || "everyday";
+    document.getElementById("edit-expense-property").value = property || "";
 
     document.getElementById("editExpenseCategoryModal").style.display = "block";
     showBackdrop();

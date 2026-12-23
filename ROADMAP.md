@@ -194,94 +194,6 @@ and after each item.
 
 **Day 1: Home and Buckets**
 
-- [ ] **FF-64 The shared look, and a check that figures don't move.** *(UI)* Small. Do it first: every other item uses it.
-  *Look:* add the colours from `docs/ui/STYLE.md` to `finch-ui.css`, with one style each for the parts nearly every mock-up
-  repeats: page title, card, list row, bar, main and plain buttons, switch, "⋯" menu, pop-up and the "saved, Undo" message.
-  Keep Inter in `static/` instead of loading it from Google. Nothing on screen changes yet; the old styles stay until FF-65.
-  *Figures check:* a management command that prints the main figures for every month in the local database (Home's totals,
-  bucket balances, close totals, account balances, net worth, rental tax totals) to a file, so the files from before and
-  after can be compared. Read-only, and the files hold real figures, so git must ignore them.
-  *Screenshots:* a small script that saves any page at 1440px and 390px wide, to put beside the mock-up. Keep its tool
-  (Playwright) out of the server's `requirements.txt`, and its pictures out of git.
-  *Done when:* the check run twice gives identical files, and tests cover it on made-up data. First half of idea 20 in the
-  Dec 2026 UI review; FF-65 is the second. *Design:* `docs/ui/STYLE.md`.
-- [ ] **FF-52 One way to write money and dates.** *(UI)* Small. Do it before the other screens. Today negatives are
-  written three ways (`$-18,742.36`, `-$6,909.34`, `−$293.12`) and dates change style between pages. Replace the
-  `floatformat` + `intcomma` pairs and date formats in all templates with shared filters in `finance_filters.py`:
-  - `money`: cents, for lists and single transactions, `−$1,742.36`. `money0`: no cents, for totals, cards and charts,
-    `−$40,909`. Both put the minus before the `$`, use the real minus sign, and show blank for no value (0 stays `$0`).
-    Income in a list gets a plus sign, green.
-  - `day`: `Dec 16`, or `Nov 30, 2025` outside the current year. Months are written `December 2026`.
-  *Watch out:* leave form inputs, CSV and tax pack exports, `data-` attributes and anything JavaScript reads as they are
-  (`2026-12-16`, plain numbers). Amounts and dates that JavaScript writes after an edit need the same format.
-  *Done when:* tests cover negative, zero, blank and last year's dates, and no page shows `$-`. Idea 10 in the Dec 2026 UI
-  review. *Design:* `docs/ui/ff-52-money-dates.html` and `.png`.
-- [ ] **FF-51 One month picker that remembers.** *(UI)* Medium. Each page has its own picker, with five different button labels
-  (Go, Update View, Apply, Update Ledger, View Year), and forgets the month when you leave. Make one shared include: arrows
-  either side of "December 2026", and a click on the name opens a year of months with a check on closed ones and a "This
-  month" link. It changes at once, with no button. *Where:* Home, Activity, Buckets, property detail; same look for the
-  year on the rental tax page. The account page keeps its From and To dates but starts on the selected month.
-  *Remembering:* keep the month in the session; `?month=` in a link still wins and updates it. A new login starts on
-  the current month. *Watch out:* one helper should replace the month parsing now repeated in each view, and a bad month
-  falls back to the current one. *Done when:* tests cover the carry-over between pages, a link with a month, a bad month
-  and a new login. Idea 9 in the Dec 2026 UI review. *Design:* `docs/ui/ff-51-month-picker.html` and `.png`.
-- [ ] **FF-44 Buckets page: what's still to fund, and progress to each goal.** *(UI)* Medium. Includes FF-17 (one-click funding).
-  *Top card:* "Still to fund in December: $9,850", then each bucket short of its monthly target with the amount missing, a
-  tick box and an editable amount. "Fund these 9" records one transfer per ticked bucket, all or none, dated today (or the
-  last day of a past month). Pick the account the money comes from once; it starts on the last one used. It records the
-  transfers in the app only, so remind Mike to move the money at the bank. Below: "4 funded:" and their names. With nothing
-  left to fund the card says so in one line. A closed month shows no button.
-  *Goal bars:* on the Buckets page (`withholding_overview.html`) any deposit this month fills the bar and turns it red: the
-  `widthratio` arguments are in the wrong order and it returns text, so every comparison falls through. Work the percentages
-  out in the view instead. The bar is `derived_balance` / `target_amount`, capped at 100%, with a lighter tip for this
-  month's deposits (no tip once the goal is reached). Under it: "$3,091 of $6,360" and "49%, $3,269 to go", or "Goal
-  reached, $600 extra". *This month, beside the bar:* green check and amount when the monthly target is met, amber "$0 of
-  $475" when not, "No monthly amount" when none is set. *No total goal* (12 of 19 buckets today): group below, show the
-  balance, no bar. *Red* only when `next_due_date` has passed and the bucket is empty or short of its goal (e.g. Foxview
-  Winter Utils). *Keep:* adding and editing buckets, and the link to each bucket's page.
-  *Home's bars* get their colour rule in FF-46, which rebuilds them. *Done when:* tests cover no goal, part-way, goal passed,
-  a withdrawal in the same month, past due, funding some and all buckets, an edited amount, a double
-  click (no second set of transfers) and a closed month. **Needs FF-14 and FF-13 first.** Ideas 1 and 11
-  in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-44-bucket-bars.html` and `.png`.
-- [ ] **FF-42 Home leads with what's left.** *(UI)* Replace the purple Cash Flow Health card at the top of Home with one
-  large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
-  "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
-  unspent limit by category, buckets funded, buckets still to fund, money received and expected, or the sum behind
-  "Left over". Display only: every total keeps today's calculation in `category_progress` (`home/views.py`), read through
-  FF-41's shared function. On desktop the open list sits beside the card, not under it.
-  *Watch out:* pinned categories hide rows from the summaries after the totals are worked out, so build the lists from
-  the full set. Business Expense stays out and bucket-paid spending is left out, as in the totals. Use the same card
-  for a negative result, in red (today's card is always purple because the view sends `success`/`danger` but the CSS
-  is named `positive`/`negative`).
-  *Done when:* tests show each list adds up to its total, with and without pins. Idea 3 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-42-43-46-home-page.html` and `.png` for the whole page on desktop and phone;
-  `docs/ui/ff-42-43-home-card.html` (tap the parts to see each list) and `.png` for the card with a category ticked.
-- [ ] **FF-43 Mark a category as done for the month.** *(UI)* "Left over" assumes every limit gets spent in full. Add a
-  green checkmark beside each category in FF-42's "Left to spend" list, off by default. Ticked, the category's unspent
-  limit moves from "Left to spend" to "Left over"; unticking puts it back. Example: Arnprior Heat, limit $168, spent
-  $137, takes $989 to $1,020.
-  *Rules:* saved per category and month, so each month starts unticked. A later expense in a ticked category still
-  counts as spent and lowers "Left over". Categories at or over their limit need no checkmark. Read-only once the month
-  is closed. *Needs:* a small table (category + month, unique) and a migration; change only the remaining-budget part
-  of `category_progress`. *Done when:* tests cover tick, untick, a late expense and a new month. Builds on FF-42.
-  *Design:* same mock-ups as FF-42; tick a category to see the numbers move.
-- [ ] **FF-46 Home: categories that need you come first.** *(UI)* Medium. Home lists 31 expense categories with equal weight; 9 have
-  no spending and no limit, and the few over their limit sit among them. Under FF-42's card, replace the three columns in
-  `category_progress.html` with groups: **Over limit** ("$X over", hidden when empty), **Everyday spending** (bars; "no
-  limit" as text), **Homes** (one row per property: combined spent of combined limit, with mortgage interest and principal
-  counted together) and **Bills not in yet** (limit set, nothing spent). The rest folds into "8 more are paid or have
-  nothing to show. Show all". Income and buckets move into FF-42's tap-open lists.
-  *Bar colours:* red only when more than 1% over the limit, amber from 90%, green below. Today a payment exactly on budget
-  is red. Put the rule in one function; FF-53 uses it too.
-  *Needs:* a `group` on `Category` (Everyday, Home with a property, Bill, Other), a migration that fills in starting values
-  (names beginning with Arnprior or Foxview go to that property) and a plain dropdown in Settings, which FF-63 rebuilds.
-  *Watch out:* pinned categories must keep working. A profile with pins (Jenna's) sees only those, in the same groups.
-  *Done when:* tests cover each group, an empty group, exactly on budget, a category over its limit appearing once,
-  and pins. Builds on FF-42.
-  Idea 4 in the Dec 2026 UI review. *Design:* `docs/ui/ff-42-43-46-home-page.html` and `.png` for the whole
-  page; `docs/ui/ff-46-home-categories.html` and `.png` for the groups alone.
-
 **Day 2: Transactions and accounts**
 
 - [ ] **FF-54 One edit pop-up on every page.** *(UI)* Medium. Editing differs by page today: Activity, category, bucket and
@@ -540,6 +452,33 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-46** Home: categories that need you come first: Over limit, Everyday spending, Homes, Bills not in yet,
+  and the rest folded (UI Day 1). `home/category_groups.py` has the groups and `limit_state()`, the colour rule FF-53
+  reuses; `Category.group` and `home_property` (migration 0044, with starting values) are set on the Categories page
+  (`6bffd0b`).
+- 2026-12 **FF-43** Mark a category as done for the month: a checkmark in Home's Left to spend list moves its unspent
+  limit to Left over (UI Day 1). `CategoryMonthDone` (migration 0043), per category and month, read-only once closed
+  (`6713033`).
+- 2026-12 **FF-42** Home leads with what's left: one "Left over" number, the five-part bar and Money in, each opening
+  its list (UI Day 1). Totals unchanged; `home/home_card.py` builds the lists before pins (`70093fc`).
+- 2026-12 **Fix** Delete on Activity's edit pop-ups did nothing: the background send left out the Delete button, so
+  the server saved instead, and the row came back on reload. Transfers, expenses and income (`415b79b`).
+- 2026-12 **FF-44** Buckets page: what's still to fund and progress to each goal, with one-click funding (includes
+  FF-17) (UI Day 1). `home/bucket_funding.py` works out the rows and records the transfers (all or none, once per form,
+  not in a closed month). Figures check unchanged (`607ca9c`).
+- 2026-12 **FF-51** One month picker that remembers (UI Day 1): `home/months.py` (session; `?month=` wins; bad month
+  and new login give this month) and `{% month_picker %}` / `{% year_picker %}` on Home, Activity, Buckets, property
+  detail and rental tax. The account page's From and To now start on the chosen month instead of the last 12 months
+  (`4bd50d9`).
+- 2026-12 **FF-52** One way to write money and dates (UI Day 1): `money`, `money0`, `day` and `month` filters in
+  `finance_filters.py` used by every template (real minus before the `$`, plus on income in lists, blank for no value,
+  `Dec 16` / `Nov 30, 2025` / `December 2026`); the Activity pop-up edit and table sorting follow suit. A crawl of 269
+  pages on a copy of the real data found no `$-`; figures check unchanged (`fa8b84e`).
+- 2026-12 **FF-64** The shared look (UI Day 1): colour tokens and `ui-` parts (title, card, row, bar, buttons,
+  switch, "⋯" menu, pop-up, "Saved, Undo") in `finch-ui.css`, Inter served from `static/`, and `/ui-parts/` showing each
+  part (not in the menu). `manage.py figures_check` (read-only; `--compare` two files) and `manage.py screenshots`
+  (Playwright, `requirements-dev.txt` only); `figures/` and `screenshots/` are ignored. How to use them: `docs/ui/STYLE.md`,
+  "Tools". No screen changed (`5ec5575`).
 - 2026-12 **FF-41** One month-totals function, `home/month_totals.py`: income (without Business Reimbursement),
   Jenna's share, spent, Business Expense, paid from buckets and transfers, each separately (a split transfer counts
   once). The close's summary and saved record use it, so the saved net savings matches the summary. Jenna's share is

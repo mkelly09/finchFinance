@@ -1,4 +1,5 @@
 """Bucket balances: transfers in, minus transfers out and bucket-paid bills, worked out in home/buckets.py (FF-14)."""
+from types import SimpleNamespace
 from datetime import date
 from decimal import Decimal
 
@@ -22,9 +23,16 @@ class BucketBalanceTests(TestCase):
         self.tax = make_bucket(self.savings, "Property tax")
 
     def page(self, month="2026-06"):
+        """The Savings account's figures and its buckets' figures, as the Buckets page shows them (FF-44 rows)."""
         response = self.client.get(f"/withholdings/?month={month}")
-        account = next(a for a in response.context["accounts"] if a.pk == self.savings.pk)
-        return account, {b.pk: b for b in account.withholding_categories.all()}
+        rows = [r for r in response.context["with_goal"] + response.context["without_goal"]
+                if r.bucket.account_id == self.savings.pk]
+        buckets = {r.bucket.pk: SimpleNamespace(
+            derived_balance=r.balance, month_contrib=r.deposited, month_payout=r.paid_out,
+            month_net=r.deposited - r.paid_out,
+            remaining_to_target=(r.goal - r.balance) if r.has_goal else None) for r in rows}
+        account = SimpleNamespace(total_bucket_balance=sum(r.balance for r in rows))
+        return account, buckets
 
     def test_balance_is_in_minus_out_minus_bills(self):
         make_transfer(500, self.chequing, self.savings, withholding_category=self.insurance)

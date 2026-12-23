@@ -24,6 +24,14 @@ class Category(models.Model):
         help_text="Archived categories are hidden from dashboards and dropdowns but preserved in historical data.",
     )
 
+    # Where the category sits on Home (FF-46)
+    EVERYDAY, HOME, BILL, OTHER = "everyday", "home", "bill", "other"
+    GROUPS = [(EVERYDAY, "Everyday spending"), (HOME, "Home (a property)"), (BILL, "Bill"), (OTHER, "Other")]
+    group = models.CharField(max_length=10, choices=GROUPS, default=EVERYDAY,
+                             help_text="Where it sits on Home. Home categories are added up per property.")
+    home_property = models.ForeignKey("RentalProperty", null=True, blank=True, on_delete=models.SET_NULL,
+                                      related_name="categories", help_text="For a Home category: which property.")
+
     def __str__(self):
         return self.name
 
@@ -1738,3 +1746,18 @@ class OffsiteBackup(models.Model):
 
     def __str__(self):
         return f"{self.started_at:%Y-%m-%d %H:%M} {'ok' if self.ok else 'failed'}"
+
+
+class CategoryMonthDone(models.Model):
+    """FF-43: a spending category ticked as done for one month on Home. Its unspent limit then counts as Left over
+    instead of Left to spend. Each month starts unticked."""
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="months_done")
+    month = models.DateField(help_text="First day of the month.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["category", "month"], name="unique_category_month_done")]
+        ordering = ["-month", "category__name"]
+
+    def __str__(self):
+        return f"{self.category.name} done for {self.month:%Y-%m}"

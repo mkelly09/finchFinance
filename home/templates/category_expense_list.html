@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 {% load form_filters %}
 
@@ -69,7 +70,7 @@
   <h1 class="finch-page-header">💰 {{ category.name }} — Expense History</h1>
   <p class="finch-page-subtitle">
     {% if has_limit %}
-      Monthly limit: <strong class="amount-expense">${{ monthly_limit|floatformat:2|intcomma }}</strong>
+      Monthly limit: <strong class="amount-expense">{{ monthly_limit|money }}</strong>
     {% else %}
       No monthly limit set for this category.
     {% endif %}
@@ -106,7 +107,7 @@
       <div class="d-flex justify-content-between align-items-center">
         <h5 class="mb-0">📈 Spending over time</h5>
         <div>
-          Total for range: <strong>${{ range_total|floatformat:2|intcomma }}</strong>
+          Total for range: <strong>{{ range_total|money }}</strong>
         </div>
       </div>
     </div>
@@ -158,9 +159,9 @@
     <div class="finch-card mb-3">
       <div class="finch-card-header gradient-red">
         <div class="d-flex justify-content-between align-items-center">
-          <h5 class="mb-0">📅 {{ row.month|date:"F Y" }}</h5>
+          <h5 class="mb-0">📅 {{ row.month|month }}</h5>
           <div>
-            Total: <strong>${{ row.total|floatformat:2|intcomma }}</strong>
+            Total: <strong>{{ row.total|money }}</strong>
           </div>
         </div>
       </div>
@@ -176,9 +177,9 @@
             </div>
             <div class="text-muted">
               {% if has_limit %}
-                ${{ row.total|floatformat:2|intcomma }} / ${{ monthly_limit|floatformat:2|intcomma }}
+                {{ row.total|money }} / {{ monthly_limit|money }}
               {% else %}
-                ${{ row.total|floatformat:2|intcomma }}
+                {{ row.total|money }}
               {% endif %}
             </div>
           </div>
@@ -188,9 +189,9 @@
           <div class="text-muted small mb-2">
             {% if has_limit %}
               <strong>{{ row.percent }}%</strong> of limit:
-              <span class="amount-expense">${{ row.total|floatformat:2|intcomma }}</span> / ${{ monthly_limit|floatformat:2|intcomma }}
+              <span class="amount-expense">{{ row.total|money }}</span> / {{ monthly_limit|money }}
             {% else %}
-              Total: <span class="amount-expense">${{ row.total|floatformat:2|intcomma }}</span>
+              Total: <span class="amount-expense">{{ row.total|money }}</span>
             {% endif %}
           </div>
         </div>
@@ -223,9 +224,9 @@
                     '{% if exp.rental_business_use_pct %}{{ exp.rental_business_use_pct }}{% endif %}',
                     '{% if exp.bank_account %}{{ exp.bank_account.id }}{% endif %}'
                   )">
-                    <td>{{ exp.date|date:"Y-m-d" }}</td>
+                    <td>{{ exp.date|day }}</td>
                     <td>{{ exp.vendor_name }}</td>
-                    <td><span class="amount-expense">${{ exp.amount|floatformat:2|intcomma }}</span></td>
+                    <td><span class="amount-expense">{{ exp.amount|money }}</span></td>
                     <td>
                       {% if exp.bank_account %}
                         {{ exp.bank_account.name }}
@@ -510,7 +511,8 @@
    * Parse currency string to number
    */
   function parseCurrency(text) {
-    const cleaned = text.replace(/[$,]/g, '');
+    // FF-52: amounts read −$1,742.36 (real minus sign), or +$2,500.00
+    const cleaned = text.replace(/\u2212/g, '-').replace(/[^0-9.-]/g, '');
     return parseFloat(cleaned) || 0;
   }
 
@@ -518,8 +520,9 @@
    * Parse date string to comparable value
    */
   function parseDate(dateStr) {
-    const date = new Date(dateStr);
-    return date.getTime();
+    // FF-52: dates read 'Dec 16' this year and 'Nov 30, 2025' in other years
+    const text = /\d{4}/.test(dateStr) ? dateStr : dateStr + ', ' + new Date().getFullYear();
+    return new Date(text).getTime() || 0;
   }
 
   // Initialize sorting for all expense tables on the page

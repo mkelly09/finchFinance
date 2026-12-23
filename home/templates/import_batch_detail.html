@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -13,7 +14,7 @@
 
   <h1 class="finch-page-header">📦 Import Batch #{{ batch.id }}</h1>
   <p class="finch-page-subtitle">
-    Imported at {{ batch.imported_at|date:"Y-m-d H:i" }}{% if batch.bank_account %} for
+    Imported at {{ batch.imported_at|day }}, {{ batch.imported_at|time:"g:i a" }}{% if batch.bank_account %} for
     <strong>{{ batch.bank_account }}</strong>{% endif %}.
   </p>
 
@@ -23,7 +24,7 @@
         <div class="finch-summary-icon">💰</div>
         <div class="finch-summary-label">Total Income</div>
         <div class="finch-summary-value amount-income">
-          ${{ batch.total_income_amount|floatformat:2|intcomma }}
+          {{ batch.total_income_amount|money }}
         </div>
       </div>
     </div>
@@ -32,7 +33,7 @@
         <div class="finch-summary-icon">💸</div>
         <div class="finch-summary-label">Total Expenses</div>
         <div class="finch-summary-value amount-expense">
-          ${{ batch.total_expense_amount|floatformat:2|intcomma }}
+          {{ batch.total_expense_amount|money }}
         </div>
       </div>
     </div>
@@ -41,7 +42,7 @@
         <div class="finch-summary-icon">📊</div>
         <div class="finch-summary-label">Net Amount</div>
         <div class="finch-summary-value {% if batch.net_amount < 0 %}amount-expense{% else %}amount-income{% endif %}">
-          ${{ batch.net_amount|floatformat:2|intcomma }}
+          {{ batch.net_amount|money }}
         </div>
       </div>
     </div>
@@ -57,7 +58,7 @@
   </div>
 
   <div class="finch-card mb-4">
-    <p class="mb-0"><strong>📅 Date Range:</strong> {{ batch.earliest_date|date:"Y-m-d" }} → {{ batch.latest_date|date:"Y-m-d" }}</p>
+    <p class="mb-0"><strong>📅 Date Range:</strong> {{ batch.earliest_date|day }} → {{ batch.latest_date|day }}</p>
   </div>
 
   {% if batch.filename %}
@@ -86,9 +87,9 @@
           <tbody>
             {% for income in incomes %}
               <tr>
-                <td>{{ income.date|date:"Y-m-d" }}</td>
+                <td>{{ income.date|day }}</td>
                 <td>{{ income.category }}</td>
-                <td><span class="amount-income">${{ income.amount|floatformat:2|intcomma }}</span></td>
+                <td><span class="amount-income">{{ income.amount|money:"+" }}</span></td>
                 <td>{{ income.notes }}</td>
               </tr>
             {% endfor %}
@@ -124,10 +125,10 @@
           <tbody>
             {% for expense in expenses %}
               <tr>
-                <td>{{ expense.date|date:"Y-m-d" }}</td>
+                <td>{{ expense.date|day }}</td>
                 <td>{{ expense.vendor_name }}</td>
                 <td>{{ expense.category.name }}</td>
-                <td><span class="amount-expense">${{ expense.amount|floatformat:2|intcomma }}</span></td>
+                <td><span class="amount-expense">{{ expense.amount|money }}</span></td>
                 <td>{{ expense.notes }}</td>
               </tr>
             {% endfor %}

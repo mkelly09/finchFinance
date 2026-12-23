@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block extra_css %}
@@ -105,7 +106,7 @@
           <span class="text-muted">Current Balance:</span>
           <strong class="ms-2 amount-net">
             {% if account.current_balance %}
-              ${{ account.current_balance|floatformat:2|intcomma }}
+              {{ account.current_balance|money }}
             {% else %}
               $0.00
             {% endif %}
@@ -209,7 +210,7 @@
         <div class="finch-summary-icon">🏦</div>
         <div class="finch-summary-label">Starting Balance</div>
         <div class="finch-summary-value" style="font-size: 1.5rem; color: #495057;">
-          ${{ starting_balance|floatformat:2|intcomma }}
+          {{ starting_balance|money }}
         </div>
       </div>
     </div>
@@ -218,7 +219,7 @@
         <div class="finch-summary-icon">💰</div>
         <div class="finch-summary-label">Total Inflow</div>
         <div class="finch-summary-value amount-income">
-          +${{ total_inflow|floatformat:2|intcomma }}
+          {{ total_inflow|money:"+" }}
         </div>
       </div>
     </div>
@@ -227,12 +228,12 @@
         <div class="finch-summary-icon">💸</div>
         <div class="finch-summary-label">Total Outflow</div>
         <div class="finch-summary-value amount-expense">
-          −${{ total_outflow|floatformat:2|intcomma }}
+          {{ total_outflow|negate|money }}
         </div>
         <div class="mt-2 pt-2 border-top">
           <small class="text-muted d-block mb-1">Ending Balance:</small>
           <span style="font-size: 1.25rem; font-weight: 600; color: #495057;">
-            ${{ ending_balance|floatformat:2|intcomma }}
+            {{ ending_balance|money }}
           </span>
         </div>
       </div>
@@ -266,15 +267,15 @@
                   <td colspan="7" style="background-color: #e9ecef;">
                     📅 {{ month_group.month }}
                     <span class="float-end" style="font-size: 0.9rem;">
-                      <span class="text-success">+${{ month_group.month_inflow|floatformat:2|intcomma }}</span>
+                      <span class="text-success">{{ month_group.month_inflow|money:"+" }}</span>
                       <span class="text-muted mx-2">|</span>
-                      <span class="text-danger">−${{ month_group.month_outflow|floatformat:2|intcomma }}</span>
+                      <span class="text-danger">{{ month_group.month_outflow|negate|money }}</span>
                       <span class="text-muted mx-2">|</span>
                       Net:
                       {% if month_group.month_net >= 0 %}
-                        <span class="text-success">+${{ month_group.month_net|floatformat:2|intcomma }}</span>
+                        <span class="text-success">{{ month_group.month_net|money:"+" }}</span>
                       {% else %}
-                        <span class="text-danger">−${{ month_group.month_net|floatformat:2|intcomma|cut:"-" }}</span>
+                        <span class="text-danger">{{ month_group.month_net|abs|negate|money }}</span>
                       {% endif %}
                     </span>
                   </td>
@@ -288,7 +289,7 @@
                       data-amount="{{ e.signed_amount }}"
                       data-balance="{{ e.balance }}"
                       data-notes="{{ e.notes }}">
-                    <td>{{ e.date|date:"M d" }}</td>
+                    <td>{{ e.date|day }}</td>
                     <td>
                       {% if e.kind == "income" %}
                         <span class="badge bg-success-subtle text-success border border-success-subtle">Income</span>
@@ -309,14 +310,14 @@
                     <td>{{ e.description }}</td>
                     <td class="text-end">
                       {% if e.signed_amount >= 0 %}
-                        <span class="amount-income">+${{ e.signed_amount|floatformat:2|intcomma }}</span>
+                        <span class="amount-income">{{ e.signed_amount|money:"+" }}</span>
                       {% else %}
-                        <span class="amount-expense">−${{ e.signed_amount|floatformat:2|intcomma|cut:"-" }}</span>
+                        <span class="amount-expense">{{ e.signed_amount|abs|negate|money }}</span>
                       {% endif %}
                     </td>
                     <td class="text-end" style="font-weight: 600;">
                       {% if account.balance_tracking_enabled and account.balance_tracking_start_date and e.date >= account.balance_tracking_start_date %}
-                        ${{ e.balance|floatformat:2|intcomma }}
+                        {{ e.balance|money }}
                       {% else %}
                         <span class="text-muted">—</span>
                       {% endif %}

@@ -1,364 +1,216 @@
 {% extends "base.html" %}
+{% load month_picker %}
+{% load finance_filters %}
 {% load humanize %}
 
+{% load l10n %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
+
 {% block content %}
-<style>
-  .health-card {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    border-radius: 12px;
-    padding: 24px;
-    color: white;
-    margin-bottom: 24px;
-  }
-
-  .health-card.positive {
-    background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
-  }
-
-  .health-card.negative {
-    background: linear-gradient(135deg, #ee0979 0%, #ff6a00 100%);
-  }
-
-  .health-card h3 {
-    font-size: 1.2rem;
-    font-weight: 600;
-    margin-bottom: 16px;
-  }
-
-  .health-card .metric {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 8px;
-    font-size: 0.95rem;
-  }
-
-  .health-card .metric.balance {
-    font-size: 1.4rem;
-    font-weight: 700;
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.3);
-  }
-</style>
-
 <div class="container mt-4">
-  <!-- Cash Flow Health Card -->
-  <div class="health-card {{ health_class }}">
-    <div class="row">
-      <div class="col-12">
-        <h3>{{ health_icon }} Cash Flow Health — {{ selected_month_display }}</h3>
-      </div>
+  <div class="ui ui-home">
+    <div class="ui-home-head">
+      <h1 class="ui-page-title">Home</h1>
+      {% month_picker selected_month %}
+    </div>
 
-      <!-- INCOME SIDE -->
-      <div class="col-md-6">
-        <div style="font-weight: 600; font-size: 1.05rem; margin-bottom: 8px; opacity: 0.9;">💰 Income</div>
-        <div class="metric">
-          <span>Income (Actual):</span>
-          <strong>${{ total_income_actual|floatformat:2|intcomma }}</strong>
-        </div>
-        {% if jenna_transfers > 0 %}
-        <div class="metric">
-          <span>Jenna Transfers:</span>
-          <strong>+${{ jenna_transfers|floatformat:2|intcomma }}</strong>
-        </div>
-        {% endif %}
-        {% if jenna_remaining > 0 %}
-        <div class="metric">
-          <span>Jenna (Expected Remaining):</span>
-          <strong>+${{ jenna_remaining|floatformat:2|intcomma }}</strong>
-        </div>
-        {% endif %}
-        <div class="metric">
-          <span>Expected Remaining:</span>
-          <strong>+${{ total_income_remaining|floatformat:2|intcomma }}</strong>
-        </div>
-        <div class="metric" style="padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.2);">
-          <span>Total Projected:</span>
-          <strong>${{ total_projected_income|floatformat:2|intcomma }}</strong>
-        </div>
-      </div>
-
-      <!-- OUTFLOWS SIDE -->
-      <div class="col-md-6">
-        <div style="font-weight: 600; font-size: 1.05rem; margin-bottom: 8px; opacity: 0.9;">💸 Outflows</div>
-
-        <!-- Expenses -->
-        <div class="metric">
-          <span>Expenses (Spent):</span>
-          <strong>-${{ total_expenses_actual|floatformat:2|intcomma }}</strong>
-        </div>
-        <div class="metric">
-          <span>Expenses (Remaining Budget):</span>
-          <strong>-${{ total_expenses_remaining|floatformat:2|intcomma }}</strong>
+    <div class="ui-home-top" data-home-card>
+      {# ---------- The card: one number, the bar, and the parts ---------- #}
+      <section class="ui-card ui-left-card" aria-labelledby="left-lead">
+        <p class="ui-soft ui-left-lead" id="left-lead">
+          {% if card_past %}{{ card_month_name }}’s plan left you with{% else %}If the rest of the month goes to plan, you end with{% endif %}
+        </p>
+        <div class="ui-left-top">
+          <div class="ui-big{% if cash_flow_balance < 0 %} ui-bad{% endif %}" data-left-over>{{ cash_flow_balance|money0 }}</div>
+          <div class="ui-left-tags">
+            {% if card_freed %}<span class="ui-tag" data-freed>{{ card_freed|money }} freed from {{ card_freed_count }} categor{{ card_freed_count|pluralize:"y,ies" }}</span>{% endif %}
+            {% if cash_flow_balance < 0 %}<span class="ui-tag ui-tag-bad">Short by {{ cash_flow_balance|abs|money0 }}</span>
+            {% elif card_freed %}
+            {% elif cash_flow_balance > 0 %}<span class="ui-tag">✓ On track</span>
+            {% else %}<span class="ui-tag">Even</span>{% endif %}
+          </div>
         </div>
 
-        <!-- Set Aside (all withholding/savings contributions) -->
-        {% if total_withholding_actual > 0 %}
-        <div class="metric" style="margin-top: 8px;">
-          <span>Set Aside (Realized):</span>
-          <strong>-${{ total_withholding_actual|floatformat:2|intcomma }}</strong>
+        <div class="ui-left-bar" role="group" aria-label="Where the month’s money goes">
+          {% for part in card_bar %}{% if part.total > 0 %}
+            <button type="button" class="ui-left-seg ui-seg-{{ part.key }}" data-part="{{ part.key }}"
+                    aria-controls="part-{{ part.key }}" aria-expanded="{% if part.key == card_open %}true{% else %}false{% endif %}"
+                    aria-label="{{ part.label }}, {{ part.total|money0 }}" style="flex-grow: {{ part.total|unlocalize }}"></button>
+          {% endif %}{% endfor %}
         </div>
-        {% endif %}
-        {% if total_withholding_remaining > 0 %}
-        <div class="metric">
-          <span>Set Aside (Planned):</span>
-          <strong>-${{ total_withholding_remaining|floatformat:2|intcomma }}</strong>
-        </div>
-        {% endif %}
-      </div>
 
-      <!-- FINAL BALANCE -->
-      <div class="col-12">
-        <div class="metric balance" style="border-top: 2px solid rgba(255,255,255,0.5); margin-top: 16px; font-size: 1.5rem;">
-          <span>💵 Available Cash (Projected):</span>
-          <strong>
-            {% if cash_flow_balance >= 0 %}
-              ${{ cash_flow_balance|floatformat:2|intcomma }}
-            {% else %}
-              -${{ cash_flow_balance|floatformat:2|intcomma|cut:"-" }}
+        <div class="ui-left-keys">
+          {% for part in card_parts %}
+            <button type="button" class="ui-left-key" data-part="{{ part.key }}" aria-controls="part-{{ part.key }}"
+                    aria-expanded="{% if part.key == card_open %}true{% else %}false{% endif %}">
+              <i class="ui-seg-{{ part.key }}" aria-hidden="true"></i>{{ part.label }}
+              <b class="ui-num{% if part.total < 0 %} ui-bad{% endif %}">{{ part.total|money0 }}</b>
+            </button>
+          {% endfor %}
+        </div>
+      </section>
+
+      {# ---------- The list behind the part that is open ---------- #}
+      <div class="ui-left-lists">
+        {% for part in card_parts %}
+          <section class="ui-card ui-left-list" id="part-{{ part.key }}" data-part-list="{{ part.key }}"
+                   aria-labelledby="part-{{ part.key }}-title"{% if part.key != card_open %} hidden{% endif %}>
+            <h2 class="ui-section-title ui-left-list-title" id="part-{{ part.key }}-title">
+              <span>{{ part.label }}</span><span class="ui-num{% if part.total < 0 %} ui-bad{% endif %}">{{ part.total|money }}</span>
+            </h2>
+            <p class="ui-soft ui-small">{{ part.note }}</p>
+            {% for line in part.first_lines %}{% include "parts/home_card_line.html" %}
+            {% empty %}{% if not part.done_lines %}<p class="ui-soft">Nothing here for {{ card_month_name }}.</p>{% endif %}
+            {% endfor %}
+            {% if part.more_lines %}
+              <div class="ui-left-more" id="part-{{ part.key }}-more" data-more hidden>
+                {% for line in part.more_lines %}{% include "parts/home_card_line.html" %}{% endfor %}
+              </div>
+              <button type="button" class="ui-left-show" data-show="part-{{ part.key }}-more" aria-expanded="false"
+                      aria-controls="part-{{ part.key }}-more"
+                      data-closed-text="Show {{ part.more_lines|length }} more" data-open-text="Show fewer">Show {{ part.more_lines|length }} more</button>
             {% endif %}
-          </strong>
-        </div>
-      </div>
-
-      <div class="col-12 mt-2">
-        <div style="font-size: 0.85rem; opacity: 0.85; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 8px;">
-          💡 <strong>Realized</strong> = money already set aside this month. <strong>Planned</strong> = remaining monthly target.
-        </div>
-      </div>
-    </div>
-  </div>
-
-  {% if pinned_only %}
-  <div class="alert alert-info d-flex justify-content-between align-items-center py-2 mb-3">
-    <span>📌 Showing your pinned categories</span>
-    <a href="?month={{ selected_month }}&show_all=1" class="btn btn-sm btn-outline-secondary">Show all</a>
-  </div>
-  {% endif %}
-
-  <div class="row align-items-end mb-3">
-    <div class="col-lg-8">
-      <h2>Category Progress — {{ selected_month_display }}</h2>
-      <p class="text-muted mb-0">
-        Income progress shows received vs expected (monthly target).
-        Expense progress shows spent vs monthly limit.
-        Withholding progress shows <strong>this month's contributions vs monthly target</strong>.
-        Click a category or bucket to drill into detailed history.
-      </p>
-    </div>
-    <div class="col-lg-4 mt-3 mt-lg-0">
-      <form method="get" class="row g-2 align-items-end">
-        <div class="col-12">
-          <label for="month" class="form-label">Select Month:</label>
-          <input type="month" name="month" id="month" class="form-control" value="{{ selected_month }}">
-        </div>
-        <div class="col-12">
-          <button type="submit" class="btn btn-primary w-100">Go</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <div class="row g-4">
-    <!-- INCOME -->
-    <div class="col-lg-4">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <h4 class="card-title mb-3">Income</h4>
-
-          {% if income_summaries %}
-            {% for item in income_summaries %}
-              <div class="mb-3">
-                <div class="d-flex justify-content-between">
-                  <div>
-                    <strong>
-                      <a href="{% url 'income_category_income_list' item.id %}?month={{ selected_month }}" class="text-decoration-none">
-                        {{ item.name }}
-                      </a>
-                    </strong>
-                  </div>
-                  <div class="text-muted">
-                    ${{ item.actual|floatformat:2|intcomma }}
-                    {% if item.target and item.target > 0 %}
-                      / ${{ item.target|floatformat:2|intcomma }}
-                    {% else %}
-                      / <span class="text-muted">No target</span>
-                    {% endif %}
-                  </div>
-                </div>
-
-                <div class="progress" style="height: 14px;">
-                  <div
-                    class="progress-bar"
-                    role="progressbar"
-                    style="width: {% if item.percent > 140 %}140{% else %}{{ item.percent }}{% endif %}%; background-color: {{ item.bar_color }};"
-                    aria-valuenow="{{ item.percent }}"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                  ></div>
-                </div>
-
-                <div class="small text-muted mt-1">
-                  {% if item.target and item.target > 0 %}
-                    {{ item.percent }}% of target
-                  {% else %}
-                    No target set
-                  {% endif %}
-                </div>
+            {% if part.done_lines %}
+              <button type="button" class="ui-left-fold" data-show="part-{{ part.key }}-done" aria-expanded="false"
+                      aria-controls="part-{{ part.key }}-done">
+                <span class="ui-left-fold-tick" aria-hidden="true">✓</span>
+                <span class="ui-row-main">{{ part.done_lines|length }} done<span class="ui-row-detail">Ticked this month. Open to untick one.</span></span>
+                <span class="ui-row-amount">{{ part.done_total|money }}<span class="ui-row-detail">moved to Left over</span></span>
+              </button>
+              <div class="ui-left-more" id="part-{{ part.key }}-done" data-more hidden>
+                {% for line in part.done_lines %}{% include "parts/home_card_line.html" %}{% endfor %}
               </div>
-            {% endfor %}
-          {% else %}
-            <p class="text-muted mb-0">No income categories found.</p>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <!-- EXPENSE -->
-    <div class="col-lg-4">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <h4 class="card-title mb-3">Expenses</h4>
-
-          {% if expense_summaries %}
-            {% for item in expense_summaries %}
-              <div class="mb-3">
-                <div class="d-flex justify-content-between">
-                  <div>
-                    <strong>
-                      <a href="{% url 'category_expense_list' item.name %}?month={{ selected_month }}" class="text-decoration-none">
-                        {{ item.name }}
-                      </a>
-                    </strong>
-                  </div>
-                  <div class="text-muted">
-                    ${{ item.actual|floatformat:2|intcomma }} / ${{ item.target|floatformat:2|intcomma }}
-                  </div>
-                </div>
-
-                <div class="progress" style="height: 14px;">
-                  <div
-                    class="progress-bar"
-                    role="progressbar"
-                    style="width: {% if item.percent > 140 %}140{% else %}{{ item.percent }}{% endif %}%; background-color: {{ item.bar_color }};"
-                    aria-valuenow="{{ item.percent }}"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                  ></div>
-                </div>
-
-                <div class="small text-muted mt-1">
-                  {{ item.percent }}% of limit
-                </div>
+            {% endif %}
+            {% if part.signed %}
+              <div class="ui-row ui-left-total">
+                <span class="ui-row-main">Left over</span>
+                <span class="ui-row-amount{% if part.total < 0 %} ui-bad{% endif %}">{{ part.total|money }}</span>
               </div>
-            {% endfor %}
-          {% else %}
-            <p class="text-muted mb-0">No expense categories with monthly limits found.</p>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <!-- WITHHOLDING / TRANSFERS (monthly-first UX) -->
-    <div class="col-lg-4">
-      <div class="card shadow-sm">
-        <div class="card-body">
-          <h4 class="card-title mb-3">Withholding / Transfers</h4>
-
-          {% if withholding_summaries %}
-            {% for item in withholding_summaries %}
-              <div class="mb-3">
-                <!-- Headline row: this month vs monthly target -->
-                <div class="d-flex justify-content-between">
-                  <div>
-                    <strong>
-                      <a href="{% url 'withholding_category_detail' item.id %}" class="text-decoration-none">
-                        {{ item.name }}
-                      </a>
-                    </strong>
-                  </div>
-                  <div class="text-end small">
-                    {% if item.monthly_target and item.monthly_target > 0 %}
-                      <div>
-                        This month:
-                        <strong>
-                          ${{ item.month_contrib|floatformat:2|intcomma }}
-                        </strong>
-                        /
-                        ${{ item.monthly_target|floatformat:2|intcomma }}
-                      </div>
-                    {% else %}
-                      <div>
-                        This month:
-                        <strong>
-                          ${{ item.month_contrib|floatformat:2|intcomma }}
-                        </strong>
-                      </div>
-                      <div class="text-muted">No monthly target</div>
-                    {% endif %}
-                  </div>
-                </div>
-
-                <!-- Progress bar: contributions vs monthly target -->
-                <div class="progress mt-1" style="height: 14px;">
-                  <div
-                    class="progress-bar"
-                    role="progressbar"
-                    style="width: {% if item.percent > 140 %}140{% else %}{{ item.percent }}{% endif %}%; background-color: {{ item.bar_color }};"
-                    aria-valuenow="{{ item.percent }}"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                  ></div>
-                </div>
-
-                <!-- Supporting text: net this month + overall balance (secondary) -->
-                <div class="small text-muted mt-1 d-flex justify-content-between">
-                  <div>
-                    Net this month:
-                    {% if item.month_net > 0 %}
-                      <span class="text-success">
-                        +${{ item.month_net|floatformat:2|intcomma }}
-                      </span>
-                    {% elif item.month_net < 0 %}
-                      <span class="text-danger">
-                        −${{ item.month_net|floatformat:2|intcomma|cut:"-" }}
-                      </span>
-                    {% else %}
-                      $0.00
-                    {% endif %}
-                  </div>
-                  <div class="text-end">
-                    Balance:
-                    ${{ item.balance|floatformat:2|intcomma }}
-                    {% if item.overall_target and item.overall_target > 0 %}
-                      / ${{ item.overall_target|floatformat:2|intcomma }}
-                    {% else %}
-                      / <span class="text-muted">no overall target</span>
-                    {% endif %}
-                  </div>
-                </div>
-
-                <div class="small text-muted">
-                  {{ item.percent|floatformat:1 }}% of monthly target
-                  {% if item.monthly_target > item.month_contrib %}
-                    — ${{ item.monthly_target|floatformat:2|intcomma }} target,
-                    ${{ item.month_contrib|floatformat:2|intcomma }} contributed
-                  {% else %}
-                    — monthly target reached
-                  {% endif %}
-                </div>
-              </div>
-            {% endfor %}
-          {% else %}
-            <p class="text-muted mb-0">No withholding buckets with monthly targets defined.</p>
-          {% endif %}
-        </div>
+            {% endif %}
+          </section>
+        {% endfor %}
       </div>
     </div>
   </div>
 
-  <div class="mt-4">
-    <a class="btn btn-outline-secondary" href="/?month={{ selected_month }}">← Back to Dashboard</a>
+  {# ---------------- Categories that need you first (FF-46) ---------------- #}
+  {% with g=category_groups %}
+  <div class="ui ui-groups">
+    {% if pinned_only %}
+      <p class="ui-soft ui-small ui-groups-pins">Showing your pinned categories.
+        <a href="?month={{ selected_month }}&amp;show_all=1">Show every category</a></p>
+    {% endif %}
+    <div class="ui-groups-cols">
+      <div class="ui-groups-col">
+        {% if g.over %}
+        <section class="ui-card ui-group" aria-labelledby="group-over">
+          <h2 class="ui-section-title ui-bad" id="group-over">Over limit ({{ g.over|length }})</h2>
+          {% for row in g.over %}
+            <a class="ui-row" href="{{ row.url }}"><span class="ui-row-main">{{ row.name }}</span>
+              <span class="ui-row-amount ui-bad">{{ row.over_text }}</span></a>
+          {% endfor %}
+        </section>
+        {% endif %}
+
+        {% if g.everyday %}
+        <section class="ui-card ui-group" aria-labelledby="group-everyday">
+          <h2 class="ui-section-title" id="group-everyday">Everyday spending</h2>
+          {% for row in g.everyday %}{% include "parts/category_group_row.html" %}{% endfor %}
+        </section>
+        {% endif %}
+      </div>
+
+      <div class="ui-groups-col">
+        {% if g.homes %}
+        <section class="ui-card ui-group" aria-labelledby="group-homes">
+          <h2 class="ui-section-title" id="group-homes">Homes</h2>
+          {% for row in g.homes %}{% include "parts/category_group_row.html" %}{% endfor %}
+          {% for row in g.homes %}{% if row.note %}<p class="ui-soft ui-small ui-group-note">{{ row.note }}</p>{% endif %}{% endfor %}
+        </section>
+        {% endif %}
+
+        {% if g.bills %}
+        <section class="ui-card ui-group" aria-labelledby="group-bills">
+          <h2 class="ui-section-title" id="group-bills">Bills not in yet</h2>
+          {% for row in g.bills %}
+            <a class="ui-row" href="{{ row.url }}"><span class="ui-row-main">{{ row.name }}</span>
+              <span class="ui-row-amount">{{ row.limit|money0 }}</span></a>
+          {% endfor %}
+        </section>
+        {% endif %}
+
+        <p class="ui-soft ui-groups-foot">
+          {% if g.rest %}{{ g.rest|length }} more {{ g.rest|length|pluralize:"is,are" }} paid or {{ g.rest|length|pluralize:"has,have" }} nothing to show.
+          {% elif not g.all %}No spending categories to show.{% endif %}
+          {% if g.all %}<button type="button" class="ui-groups-all" data-show-all aria-expanded="false" aria-controls="group-all">Show all {{ g.all|length }}</button>{% endif %}
+        </p>
+      </div>
+    </div>
+
+    {% if g.all %}
+    <section class="ui-card ui-group ui-group-all" id="group-all" aria-labelledby="group-all-title" hidden>
+      <h2 class="ui-section-title" id="group-all-title">Every category, {{ card_month_name }}</h2>
+      {% for row in g.all %}{% include "parts/category_group_row.html" %}{% endfor %}
+    </section>
+    {% endif %}
   </div>
+  {% endwith %}
 </div>
+<script>
+(function () {
+  const card = document.querySelector("[data-home-card]");
+  if (!card) return;
+  card.addEventListener("click", e => {
+    const show = e.target.closest("[data-show]");
+    if (show) {
+      const list = document.getElementById(show.dataset.show), open = list.hidden;
+      list.hidden = !open;
+      show.setAttribute("aria-expanded", open);
+      if (show.dataset.openText) show.textContent = open ? show.dataset.openText : show.dataset.closedText;
+      return;
+    }
+    const button = e.target.closest("[data-part]");
+    if (!button) return;
+    const key = button.dataset.part;
+    card.querySelectorAll("[data-part]").forEach(b => b.setAttribute("aria-expanded", b.dataset.part === key));
+    card.querySelectorAll("[data-part-list]").forEach(list => { list.hidden = list.dataset.partList !== key; });
+    const list = document.getElementById("part-" + key);
+    if (window.matchMedia("(max-width: 900px)").matches) list.scrollIntoView({behavior: "smooth", block: "nearest"});
+  });
+
+  // FF-46: Show all categories
+  const showAll = document.querySelector("[data-show-all]");
+  if (showAll) showAll.addEventListener("click", () => {
+    const all = document.getElementById("group-all"), open = all.hidden;
+    all.hidden = !open;
+    showAll.setAttribute("aria-expanded", open);
+    showAll.textContent = open ? "Show fewer" : `Show all ${all.querySelectorAll(".ui-row").length}`;
+    if (open) all.scrollIntoView({behavior: "smooth", block: "start"});
+  });
+
+  // FF-43: tick a category as done. Saved in the background, then the card is redrawn with the new numbers.
+  card.addEventListener("submit", async e => {
+    const form = e.target.closest("[data-tick-form]");
+    if (!form) return;
+    e.preventDefault();
+    const button = form.querySelector("[data-tick]"), id = button.dataset.tick;
+    button.disabled = true;
+    try {
+      const saved = await fetch(location.href, {method: "POST", body: new FormData(form),
+                                                headers: {"X-Requested-With": "XMLHttpRequest"}});
+      if (!saved.ok) throw new Error((await saved.json()).error || "Couldn't save that.");
+      const page = new DOMParser().parseFromString(await (await fetch(location.href)).text(), "text/html");
+      const wasOpen = [...card.querySelectorAll("[data-show][aria-expanded=true]")].map(b => b.dataset.show);
+      card.innerHTML = page.querySelector("[data-home-card]").innerHTML;
+      wasOpen.forEach(id => { const b = card.querySelector(`[data-show="${id}"]`); if (b) b.click(); });
+      const again = card.querySelector(`[data-tick="${id}"]`);
+      if (again) again.focus({preventScroll: true});
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message);
+    }
+  });
+})();
+</script>
 {% endblock %}
