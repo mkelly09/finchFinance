@@ -982,3 +982,42 @@ a.ui-month-arrow:hover, .ui-month-name:hover { background: var(--ui-page); }
     .ui-fund-line-to { grid-column: 1 / -1; grid-row: 3; }
     .ui-fund-line-amount { grid-column: 2; grid-row: 1; }
 }
+
+/* ============================================
+   Home: the "Left over" card (FF-42)
+   ============================================ */
+.ui-home-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.ui-home-head .ui-page-title { margin: 0; }
+.ui-home-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 24px; }
+.ui-left-lead { margin: 0; }
+.ui-left-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ui-tag-bad { background: #f6e1de; color: var(--ui-bad); }
+.ui-left-bar { display: flex; gap: 2px; height: 44px; border-radius: 9px; overflow: hidden; margin: 16px 0 10px; background: var(--ui-track); }
+.ui-left-seg { border: 0; padding: 0; cursor: pointer; min-width: 6px; flex: 1 1 0; }
+.ui-left-seg[aria-expanded="true"] { box-shadow: inset 0 -7px 0 var(--ui-ink); }
+.ui-seg-spent { background: var(--ui-home-spent); }
+.ui-seg-to-spend { background: var(--ui-home-to-spend); }
+.ui-seg-set-aside { background: var(--ui-home-set-aside); }
+.ui-seg-to-set-aside { background: var(--ui-home-to-set-aside); }
+.ui-seg-left-over { background: var(--ui-home-left-over); }
+.ui-seg-money-in { background: transparent; }
+.ui-left-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.ui-left-key {
+    font: inherit; color: inherit; background: none; border: 1px solid transparent; border-radius: 9px;
+    min-height: 44px; padding: 6px 10px; display: flex; align-items: center; gap: 9px; cursor: pointer; text-align: left;
+}
+.ui-left-key:hover { background: var(--ui-hover); }
+.ui-left-key i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.ui-left-key b { margin-left: auto; }
+.ui-left-key[aria-expanded="true"] { background: var(--ui-go-soft); border-color: var(--ui-go); }
+.ui-left-list-title { display: flex; justify-content: space-between; gap: 12px; margin: 0; }
+.ui-left-list > p { margin: 4px 0 10px; }
+.ui-left-list .ui-row:first-of-type { border-top: 1px solid var(--ui-line); }
+.ui-left-total { font-weight: 700; border-top: 2px solid var(--ui-ink) !important; }
+@media (max-width: 900px) {
+    .ui-home-top { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+    .ui-left-keys { grid-template-columns: 1fr; }
+    .ui-big { font-size: 46px; }
+}

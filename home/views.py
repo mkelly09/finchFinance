@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import bucket_funding
+from . import bucket_funding, home_card
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -770,6 +770,9 @@ def category_progress(request):
         ).values('category_id').annotate(total=Sum('amount'))
     }
 
+    # The lists behind each part of the top card (home/home_card.py, FF-42), gathered with the totals.
+    card = home_card.Collector(first_day)
+
     # ========= EXPENSE PROGRESS =========
     expense_summaries = []
     total_expenses_actual = Decimal("0.00")
@@ -791,6 +794,7 @@ def category_progress(request):
                 total_expenses_actual += cash_flow_spent
                 if cash_flow_spent < monthly_limit:
                     total_expenses_remaining += (monthly_limit - cash_flow_spent)
+                card.category(snap.category, monthly_limit, cash_flow_spent, wf_funded)
             expense_summaries.append({
                 "name": snap.category.name,
                 "target": monthly_limit,
@@ -819,6 +823,7 @@ def category_progress(request):
                 total_expenses_actual += cash_flow_spent
                 if cash_flow_spent < category.monthly_limit:
                     total_expenses_remaining += (category.monthly_limit - cash_flow_spent)
+                card.category(category, category.monthly_limit, cash_flow_spent, wf_funded)
             else:
                 if total_spent < category.monthly_limit:
                     pass  # Don't add to total_expenses_remaining
@@ -850,6 +855,7 @@ def category_progress(request):
                 total_income_actual += total_received
                 if target > 0 and total_received < target:
                     total_income_remaining += (target - total_received)
+                card.income(snap.income_category, target, total_received)
             income_summaries.append({
                 "id": snap.income_category.id,
                 "name": snap.income_category.name,
@@ -871,6 +877,7 @@ def category_progress(request):
                 total_income_actual += total_received
                 if target > 0 and total_received < target:
                     total_income_remaining += (target - total_received)
+                card.income(inc_cat, target, total_received)
             percent_received = (total_received / target * 100) if target > 0 else 0
             income_summaries.append({
                 "id": inc_cat.id,
@@ -947,6 +954,7 @@ def category_progress(request):
         # Calculate remaining planned contributions
         remaining_contrib = bucket_month.to_fund(monthly_target)
         total_withholding_remaining += remaining_contrib
+        card.bucket(bucket, monthly_target, contrib, remaining_contrib)
 
         # Progress bar is based on monthly contributions vs monthly_target
         percent = (contrib / monthly_target) * Decimal("100")
@@ -1001,6 +1009,11 @@ def category_progress(request):
         health_class = "secondary"
         health_icon = "➖"
 
+    card.jenna(jenna_transfers, jenna_remaining)
+    card_parts = card.parts(
+        money_in=total_projected_income, spent=total_expenses_actual, to_spend=total_expenses_remaining,
+        set_aside=total_withholding_actual, to_set_aside=total_withholding_remaining, left_over=cash_flow_balance)
+
     # Filter summaries to pinned categories if the user has any pinned
     from .models import UserProfile
     show_all = request.GET.get("show_all") == "1"
@@ -1044,6 +1057,12 @@ def category_progress(request):
         "health_status": health_status,
         "health_class": health_class,
         "health_icon": health_icon,
+        # The top card (FF-42)
+        "card_parts": card_parts,
+        "card_bar": [p for p in card_parts if p.key != "money-in"],
+        "card_open": "to-spend",
+        "card_past": last_day < today,
+        "card_month_name": MONTHS_FULL[month - 1],
     }
     return render(request, "category_progress.html", context)
 

@@ -1,0 +1,103 @@
+"""
+Home's top card (FF-42): the lists behind each part of "Left over".
+
+category_progress (home/views.py) works out the totals, as before. While it does, it hands each category,
+income category and bucket that counts to a Collector, so every list here adds up to its total. It does so
+before pinned categories are filtered out, so pins never shorten a list.
+"""
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from django.urls import reverse
+
+from home.templatetags.finance_filters import format_money
+
+ZERO = Decimal("0.00")
+
+
+@dataclass
+class Line:
+    name: str
+    detail: str
+    amount: Decimal
+    url: str = ""
+
+
+@dataclass
+class Part:
+    key: str
+    label: str
+    total: Decimal
+    note: str
+    lines: list = field(default_factory=list)
+    signed: bool = False  # Left over: lines are added and taken away
+
+
+class Collector:
+    def __init__(self, month):
+        self.month = f"{month:%Y-%m}"
+        self.spent, self.to_spend, self.set_aside, self.to_set_aside = [], [], [], []
+        self.received, self.expected = [], []
+
+    def _url(self, name, *args):
+        return reverse(name, args=args) + f"?month={self.month}"
+
+    def category(self, category, limit, spent, from_buckets=ZERO):
+        """A spending category as the totals count it: Business Expense and bucket-paid spending left out."""
+        limit = limit or ZERO
+        url = self._url("category_expense_list", category.name)
+        if spent:
+            detail = f"of {format_money(limit)}" if limit > 0 else "No limit set"
+            if from_buckets:
+                detail += f", and {format_money(from_buckets)} paid from a bucket, not counted"
+            self.spent.append(Line(category.name, detail, spent, url))
+        if spent < limit:
+            detail = f"{format_money(spent)} spent of {format_money(limit)}" if spent else f"Nothing spent of {format_money(limit)}"
+            self.to_spend.append(Line(category.name, detail, limit - spent, url))
+
+    def income(self, income_category, target, received):
+        url = self._url("income_category_income_list", income_category.id)
+        if received:
+            self.received.append(Line(income_category.name, "Received", received, url))
+        if target > 0 and received < target:
+            detail = f"{format_money(received)} of {format_money(target)} in" if received else "Expected, not in yet"
+            self.expected.append(Line(income_category.name, detail, target - received, url))
+
+    def jenna(self, received, expected):
+        if received:
+            self.received.append(Line("Jenna’s share", "Transfers from Jenna", received))
+        if expected:
+            self.expected.append(Line("Jenna’s share", "Expected, not in yet", expected))
+
+    def bucket(self, bucket, monthly_target, deposited, to_fund):
+        url = self._url("withholding_category_detail", bucket.id)
+        if deposited:
+            detail = "Fully funded" if deposited >= monthly_target else f"of {format_money(monthly_target)}"
+            self.set_aside.append(Line(bucket.name, detail, deposited, url))
+        if to_fund > 0:
+            detail = f"{format_money(deposited)} already in" if deposited > 0 else "Nothing in yet"
+            self.to_set_aside.append(Line(bucket.name, detail, to_fund, url))
+
+    def parts(self, money_in, spent, to_spend, set_aside, to_set_aside, left_over):
+        """The six parts, each with its list. The totals are the view's own, unchanged."""
+        biggest = lambda lines: sorted(lines, key=lambda l: (-l.amount, l.name.lower()))
+        return [
+            Part("spent", "Spent", spent,
+                 "Spending this month in categories with a limit, biggest first. Business Expense and bills paid "
+                 "from a bucket are left out.", biggest(self.spent)),
+            Part("to-spend", "Left to spend", to_spend,
+                 "What each category's limit still allows this month.", biggest(self.to_spend)),
+            Part("set-aside", "Set aside", set_aside,
+                 "Money already moved into buckets this month.", sorted(self.set_aside, key=lambda l: l.name.lower())),
+            Part("to-set-aside", "Still to set aside", to_set_aside,
+                 "What each bucket still needs this month.", biggest(self.to_set_aside)),
+            Part("left-over", "Left over", left_over, "How the number is worked out.", [
+                Line("Money in this month", "Received and still expected", money_in),
+                Line("Spent", "", -spent),
+                Line("Left to spend", "", -to_spend),
+                Line("Set aside", "", -set_aside),
+                Line("Still to set aside", "", -to_set_aside),
+            ], signed=True),
+            Part("money-in", "Money in this month", money_in,
+                 "What has come in, then what is still expected.", biggest(self.received) + biggest(self.expected)),
+        ]
