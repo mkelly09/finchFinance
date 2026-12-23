@@ -189,13 +189,27 @@ class Command(BaseCommand):
         except Exception as error:
             return [f"{prefix} | ERROR | {type(error).__name__}: {error}"]
         lines = []
-        for account in context.get("accounts", []):
-            for field in ("total_bucket_balance", "total_month_contrib", "total_month_payout"):
-                lines.append(f"{prefix} | {account.name}.{field} | {number(getattr(account, field, None))}")
-            for bucket in account.withholding_categories.all():
-                for field in ("derived_balance", "month_contrib", "month_payout", "month_net", "remaining_to_target"):
-                    lines.append(f"{prefix} | {account.name}/{bucket.name}.{field} | "
-                                 f"{number(getattr(bucket, field, None))}")
+        # FF-44: the page shows rows (home/bucket_funding.py); the lines keep their old names so files compare.
+        rows = sorted(context.get("with_goal", []) + context.get("without_goal", []),
+                      key=lambda r: (r.bucket.account.name, r.bucket.name))
+        accounts = {}
+        for r in rows:
+            accounts.setdefault(r.bucket.account.name, []).append(r)
+        for name, account_rows in accounts.items():
+            totals = {"total_bucket_balance": sum(r.balance for r in account_rows),
+                      "total_month_contrib": sum(r.deposited for r in account_rows),
+                      "total_month_payout": sum(r.paid_out for r in account_rows)}
+            for field, value in totals.items():
+                lines.append(f"{prefix} | {name}.{field} | {number(value)}")
+            for r in account_rows:
+                values = {"derived_balance": r.balance, "month_contrib": r.deposited, "month_payout": r.paid_out,
+                          "month_net": r.deposited - r.paid_out,
+                          "remaining_to_target": (r.goal - r.balance) if r.has_goal else None}
+                for field, value in values.items():
+                    lines.append(f"{prefix} | {name}/{r.bucket.name}.{field} | {number(value)}")
+        lines.append(f"{prefix} | still to fund | {number(context.get('to_fund_total'))}")
+        for r in context.get("to_fund", []):
+            lines.append(f"{prefix} | still to fund/{r.bucket.name} | {number(r.to_fund)}")
         return lines
 
     def closes(self):

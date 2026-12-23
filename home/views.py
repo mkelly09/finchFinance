@@ -3,6 +3,7 @@ import io
 import re
 import json
 import calendar
+import uuid
 from calendar import monthrange
 from collections import defaultdict
 from datetime import datetime, date, timedelta
@@ -28,8 +29,9 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from .templatetags.finance_filters import format_day, format_money
-from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
+from . import bucket_funding
+from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
+from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
 from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
 from .forms import TransactionForm, CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
@@ -4600,97 +4602,94 @@ def withholding_overview(request):
     # Determine selected month
     today = date.today()
     month_start = months.selected(request)
+    month_name = MONTHS_FULL[month_start.month - 1]
+    closed = locked_close_for(month_start) is not None
 
-    _, last_day = monthrange(month_start.year, month_start.month)
-    month_end = date(month_start.year, month_start.month, last_day)
+    if request.method == "POST" and request.POST.get("action") == "fund_buckets":
+        return _fund_buckets(request, month_start, closed)
 
-    selected_month = month_start.strftime("%Y-%m")
-    selected_month_display = month_start.strftime("%B %Y")
+    accounts = list(BankAccount.objects.filter(is_withholding_account=True, is_active=True).order_by("name"))
+    all_buckets = list(
+        WithholdingCategory.objects.filter(account__in=accounts).select_related("account").order_by("name"))
+    bucket_rows = bucket_funding.rows(all_buckets, month_start, today)
 
-    # Get withholding accounts and their buckets
-    accounts = (
-        BankAccount.objects
-        .filter(is_withholding_account=True, is_active=True)
-        .prefetch_related("withholding_categories")
-        .order_by("name")
-    )
+    # Header: money in buckets, and money in each account that isn't in a bucket
+    in_buckets = sum((r.balance for r in bucket_rows), Decimal("0.00"))
+    by_account = {}
+    for r in bucket_rows:
+        by_account[r.bucket.account_id] = by_account.get(r.bucket.account_id, Decimal("0.00")) + r.balance
+    not_assigned = [(a, (a.current_balance or Decimal("0.00")) - by_account.get(a.id, Decimal("0.00")))
+                    for a in accounts]
+    not_assigned = [(a, gap) for a, gap in not_assigned if abs(gap) >= 1]
 
-    # Collect bucket IDs
-    bucket_ids = []
-    for account in accounts:
-        for bucket in account.withholding_categories.all():
-            if bucket.id is not None:
-                bucket_ids.append(bucket.id)
-
-    # Get withholding accounts for the modal dropdown
-    withholding_accounts = BankAccount.objects.filter(
-        is_withholding_account=True,
-        is_active=True
-    ).order_by("name")
-
-    if not bucket_ids:
-        return render(
-            request,
-            "withholding_overview.html",
-            {
-                "accounts": accounts,
-                "selected_month": selected_month,
-                "selected_month_display": selected_month_display,
-                "withholding_accounts": withholding_accounts,
-                "all_buckets": WithholdingCategory.objects.select_related("account").order_by("account__name", "name"),
-                "today": today,
-            },
-        )
-
-    # Balance today and this month's activity per bucket, from home/buckets.py (FF-14).
-    bucket_months = bucket_money.month_summary(
-        [b for account in accounts for b in account.withholding_categories.all()], month_start, month_end)
-
-    # Build per-bucket summaries and attach them to bucket objects
-    for account in accounts:
-        account_total_balance = Decimal("0.00")
-        account_month_contrib = Decimal("0.00")
-        account_month_payout = Decimal("0.00")
-
-        for bucket in account.withholding_categories.all():
-            bucket_month = bucket_months[bucket.id]
-            balance = bucket_month.balance
-            month_contrib = bucket_month.deposited
-            month_payout = bucket_month.paid_out
-
-            # Attach to bucket instance for template
-            bucket.derived_balance = balance
-            bucket.month_contrib = month_contrib
-            bucket.month_payout = month_payout
-            bucket.month_net = month_contrib - month_payout
-            # Remaining to target, shown only when the bucket has one
-            bucket.remaining_to_target = bucket_month.remaining_to_target if bucket.target_amount else None
-
-            # Accumulate per-account
-            account_total_balance += balance
-            account_month_contrib += month_contrib
-            account_month_payout += month_payout
-
-        account.total_bucket_balance = account_total_balance
-        account.total_month_contrib = account_month_contrib
-        account.total_month_payout = account_month_payout
-
-    all_buckets = WithholdingCategory.objects.select_related("account").order_by(
-        "account__name", "name"
-    )
+    to_fund = [r for r in bucket_rows if r.to_fund > 0]
+    funded = [r for r in bucket_rows if r.month_met]
+    with_goal = [r for r in bucket_rows if r.has_goal]
+    without_goal = [r for r in bucket_rows if not r.has_goal]
+    source = bucket_funding.last_source_account()
+    fund_token = uuid.uuid4().hex
+    request.session.setdefault("bucket_fund_tokens", [])
+    request.session["bucket_fund_tokens"] = (request.session["bucket_fund_tokens"] + [fund_token])[-20:]
 
     return render(
         request,
         "withholding_overview.html",
         {
-            "accounts": accounts,
-            "selected_month": selected_month,
-            "selected_month_display": selected_month_display,
-            "withholding_accounts": withholding_accounts,
-            "all_buckets": all_buckets,
+            "selected_month": month_start.strftime("%Y-%m"),
+            "selected_month_display": month_start.strftime("%B %Y"),
+            "month_name": month_name,
+            "closed": closed,
+            "in_buckets": in_buckets,
+            "not_assigned": not_assigned,
+            "to_fund": to_fund,
+            "to_fund_total": sum((r.to_fund for r in to_fund), Decimal("0.00")),
+            "funded": funded,
+            "with_goal": with_goal,
+            "without_goal": without_goal,
+            "source_accounts": bucket_funding.source_accounts(),
+            "source_account": source,
+            "fund_token": fund_token,
+            "funding_date": bucket_funding.funding_date(month_start, today),
+            "withholding_accounts": accounts,
+            "all_buckets": sorted(all_buckets, key=lambda b: (b.account.name, b.name)),
             "today": today,
         },
     )
+
+
+def _fund_buckets(request, month_start, closed):
+    """FF-44 "Fund these": one transfer per ticked bucket, all or none, once per page load."""
+    back = reverse("withholding_overview") + f"?month={month_start:%Y-%m}"
+    token = request.POST.get("fund_token", "")
+    unused = request.session.get("bucket_fund_tokens", [])
+    if token not in unused:
+        messages.info(request, "Those buckets were already funded; nothing new was recorded.")
+        return redirect(back)
+    request.session["bucket_fund_tokens"] = [t for t in unused if t != token]  # a second click finds it gone
+    if closed:
+        messages.error(request, f"{month_start:%B %Y} is closed, so nothing was recorded.")
+        return redirect(back)
+
+    try:
+        from_account = BankAccount.objects.filter(
+            pk=request.POST.get("from_account") or 0, is_withholding_account=False).first()
+        items = []
+        for bucket in WithholdingCategory.objects.filter(
+                pk__in=request.POST.getlist("fund"), account__is_withholding_account=True).select_related("account"):
+            items.append((bucket, bucket_funding.parse_amount(request.POST.get(f"amount_{bucket.pk}", ""))))
+        items.sort(key=lambda item: item[0].name)
+        transfers = bucket_funding.fund(from_account, items, bucket_funding.funding_date(month_start))
+    except (bucket_funding.FundingError, MonthLockedError) as error:
+        request.session["bucket_fund_tokens"] = unused  # nothing was recorded: the same form may try again
+        messages.error(request, f"Nothing was recorded: {error}")
+        return redirect(back)
+
+    total = sum((t.amount for t in transfers), Decimal("0.00"))
+    count = len(transfers)
+    messages.success(request, (
+        f"Recorded {count} transfer{'s' if count != 1 else ''}, {format_money(total)}, from {from_account.name}. "
+        f"This only records them in Finch: remember to move the money at the bank."))
+    return redirect(back)
 
 
 

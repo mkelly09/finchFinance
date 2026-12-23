@@ -1,485 +1,216 @@
 {% extends 'base.html' %}
 {% load month_picker %}
-{% load static finance_filters humanize %}
-
+{% load finance_filters %}
+{% comment %}
+  Buckets page (FF-44, design docs/ui/ff-44-bucket-bars.html): what's still to fund this month with one-click funding,
+  then progress to each goal. Figures come from home/bucket_funding.py.
+{% endcomment %}
+{% block body_attrs %} class="ui-body"{% endblock %}
 {% block content %}
-<style>
-  .withholding-container {
-    max-width: 1400px;
-    margin: 0 auto;
-  }
+<div class="ui ui-buckets">
 
-  .account-card {
-    border-radius: 12px;
-    border: none;
-    padding: 0;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    background-color: #fff;
-    margin-bottom: 24px;
-    overflow: hidden;
-  }
-
-  .account-header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    padding: 20px 24px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-
-  .account-name {
-    font-size: 1.3rem;
-    font-weight: 600;
-    margin-bottom: 4px;
-  }
-
-  .account-meta {
-    color: rgba(255,255,255,0.9);
-    font-size: 0.95rem;
-  }
-
-  .account-summary {
-    display: flex;
-    gap: 32px;
-    flex-wrap: wrap;
-  }
-
-  .summary-metric {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .summary-label {
-    font-size: 0.85rem;
-    opacity: 0.9;
-    margin-bottom: 4px;
-  }
-
-  .summary-value {
-    font-size: 1.2rem;
-    font-weight: 700;
-  }
-
-  .buckets-table {
-    margin: 0;
-  }
-
-  .buckets-table th {
-    background-color: #f8f9fa;
-    border-bottom: 2px solid #dee2e6;
-    font-weight: 600;
-    color: #495057;
-    text-transform: uppercase;
-    font-size: 0.8rem;
-    letter-spacing: 0.5px;
-    padding: 12px 16px;
-  }
-
-  .buckets-table tbody tr {
-    transition: background-color 0.2s ease;
-  }
-
-  .buckets-table tbody tr:hover {
-    background-color: #f8f9fa;
-  }
-
-  .buckets-table td {
-    padding: 14px 16px;
-    vertical-align: middle;
-  }
-
-  a.bucket-link {
-    text-decoration: none;
-    font-weight: 500;
-    color: #0d6efd;
-    font-size: 0.95rem;
-  }
-
-  a.bucket-link:hover {
-    text-decoration: underline;
-  }
-
-  .progress-mini {
-    height: 6px;
-    border-radius: 3px;
-    background-color: #e9ecef;
-    margin-top: 6px;
-    overflow: hidden;
-  }
-
-  .progress-mini-bar {
-    height: 100%;
-    border-radius: 3px;
-    transition: width 0.3s ease;
-  }
-
-  .badge-target {
-    background-color: #e7f3ff;
-    color: #0066cc;
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 0.85rem;
-    font-weight: 500;
-  }
-
-  .text-muted-custom {
-    color: #6c757d;
-    font-size: 0.9rem;
-  }
-
-  .month-activity {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .activity-in {
-    color: #198754;
-    font-weight: 500;
-  }
-
-  .activity-out {
-    color: #dc3545;
-    font-weight: 500;
-  }
-
-  .header-controls {
-    background: white;
-    padding: 20px 24px;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    margin-bottom: 24px;
-  }
-</style>
-
-<div class="withholding-container mt-4">
-  <div class="row align-items-end mb-4">
-    <div class="col-lg-7">
-      <h1 class="mb-2">🏦 Withholding Buckets</h1>
-      <p class="text-muted mb-0">
-        Track your savings and future expense buckets. Balances are calculated from actual money movement
-        (transfers and expenses). Activity shown for <strong>{{ selected_month_display }}</strong>.
+  <div class="ui-buckets-head">
+    <div>
+      <h1 class="ui-page-title">Buckets</h1>
+      <p class="ui-soft">
+        {{ in_buckets|money0 }} in buckets{% for account, gap in not_assigned %}{% if gap > 0 %}, {{ gap|money0 }} of {{ account.name }} not assigned{% else %}, {{ account.name }} is {{ gap|abs|money0 }} short of its buckets{% endif %}{% endfor %}
       </p>
     </div>
-    <div class="col-lg-2 mt-3 mt-lg-0 d-flex flex-column gap-2">
-      <button type="button" class="btn btn-success w-100" onclick="openNewBucketModal()">
-        + New Bucket
-      </button>
-      <button type="button" class="btn btn-outline-primary w-100" onclick="openBucketTransferModal()">
-        ⇄ Transfer Funds
-      </button>
-    </div>
-    <div class="col-lg-3 mt-3 mt-lg-0">
-      <div class="header-controls">
-        {% month_picker selected_month %}
-      </div>
-    </div>
+    {% month_picker selected_month %}
   </div>
 
-  {% if accounts %}
-    {% for account in accounts %}
-      <div class="account-card">
-        <div class="account-header">
-          <div>
-            <div class="account-name">{{ account.name }}</div>
-            <div class="account-meta">
-              {{ account.institution }}
-              {% if account.account_number_last4 %}
-                &nbsp;·&nbsp;•••• {{ account.account_number_last4 }}
-              {% endif %}
-            </div>
-          </div>
-          <div class="account-summary">
-            <div class="summary-metric">
-              <div class="summary-label">Account Balance</div>
-              <div class="summary-value">
-                {% if account.current_balance %}
-                  {{ account.current_balance|money }}
-                {% else %}
-                  $0.00
-                {% endif %}
-              </div>
-            </div>
-            <div class="summary-metric">
-              <div class="summary-label">In Buckets</div>
-              <div class="summary-value">{{ account.total_bucket_balance|default_if_none:0|money }}</div>
-            </div>
-            <div class="summary-metric">
-              <div class="summary-label">This Month</div>
-              <div class="summary-value" style="font-size: 1rem;">
-                <span style="color: #a8f5d0;">{{ account.total_month_contrib|default_if_none:0|money:"+" }}</span>
-                &nbsp;/&nbsp;
-                <span style="color: #ffb3ba;">{{ account.total_month_payout|default_if_none:0|negate|money }}</span>
-              </div>
-            </div>
-          </div>
+  {# ---------------- Still to fund ---------------- #}
+  <section class="ui-card ui-fund" aria-labelledby="fund-title">
+    {% if to_fund %}
+      <form method="post" id="fund-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="fund_buckets">
+        <input type="hidden" name="month" value="{{ selected_month }}">
+        <input type="hidden" name="fund_token" value="{{ fund_token }}">
+        <div class="ui-fund-top">
+          <h2 class="ui-section-title" id="fund-title">Still to fund in {{ month_name }}: {{ to_fund_total|money0 }}</h2>
+          {% if not closed %}
+            <button type="submit" class="ui-btn ui-btn-go" data-fund-button>Fund these {{ to_fund|length }}, {{ to_fund_total|money0 }}</button>
+          {% endif %}
         </div>
-
-        {% if account.withholding_categories.all %}
-          <div class="table-responsive">
-          <table class="table buckets-table table-sm align-middle mb-0">
-            <thead>
-              <tr>
-                <th style="width: 25%;">Bucket Name</th>
-                <th class="text-end" style="width: 12%;">Balance</th>
-                <th class="text-end" style="width: 12%;">Monthly Target</th>
-                <th class="text-end" style="width: 15%;">
-                  This Month
-                  <div style="font-size: 0.75rem; text-transform: none; font-weight: normal; opacity: 0.8;">
-                    (in / out)
-                  </div>
-                </th>
-                <th class="text-end" style="width: 12%;">Goal Target</th>
-                <th class="text-end" style="width: 12%;">Remaining</th>
-                <th class="text-end" style="width: 12%;">Next Due</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for bucket in account.withholding_categories.all %}
-                <tr>
-                  <td>
-                    <a class="bucket-link" href="{% url 'withholding_category_detail' bucket.pk %}">
-                      {{ bucket.name }}
-                    </a>
-                    {% if bucket.monthly_target %}
-                      {% widthratio bucket.month_contrib 1 bucket.monthly_target as percent %}
-                      <div class="progress-mini">
-                        <div class="progress-mini-bar" style="width: {% if percent > 100 %}100{% else %}{{ percent }}{% endif %}%;
-                          background-color: {% if percent >= 100 %}#198754{% elif percent >= 75 %}#20c997{% elif percent >= 50 %}#0dcaf0{% elif percent >= 25 %}#ffc107{% else %}#dc3545{% endif %};"></div>
-                      </div>
-                    {% endif %}
-                  </td>
-                  <td class="text-end">
-                    <strong>{{ bucket.derived_balance|money }}</strong>
-                  </td>
-                  <td class="text-end">
-                    {% if bucket.monthly_target %}
-                      <span class="badge-target">{{ bucket.monthly_target|money }}</span>
-                    {% else %}
-                      <span class="text-muted-custom">Not set</span>
-                    {% endif %}
-                  </td>
-                  <td class="text-end">
-                    {% if bucket.month_contrib or bucket.month_payout %}
-                      <div class="month-activity">
-                        <span class="activity-in">{{ bucket.month_contrib|money:"+" }}</span>
-                        <span class="activity-out">{{ bucket.month_payout|negate|money }}</span>
-                      </div>
-                    {% else %}
-                      <span class="text-muted-custom">No activity</span>
-                    {% endif %}
-                  </td>
-                  <td class="text-end">
-                    {% if bucket.target_amount %}
-                      {{ bucket.target_amount|money }}
-                    {% else %}
-                      <span class="text-muted-custom">Not set</span>
-                    {% endif %}
-                  </td>
-                  <td class="text-end">
-                    {% if bucket.remaining_to_target is not None %}
-                      {% if bucket.remaining_to_target > 0 %}
-                        <span style="color: #0dcaf0; font-weight: 500;">{{ bucket.remaining_to_target|money }}</span>
-                      {% else %}
-                        <span style="color: #198754; font-weight: 500;">✓ Met</span>
-                      {% endif %}
-                    {% else %}
-                      <span class="text-muted-custom">—</span>
-                    {% endif %}
-                  </td>
-                  <td class="text-end">
-                    {% if bucket.next_due_date %}
-                      <span style="font-size: 0.9rem;">{{ bucket.next_due_date|day }}</span>
-                    {% else %}
-                      <span class="text-muted-custom">Not set</span>
-                    {% endif %}
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-          </div>
+        {% if closed %}
+          <p class="ui-soft ui-small">{{ selected_month_display }} is closed, so nothing can be funded here.</p>
         {% else %}
-          <div style="padding: 24px;">
-            <p class="text-muted mb-0">No buckets defined for this account yet.</p>
+          <div class="ui-fund-from">
+            <label for="fund-from">From</label>
+            <select name="from_account" id="fund-from" required>
+              {% if not source_account %}<option value="">Pick an account…</option>{% endif %}
+              {% for account in source_accounts %}
+                <option value="{{ account.pk }}"{% if account == source_account %} selected{% endif %}>{{ account.name }}</option>
+              {% endfor %}
+            </select>
+            <span class="ui-soft ui-small">dated {{ funding_date|day }}. This records the transfers here only: move the money at the bank too.</span>
           </div>
         {% endif %}
-      </div>
-    {% endfor %}
-  {% else %}
-    <div class="alert alert-info">
-      <strong>No withholding accounts configured yet.</strong>
-      <p class="mb-0 mt-2">Withholding accounts help you set aside money for future expenses like taxes, insurance, and savings goals.</p>
+        <div class="ui-fund-list">
+          {% for r in to_fund %}
+            <div class="ui-row ui-fund-row">
+              {% if not closed %}
+                <input type="checkbox" name="fund" value="{{ r.bucket.pk }}" id="fund-{{ r.bucket.pk }}" checked data-fund-tick>
+              {% endif %}
+              <label class="ui-row-main" for="fund-{{ r.bucket.pk }}">{{ r.bucket.name }}
+                {% if r.past_due %}<span class="ui-row-detail ui-bad">Was due {{ r.due_text }}</span>
+                {% elif r.deposited > 0 %}<span class="ui-row-detail">{{ r.deposited|money0 }} of {{ r.monthly_target|money0 }} so far</span>{% endif %}
+              </label>
+              {% if closed %}
+                <span class="ui-row-amount">{{ r.to_fund|money0 }}</span>
+              {% else %}
+                <span class="ui-soft" aria-hidden="true">$</span>
+                <input type="text" inputmode="decimal" class="ui-fund-amount" name="amount_{{ r.bucket.pk }}"
+                       value="{{ r.to_fund|floatformat:'-2' }}" aria-label="Amount for {{ r.bucket.name }}" data-fund-amount>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </form>
+    {% else %}
+      <h2 class="ui-section-title" id="fund-title">Every bucket with a monthly amount is funded for {{ month_name }}.</h2>
+    {% endif %}
+    {% if funded %}
+      <p class="ui-fund-done ui-soft">{{ funded|length }} funded: {% for r in funded %}{{ r.bucket.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+  </section>
+
+  {# ---------------- Goals ---------------- #}
+  {% if with_goal %}
+    <div class="ui-legend ui-soft ui-small" aria-hidden="true">
+      <span><i class="ui-legend-before"></i>Saved before {{ month_name }}</span>
+      <span><i class="ui-legend-added"></i>Added in {{ month_name }}</span>
+      <span><i class="ui-legend-togo"></i>Still to go</span>
     </div>
+    <section class="ui-card ui-goals" aria-label="Buckets with a total goal">
+      <div class="ui-goal-head ui-soft ui-small"><span>With a total goal</span><span>Progress to total goal</span><span>This month</span></div>
+      {% for r in with_goal %}
+        <div class="ui-goal-row">
+          <a class="ui-goal-name" href="{% url 'withholding_category_detail' r.bucket.pk %}">{{ r.bucket.name }}</a>
+          <div class="ui-goal-progress">
+            <div class="ui-bar" role="img" aria-label="{{ r.balance|money0 }} of {{ r.goal|money0 }}, {{ r.percent }}%">
+              <span class="{% if r.past_due %}ui-bar-bad{% endif %}" style="width: {{ r.bar_before }}%"></span>{% if r.bar_added %}<span class="ui-bar-new" style="width: {{ r.bar_added }}%"></span>{% endif %}
+            </div>
+            <div class="ui-goal-labels ui-small">
+              <span>{{ r.balance|money0 }} of {{ r.goal|money0 }}</span>
+              {% if r.goal_reached %}<span class="ui-good">Goal reached{% if r.extra >= 1 %}, {{ r.extra|money0 }} extra{% endif %}</span>
+              {% elif r.past_due %}<span class="ui-bad">Was due {{ r.due_text }}, {{ r.to_go|money0 }} to go</span>
+              {% else %}<span class="ui-soft">{{ r.percent }}%, {{ r.to_go|money0 }} to go</span>{% endif %}
+            </div>
+          </div>
+          {% include "parts/bucket_month.html" %}
+        </div>
+      {% endfor %}
+    </section>
   {% endif %}
 
-  <div class="mt-4">
-    <a class="btn btn-outline-secondary" href="{% url 'dashboard' %}?month={{ selected_month }}">
-      ← Back to Dashboard
-    </a>
+  {% if without_goal %}
+    <section class="ui-card ui-goals ui-nogoal" aria-label="Buckets with no total goal">
+      <div class="ui-goal-head ui-soft ui-small"><span>No total goal</span><span>Saved so far</span><span>This month</span></div>
+      {% for r in without_goal %}
+        <div class="ui-goal-row">
+          <a class="ui-goal-name" href="{% url 'withholding_category_detail' r.bucket.pk %}">{{ r.bucket.name }}</a>
+          <div class="ui-goal-progress ui-nogoal-saved">
+            <span class="ui-num">{{ r.balance|money0 }}</span>
+            {% if r.past_due %}<span class="ui-bad ui-small">Was due {{ r.due_text }}</span>{% endif %}
+          </div>
+          {% include "parts/bucket_month.html" %}
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if not with_goal and not without_goal %}
+    <section class="ui-card"><p class="ui-soft" style="margin:0">No buckets yet. Add one below.</p></section>
+  {% endif %}
+
+  <div class="ui-btns ui-buckets-tools">
+    {% if withholding_accounts %}<button type="button" class="ui-btn" data-ui-open="new-bucket">New bucket</button>{% endif %}
+    {% if all_buckets|length > 1 %}<button type="button" class="ui-btn" data-ui-open="move-money">Move money between buckets</button>{% endif %}
   </div>
-</div>
 
-<!-- Backdrop -->
-<div id="modalBackdrop" style="
-  display:none; position:fixed; top:0; left:0; width:100%; height:100%;
-  background-color:rgba(0,0,0,0.5); z-index:999;">
-</div>
-
-<!-- New Bucket Modal -->
-<div id="newBucketModal" style="
-  display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%);
-  background:white; padding:30px; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.3);
-  z-index:1000; width:600px; max-width:90%;">
-  <h3 class="mb-4">Create New Withholding Bucket</h3>
-  <form method="post" id="new-bucket-form">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="create_bucket" />
-
-    <div class="mb-3">
-      <label for="bucket-account" class="form-label">Withholding Account <span class="text-danger">*</span></label>
-      <select class="form-select" name="account" id="bucket-account" required>
-        <option value="">Select an account...</option>
-        {% for account in withholding_accounts %}
-          <option value="{{ account.id }}">{{ account.name }} ({{ account.institution }})</option>
-        {% endfor %}
+  {# ---------------- Pop-ups ---------------- #}
+  <dialog class="ui-dialog" id="new-bucket" aria-labelledby="new-bucket-title">
+    <h2 id="new-bucket-title">New bucket</h2>
+    <form method="post" class="ui-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create_bucket">
+      <label for="bucket-name">Name</label>
+      <input type="text" name="name" id="bucket-name" required placeholder="Property tax, Vacation…">
+      <label for="bucket-account">Account it's kept in</label>
+      <select name="account" id="bucket-account" required>
+        {% for account in withholding_accounts %}<option value="{{ account.id }}">{{ account.name }}</option>{% endfor %}
       </select>
-      <div class="form-text">Which withholding account should this bucket belong to?</div>
-    </div>
-
-    <div class="mb-3">
-      <label for="bucket-name" class="form-label">Bucket Name <span class="text-danger">*</span></label>
-      <input type="text" class="form-control" name="name" id="bucket-name" required
-             placeholder="e.g., Property Tax, Insurance, Emergency Fund">
-      <div class="form-text">A descriptive name for this savings bucket</div>
-    </div>
-
-    <div class="row">
-      <div class="col-md-6 mb-3">
-        <label for="bucket-monthly-target" class="form-label">Monthly Target</label>
-        <input type="number" step="0.01" class="form-control" name="monthly_target" id="bucket-monthly-target"
-               placeholder="0.00">
-        <div class="form-text">How much to contribute monthly (optional)</div>
+      <div class="ui-form-pair">
+        <div><label for="bucket-monthly-target">Each month (optional)</label>
+          <input type="number" step="0.01" min="0" name="monthly_target" id="bucket-monthly-target" placeholder="0"></div>
+        <div><label for="bucket-target-amount">Total goal (optional)</label>
+          <input type="number" step="0.01" min="0" name="target_amount" id="bucket-target-amount" placeholder="0"></div>
       </div>
-
-      <div class="col-md-6 mb-3">
-        <label for="bucket-target-amount" class="form-label">Goal Target</label>
-        <input type="number" step="0.01" class="form-control" name="target_amount" id="bucket-target-amount"
-               placeholder="0.00">
-        <div class="form-text">Total amount goal (optional)</div>
+      <label for="bucket-next-due">Next due (optional)</label>
+      <input type="date" name="next_due_date" id="bucket-next-due">
+      <div class="ui-btns">
+        <button type="submit" class="ui-btn ui-btn-go">Add bucket</button>
+        <button type="button" class="ui-btn" data-ui-close>Cancel</button>
       </div>
-    </div>
+    </form>
+  </dialog>
 
-    <div class="mb-4">
-      <label for="bucket-next-due" class="form-label">Next Due Date</label>
-      <input type="date" class="form-control" name="next_due_date" id="bucket-next-due">
-      <div class="form-text">When is this expense next due? (optional)</div>
-    </div>
-
-    <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary" onclick="closeNewBucketModal()">Cancel</button>
-      <button type="submit" class="btn btn-success">Create Bucket</button>
-    </div>
-  </form>
-</div>
-
-<!-- Bucket Transfer Modal -->
-<div id="bucketTransferModal" style="
-  display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%);
-  background:white; padding:30px; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.3);
-  z-index:1000; width:560px; max-width:90%;">
-  <h3 class="mb-1">Transfer Between Buckets</h3>
-  <p class="text-muted mb-4" style="font-size:0.9rem;">Move funds from one withholding bucket to another. This creates a negative transaction on the source and a positive one on the destination.</p>
-  <form method="post" action="{% url 'withholding_bucket_transfer' %}">
-    {% csrf_token %}
-
-    <div class="mb-3">
-      <label for="bt-from-bucket" class="form-label">From Bucket <span class="text-danger">*</span></label>
-      <select class="form-select" name="from_bucket" id="bt-from-bucket" required>
-        <option value="">Select source bucket…</option>
-        {% for bucket in all_buckets %}
-          <option value="{{ bucket.id }}">{{ bucket.account.name }} — {{ bucket.name }}</option>
-        {% endfor %}
+  <dialog class="ui-dialog" id="move-money" aria-labelledby="move-money-title">
+    <h2 id="move-money-title">Move money between buckets</h2>
+    <form method="post" action="{% url 'withholding_bucket_transfer' %}" class="ui-form">
+      {% csrf_token %}
+      <label for="bt-from-bucket">From</label>
+      <select name="from_bucket" id="bt-from-bucket" required>
+        <option value="">Pick a bucket…</option>
+        {% for bucket in all_buckets %}<option value="{{ bucket.id }}">{{ bucket.name }} ({{ bucket.account.name }})</option>{% endfor %}
       </select>
-    </div>
-
-    <div class="mb-3">
-      <label for="bt-to-bucket" class="form-label">To Bucket <span class="text-danger">*</span></label>
-      <select class="form-select" name="to_bucket" id="bt-to-bucket" required>
-        <option value="">Select destination bucket…</option>
-        {% for bucket in all_buckets %}
-          <option value="{{ bucket.id }}">{{ bucket.account.name }} — {{ bucket.name }}</option>
-        {% endfor %}
+      <label for="bt-to-bucket">To</label>
+      <select name="to_bucket" id="bt-to-bucket" required>
+        <option value="">Pick a bucket…</option>
+        {% for bucket in all_buckets %}<option value="{{ bucket.id }}">{{ bucket.name }} ({{ bucket.account.name }})</option>{% endfor %}
       </select>
-    </div>
-
-    <div class="row mb-3">
-      <div class="col-md-6">
-        <label for="bt-amount" class="form-label">Amount <span class="text-danger">*</span></label>
-        <input type="number" step="0.01" min="0.01" class="form-control" name="amount" id="bt-amount" placeholder="0.00" required>
+      <div class="ui-form-pair">
+        <div><label for="bt-amount">Amount</label>
+          <input type="number" step="0.01" min="0.01" name="amount" id="bt-amount" required></div>
+        <div><label for="bt-date">Date</label>
+          <input type="date" name="date" id="bt-date" value="{{ today|date:'Y-m-d' }}"></div>
       </div>
-      <div class="col-md-6">
-        <label for="bt-date" class="form-label">Date</label>
-        <input type="date" class="form-control" name="date" id="bt-date" value="{{ today|date:'Y-m-d' }}">
+      <label for="bt-note">Note (optional)</label>
+      <input type="text" name="note" id="bt-note">
+      <div class="ui-btns">
+        <button type="submit" class="ui-btn ui-btn-go">Move money</button>
+        <button type="button" class="ui-btn" data-ui-close>Cancel</button>
       </div>
-    </div>
-
-    <div class="mb-4">
-      <label for="bt-note" class="form-label">Note (optional)</label>
-      <input type="text" class="form-control" name="note" id="bt-note" placeholder="e.g. Rebalancing buckets">
-    </div>
-
-    <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary" onclick="closeBucketTransferModal()">Cancel</button>
-      <button type="submit" class="btn btn-primary">Transfer Funds</button>
-    </div>
-  </form>
+    </form>
+  </dialog>
 </div>
 
 <script>
-  function openNewBucketModal() {
-    document.getElementById('modalBackdrop').style.display = 'block';
-    document.getElementById('newBucketModal').style.display = 'block';
-  }
+(function () {
+  document.querySelectorAll("[data-ui-open]").forEach(b => b.addEventListener("click", () =>
+    document.getElementById(b.dataset.uiOpen).showModal()));
+  document.querySelectorAll("[data-ui-close]").forEach(b => b.addEventListener("click", () => b.closest("dialog").close()));
 
-  function closeNewBucketModal() {
-    document.getElementById('modalBackdrop').style.display = 'none';
-    document.getElementById('newBucketModal').style.display = 'none';
-    document.getElementById('new-bucket-form').reset();
-  }
-
-  function openBucketTransferModal() {
-    // Set today's date as default
-    const today = new Date().toISOString().split('T')[0];
-    const dateEl = document.getElementById('bt-date');
-    if (dateEl && !dateEl.value) dateEl.value = today;
-
-    document.getElementById('modalBackdrop').style.display = 'block';
-    document.getElementById('bucketTransferModal').style.display = 'block';
-  }
-
-  function closeBucketTransferModal() {
-    document.getElementById('modalBackdrop').style.display = 'none';
-    document.getElementById('bucketTransferModal').style.display = 'none';
-  }
-
-  // ESC key closes all modals
-  document.addEventListener('keydown', function(event) {
-    if (event.key === 'Escape') {
-      closeNewBucketModal();
-      closeBucketTransferModal();
-    }
-  });
-
-  // Backdrop click closes all modals
-  const backdropEl = document.getElementById('modalBackdrop');
-  if (backdropEl) {
-    backdropEl.addEventListener('click', function() {
-      closeNewBucketModal();
-      closeBucketTransferModal();
+  const form = document.getElementById("fund-form");
+  const button = form && form.querySelector("[data-fund-button]");
+  if (!button) return;
+  const money = n => "$" + Math.round(n).toLocaleString("en-CA");
+  const update = () => {
+    let count = 0, total = 0;
+    form.querySelectorAll(".ui-fund-row").forEach(row => {
+      const tick = row.querySelector("[data-fund-tick]"), amount = row.querySelector("[data-fund-amount]");
+      amount.disabled = !tick.checked;
+      if (tick.checked) { count += 1; total += parseFloat(amount.value.replace(/[$,\s]/g, "")) || 0; }
     });
-  }
+    button.textContent = count ? `Fund ${count === 1 ? "this 1" : "these " + count}, ${money(total)}` : "Tick a bucket to fund";
+    button.disabled = count === 0;
+  };
+  form.addEventListener("input", update);
+  form.addEventListener("change", update);
+  form.addEventListener("submit", () => { setTimeout(() => { button.disabled = true; button.textContent = "Recording…"; }, 0); });
+  update();
+})();
 </script>
-
 {% endblock %}

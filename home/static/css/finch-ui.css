@@ -898,3 +898,66 @@ a.ui-month-arrow:hover, .ui-month-name:hover { background: var(--ui-page); }
     .ui-month-name { flex: 1; }
     .ui-month-pick { left: 0; right: auto; width: 100%; }
 }
+
+/* ----- Buckets page (FF-44) ----- */
+.ui-buckets { max-width: 1160px; margin: 0 auto; padding: 24px 0 60px; }
+.ui-buckets > * + * { margin-top: 14px; }
+.ui-buckets-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ui-buckets-head .ui-page-title { margin-bottom: 2px; }
+.ui-buckets-head p { margin: 0; }
+.ui-fund-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ui-fund-top .ui-section-title { margin: 0; }
+.ui-fund-from { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; }
+.ui-fund-from label { font-weight: 600; }
+.ui select, .ui input[type=text], .ui input[type=number], .ui input[type=date] {
+    min-height: 44px; padding: 0 10px; border: 1px solid var(--ui-edge); border-radius: 8px;
+    background: var(--ui-card); color: var(--ui-ink); font: 16px var(--ui-font);
+}
+.ui-fund-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; margin-top: 8px; }
+.ui-fund-list .ui-row:first-child { border-top: 1px solid var(--ui-line); }
+.ui-fund-list .ui-row:nth-child(2) { border-top: 1px solid var(--ui-line); }
+.ui-fund-row input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--ui-go); flex: none; margin: 0 4px; }
+.ui-fund-row label { cursor: pointer; }
+.ui-fund-amount { width: 132px; text-align: right; font-variant-numeric: tabular-nums; }
+.ui-fund-amount:disabled { opacity: .45; }
+.ui-fund-done { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--ui-line); }
+.ui-legend { display: flex; gap: 22px; flex-wrap: wrap; align-items: center; }
+.ui-legend span { display: inline-flex; align-items: center; gap: 8px; }
+.ui-legend i { display: inline-block; width: 34px; height: 10px; border-radius: 5px; }
+.ui-legend-before { background: var(--ui-go); }
+.ui-legend-added { background: var(--ui-new); }
+.ui-legend-togo { background: var(--ui-track); border: 1px solid var(--ui-line); }
+.ui-goal-head, .ui-goal-row { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr minmax(150px, .8fr); gap: 16px; align-items: center; }
+.ui-goal-head { padding-bottom: 8px; font-weight: 600; }
+.ui-goal-head span:last-child, .ui-goal-month { text-align: right; }
+.ui-goal-row { border-top: 1px solid var(--ui-line); padding: 12px 0; min-height: 56px; }
+.ui-goal-name { font-weight: 600; color: var(--ui-ink) !important; text-decoration: none; }
+.ui-goal-name:hover { text-decoration: underline; }
+.ui-goal-labels { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+.ui-goal-month { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ui-nogoal-saved { display: flex; justify-content: space-between; gap: 8px; }
+.ui-buckets-tools { margin-top: 18px; }
+.ui-form { display: flex; flex-direction: column; gap: 4px; }
+.ui-form label { font-weight: 600; font-size: 14px; margin-top: 8px; }
+.ui-form-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ui-form-pair input { width: 100%; }
+@media (max-width: 760px) {
+    .ui-buckets { padding: 16px 12px 48px; }
+    .ui-buckets-head > .ui-month { width: 100%; }
+    .ui-fund-top .ui-btn-go { width: 100%; order: 2; }
+    .ui-fund-list { grid-template-columns: 1fr; }
+    .ui-fund-list .ui-row:nth-child(2) { border-top: 1px solid var(--ui-line); }
+    .ui-goal-head { display: none; }
+    .ui-goal-row { grid-template-columns: 1fr auto; gap: 6px 12px; }
+    .ui-goal-progress { grid-column: 1 / -1; grid-row: 2; }
+    .ui-goal-month { grid-column: 2; grid-row: 1; }
+}
+.ui-buckets-head { flex-wrap: nowrap; }
+.ui-buckets-head > div:first-child { flex: 1; min-width: 0; }
+.ui-buckets-head > .ui-month { flex: none; }
+.ui-row-detail.ui-bad { color: var(--ui-bad); font-weight: 600; }
+.ui-goal-month .ui-soft { font-weight: 400; }
+@media (max-width: 760px) {
+    .ui-buckets-head { flex-wrap: wrap; }
+    .ui-fund-amount { width: 96px; }
+}

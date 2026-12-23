@@ -1,0 +1,7 @@
+{# FF-44: a bucket's "This month" on the Buckets page. Needs r (a bucket_funding.BucketRow). #}
+{% load finance_filters %}
+<div class="ui-goal-month">
+  {% if not r.has_monthly %}<span class="ui-soft">No monthly amount</span>
+  {% elif r.month_met %}<span class="ui-good"><span aria-hidden="true">✓</span> {{ r.deposited|money0 }}</span>
+  {% else %}<span class="ui-warn">{{ r.deposited|money0 }} of {{ r.monthly_target|money0 }}</span>{% endif %}
+</div>
