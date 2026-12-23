@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-53: close the month</title>
+<!-- Design reference for FF-53. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+button{font:inherit;color:inherit;cursor:pointer}main{max-width:900px;margin:auto;padding:20px 16px;display:grid;gap:14px}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:24px;margin:0}h2{font-size:18px;margin:0 0 8px}
+.st{display:flex;gap:8px;list-style:none;margin:0;padding:0;flex-wrap:wrap}.st li{padding:9px 16px;border-radius:9px;color:#54646a;font-weight:500}.st .on{background:#dcebe5;color:#17503f;font-weight:600}
+.ck{display:flex;justify-content:space-between;align-items:center;gap:14px;border-top:1px solid #dde4e1;padding:11px 0}.ck b{font-weight:600}.ck>div{flex:1}.b2{flex:none;min-height:44px;padding:0 16px;border:1px solid #b9c6c0;border-radius:9px;background:#fdfefe;white-space:nowrap}
+.ok{color:#1f6f5c;font-weight:600}.good{margin:0;padding:10px 0;border-top:1px solid #dde4e1}.good:last-child{padding-bottom:0}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.go{min-height:46px;padding:0 20px;border:0;border-radius:9px;background:#1f6f5c;color:#fdfefe;font-weight:600}.soft{color:#54646a;font-size:14px}
+@media(max-width:600px){.go{width:100%}.st li{padding:9px 11px}}
+</style></head><body>
+<main><div class="head"><h1>Close December 2026</h1><ol class="st"><li class="on" aria-current="step">1. Check</li><li>2. Totals and balances</li><li>3. Lock</li></ol></div><section class="card"><h2>6 things to look at</h2><div class="ck"><div><b>$1,200 of pay hasn’t arrived</b><small>$2,500 of $3,700 received</small></div><button class="b2">Add income</button></div><div class="ck"><div><b>4 buckets not funded, $1,800</b><small>3 are done</small></div><button class="b2">Fund buckets</button></div><div class="ck"><div><b>5 rental expenses without a receipt</b><small>Power Co, Heating Co, Internet Co and 2 more</small></div><button class="b2">Add receipts</button></div><div class="ck"><div><b>3 Miscellaneous items over $100</b><small>$540: hotel, cash withdrawal, e-transfer</small></div><button class="b2">Sort them</button></div><div class="ck"><div><b>2 categories over limit, $47</b><small>Subscriptions $40, Rental internet $7</small></div><button class="b2">Look</button></div><div class="ck"><div><b>1 possible duplicate</b><small>Corner Grocer, $84.12, twice on Dec 9</small></div><button class="b2">Compare</button></div></section><section class="card"><h2>Already fine</h2><p class="good"><span class="ok">✓</span> Every expense has a category</p><p class="good"><span class="ok">✓</span> Account balances match the bank</p></section><div class="foot"><span class="soft">You can close with things still open. They are noted on the closed month.</span><button class="go">Continue to totals</button></div></main>
+</body></html>

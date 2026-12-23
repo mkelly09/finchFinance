@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-61 Property page</title>
+<!-- Design reference for FF-61. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+
+main{max-width:960px;margin:0 auto;padding:22px 24px 30px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}h1{font-size:24px;margin:0}h2{font-size:18px;margin:0}
+.seg{display:inline-flex;background:#e3eae7;border-radius:10px;padding:3px}
+.seg button{border:0;background:none;font:500 15px Inter,system-ui,sans-serif;color:#1d2a2f;min-height:38px;padding:0 15px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fdfefe;font-weight:600;box-shadow:0 1px 2px #1d2a2f26}
+select{font:500 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 10px;border:1px solid #c5d0cb;border-radius:10px;background:#fdfefe;color:#1d2a2f}
+.card{margin-top:14px}.big{font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.w{display:grid;grid-template-columns:170px 1fr 110px;gap:16px;align-items:center;width:100%;min-height:50px;border:0;border-top:1px solid #dde4e1;background:none;color:inherit;font:600 16px Inter,system-ui,sans-serif;text-align:left;padding:0;font-variant-numeric:tabular-nums}
+button.w{cursor:pointer}button.w:hover span{text-decoration:underline}.w:first-child{border-top:0}.w b{text-align:right}.t{position:relative;height:18px}.t i{position:absolute;height:18px;border-radius:3px}.t u{position:absolute;top:-16px;bottom:-16px;width:1px;background:#54646a}
+.in{padding:0 0 10px 18px}.r{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-top:1px solid #eaefec;font-size:15px;font-variant-numeric:tabular-nums}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.three b{font-size:20px}
+@media(max-width:640px){main{padding:16px 14px}.card{padding:12px 14px}.w{grid-template-columns:1fr auto;gap:6px 12px;padding:10px 0}.t{grid-column:1/-1;grid-row:2}.t u{top:-3px;bottom:-3px}.big{font-size:34px}.three{gap:8px}.three .card{padding:10px}.three b{font-size:16px}}
+</style></head><body>
+<main>
+<div class="top"><div class="seg" id="p"></div><select aria-label="Year"><option>2026 so far</option><option>2025</option></select></div>
+<div class="top" style="margin-top:18px"><div><small id="lab" style="font-size:15px"></small><div class="big" id="big"></div><small id="sub" style="font-size:15px"></small></div>
+<div class="seg" id="tab"><button data-t="cash">Cash</button><button data-t="tax">Tax</button><button data-t="mort">Mortgage</button></div></div>
+<div id="c"></div></main>
+<script>
+// Made-up figures. One-time costs are expenses ticked "One-time cost"; the tick only changes where they show.
+const P=[{n:'Lakeside',v:385000,vd:'Jun 2025',m:239902,rate:'3.40%',pay:'$1,740 a month',
+ rent:[['Upper unit',18600],['Lower unit',14400]],run:[['Property tax',4210],['Heat',1930],['Insurance',1815],['Power',1640],['Repairs',1205],['Snow removal',780]],mort:[['Interest',7610],['Principal',9790]],one:[['New windows','Paid from the Lakeside windows bucket',12500]]},
+ {n:'Maple Street',home:1,v:520000,vd:'Mar 2025',m:302496,rate:'3.90%',pay:'$985 every two weeks',
+ rent:[['Basement',12100]],run:[['Property tax',3890],['Power',3120],['Heat',2240],['Insurance',1960],['Internet',1150]],mort:[['Interest',10890],['Principal',11780]],one:[]}];
+let p=0,t='cash',o='';
+const q=s=>document.getElementById(s),sum=a=>a.reduce((x,r)=>x+r.at(-1),0),$=v=>(v<0?'\u2212':'')+'$'+Math.abs(Math.round(v)).toLocaleString('en-CA');
+const list=a=>'<div class="in">'+a.map(r=>`<div class="r"><span>${r[0]}</span><b>${$(r.at(-1))}</b></div>`).join('')+'</div>';
+function draw(){const x=P[p],R=sum(x.rent),C=sum(x.run),G=sum(x.mort),L=R-C-G;
+ q('p').innerHTML=P.map((y,i)=>`<button data-p="${i}" aria-pressed="${i==p}">${y.n}</button>`).join('');document.querySelectorAll('#tab button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t==t));
+ q('lab').textContent=x.n+(L>=0?' paid for itself, with this left over':x.home?' cost you this, after rent':' needed this from you');q('big').textContent=$(Math.abs(L));
+ q('sub').textContent=`Rent covered ${Math.round(R/(C+G)*100)}% of running costs and the mortgage.`;
+ const lo=Math.min(0,L),hi=Math.max(R,0),X=v=>(v-lo)/(hi-lo)*100,bar=(a,b,c)=>`<div class="t"><i style="left:${X(Math.min(a,b))}%;width:${Math.abs(b-a)/(hi-lo)*100}%;background:${c}"></i>${lo<0?`<u style="left:${X(0)}%"></u>`:''}</div>`;
+ const row=(k,n,a,b,c,v,d)=>`<button class="w" data-o="${k}" aria-expanded="${o==k}"><span>${n}</span>${bar(a,b,c)}<b>${v}</b></button>`+(o==k?list(d):'');
+ q('c').innerHTML=t=='cash'?`<section class="card" style="padding:4px 20px">${row('r','Rent',0,R,'#1f6f5c',$(R),x.rent)}${row('c','Running costs',R,R-C,'#8aa39b',$(-C),x.run)}${row('m','Mortgage',R-C,L,'#8aa39b',$(-G),x.mort)}<div class="w"><span>${L>=0?'Left over':'From you'}</span>${bar(0,L,'#e5b53a')}<b>${(L>0?'+':'')+$(L)}</b></div></section>`
+  +x.one.map(a=>`<section class="card"><div class="top"><div><b>One-time: ${a[0].toLowerCase()}</b><small>${a[1]}, so shown apart</small></div><b>${$(-a[2])}</b></div></section>`).join('')
+  +`<div class="three">${[['Value, '+x.vd,x.v],['Mortgage',x.m],['Yours',x.v-x.m]].map(a=>`<section class="card"><small>${a[0]}</small><b>${$(a[1])}</b></section>`).join('')}</div>`
+ :t=='mort'?`<section class="card"><h2>Mortgage</h2>${[['Balance',$(x.m)],['Rate',x.rate],['Payment',x.pay],['Paid down this year',$(x.mort[1][1])],['Interest this year',$(x.mort[0][1])]].map(a=>`<div class="r"><span>${a[0]}</span><b>${a[1]}</b></div>`).join('')}<small style="padding-top:8px">Today's balance graph, payments and yearly history go below.</small></section>`
+ :`<section class="card"><h2>Tax</h2><small style="padding-top:8px;font-size:15px">Today's tax summary goes here unchanged: CRA categories, the business, personal and rental split, missing receipts and the export. One-time costs count here as usual, and mortgage principal does not.</small></section>`}
+document.onclick=e=>{const d=e.target.closest('button')?.dataset;if(!d)return;if(d.p){p=+d.p;o=''}else if(d.t){t=d.t;o=''}else if(d.o)o=o==d.o?'':d.o;draw()};
+draw();
+</script>
+</body></html>

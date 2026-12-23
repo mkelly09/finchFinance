@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-45: phone transaction list</title>
+<!-- Design reference for FF-45. All names and numbers are made up. See STYLE.md. Phone width only: view at 390px. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+main{max-width:390px;padding:16px}
+h1{font-size:20px;margin:0 0 10px}h1:not(:first-child){margin-top:22px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:4px 16px}
+h2{font-size:13px;font-weight:600;color:#54646a;margin:0;padding:12px 0 2px}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 0;border:0;border-bottom:1px solid #dde4e1;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.row:last-child{border-bottom:0}
+.row:focus-visible{outline:3px solid #1f6f5c}
+.l{flex:1}.l b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+.a{flex:none;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.in{color:#1f6f5c}
+</style></head><body><main>
+<h1>Activity</h1>
+<section class="card">
+<h2>Wed, Dec 16</h2>
+<button class="row"><span class="l"><b>Corner Grocer</b><small>Groceries</small></span><span class="a">−$37.48</span></button>
+<button class="row"><span class="l"><b>Online Shop</b><small>Miscellaneous</small></span><span class="a">−$14.69</span></button>
+<h2>Tue, Dec 15</h2>
+<button class="row"><span class="l"><b>Pay</b><small>Chequing</small></span><span class="a in">+$4,000.00</span></button>
+<button class="row"><span class="l"><b>Animal clinic</b><small>Dog · from bucket</small></span><span class="a">−$180.00</span></button>
+<button class="row"><span class="l"><b>Heating company</b><small>Home heat</small></span><span class="a">−$166.55</span></button>
+<h2>Mon, Dec 14</h2>
+<button class="row"><span class="l"><b>Cash withdrawal</b><small>Miscellaneous</small></span><span class="a">−$60.00</span></button>
+<h2>Sat, Dec 12</h2>
+<button class="row"><span class="l"><b>A very long vendor name that has to be shortened to fit</b><small>Gas</small></span><span class="a">−$70.23</span></button>
+<h2>Tue, Dec 1</h2>
+<button class="row"><span class="l"><b>Chequing to Savings</b><small>Transfer · Property tax bucket</small></span><span class="a">$400.00</span></button>
+<button class="row"><span class="l"><b>Rent, main unit</b><small>Chequing</small></span><span class="a in">+$1,800.00</span></button>
+</section>
+<h1>Account page: same rows, with the balance</h1>
+<section class="card">
+<h2>Tue, Dec 15</h2>
+<button class="row"><span class="l"><b>Pay</b><small>Income</small></span><span class="a in">+$4,000.00<small>Balance $8,120.45</small></span></button>
+<button class="row"><span class="l"><b>Animal clinic</b><small>Dog</small></span><span class="a">−$180.00<small>Balance $4,120.45</small></span></button>
+<h2>Mon, Dec 14</h2>
+<button class="row"><span class="l"><b>Cash withdrawal</b><small>Miscellaneous</small></span><span class="a">−$60.00<small>Balance $4,300.45</small></span></button>
+</section>
+</main></body></html>

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-48: import review</title>
+<!-- Design reference for FF-48. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+main{max-width:860px;padding:20px 16px;display:grid;gap:14px}button{font:inherit;color:inherit;cursor:pointer}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:24px;margin:0}h2{font-size:18px;margin:0 0 6px}
+.go{min-height:46px;padding:0 20px;border:0;border-radius:9px;background:#1f6f5c;color:#fdfefe;font-weight:600}.warn{color:#8a5a00}
+.item{border-top:1px solid #dde4e1;padding:8px 0}.top{display:grid;grid-template-columns:230px 1fr auto;gap:14px;align-items:center}
+.name{border:0;background:none;padding:4px 0;min-height:44px;text-align:left}.name b{display:block;font-weight:600;overflow-wrap:anywhere}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;padding:0 15px;border:1px solid #b9c6c0;border-radius:22px;background:#fdfefe}.chip.on{background:#dcebe5;border-color:#1f6f5c;color:#17503f;font-weight:600}
+.amt{font-variant-numeric:tabular-nums;font-weight:600}
+.edit{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#eef2f0;border-radius:10px;padding:14px;margin:8px 0}.edit label{font-size:13px;color:#54646a}.edit input{width:100%;min-height:44px;font:inherit;font-size:16px;border:1px solid #b9c6c0;border-radius:8px;padding:0 10px;background:#fdfefe;color:#1d2a2f}
+.acts{grid-column:1/-1;display:flex;gap:10px}.b2{min-height:44px;padding:0 16px;border:1px solid #b9c6c0;border-radius:9px;background:#fdfefe}
+.link{border:0;background:none;color:#1f6f5c;text-decoration:underline;min-height:44px}.skip{display:flex;justify-content:space-between;align-items:center;padding:6px 20px}
+@media(max-width:600px){.top{grid-template-columns:1fr auto}.chips{grid-column:1/-1;grid-row:2}.edit{grid-template-columns:1fr 1fr}.go{width:100%}}
+</style></head><body>
+<main>
+<div class="head"><div><h1>Import: Visa</h1><small>13 rows read, 4 are new</small></div><button class="go">Import 4 transactions</button></div>
+<section class="card"><h2 class="warn">Needs you (2)</h2><div class="item"><div class="top"><button class="name" aria-expanded="false"><b>CORNER GROCER 123</b><small>Dec 20</small></button><div class="chips"><button class="chip" aria-pressed="false">Groceries</button><button class="chip" aria-pressed="false">Restaurants</button><button class="chip" aria-pressed="false">Other…</button></div><b class="amt">$84.12</b></div></div><div class="item"><div class="top"><button class="name" aria-expanded="true"><b>ANIMALCLINICSERV</b><small>Dec 20</small></button><div class="chips"><button class="chip" aria-pressed="false">Dog</button><button class="chip" aria-pressed="false">Golf</button><button class="chip" aria-pressed="false">Other…</button></div><b class="amt">$146.90</b></div><div class="edit"><label>Type<input value="Expense"></label><label>Date<input value="Dec 20"></label><label>Vendor<input value="ANIMALCLINICSERV"></label><label>Amount<input value="146.90"></label><label>Rental unit<input value="None"></label><label>Bucket<input value="None"></label><div class="acts"><button class="b2">Split</button><button class="b2">Skip this row</button></div></div></div></section>
+<section class="card"><h2>Sorted for you (2)</h2><div class="item"><div class="top"><button class="name" aria-expanded="false"><b>Streaming.com</b><small>Dec 19</small></button><div class="chips"><button class="chip on" aria-pressed="true">Subscriptions</button></div><b class="amt">$22.59</b></div></div><div class="item"><div class="top"><button class="name" aria-expanded="false"><b>PIZZA PLACE</b><small>Dec 18</small></button><div class="chips"><button class="chip on" aria-pressed="true">Restaurants</button></div><b class="amt">$41.30</b></div></div></section>
+<section class="card skip"><span>9 already entered, skipped</span><button class="link">Show</button></section>
+</main>
+</body></html>

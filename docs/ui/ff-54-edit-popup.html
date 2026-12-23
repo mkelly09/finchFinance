@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-54: one edit pop-up</title>
+<!-- Design reference for FF-54. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+button{font:inherit;color:inherit;cursor:pointer}main{max-width:1100px;margin:auto;padding:20px 16px;display:grid;gap:12px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:18px;margin:0;color:#54646a;font-weight:600}.big{font-size:44px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}.btns{display:flex;gap:8px}
+.b2,.go{min-height:44px;padding:0 18px;border-radius:9px;font-weight:600}.b2{border:1px solid #b9c6c0;background:#fdfefe}.go{border:0;background:#1f6f5c;color:#fdfefe}.lk{border:0;background:none;color:#1f6f5c;text-decoration:underline;min-height:44px}.ok{color:#1f6f5c;font-weight:600}.am{color:#8a5a00;font-weight:600}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.chip{min-height:44px;padding:0 15px;border:1px solid #b9c6c0;border-radius:22px;background:#fdfefe}
+input,select{font:inherit;color:inherit;border:1px solid #b9c6c0;border-radius:8px;background:#fdfefe;height:44px;padding:0 12px}.bar input{flex:1 1 240px}input:focus,select:focus{outline:3px solid #a9cbbf}
+.row{display:grid;grid-template-columns:80px 1.3fr 1.3fr 130px 130px 44px;gap:14px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid #dde4e1;min-height:48px;padding:4px 8px;font-variant-numeric:tabular-nums}button.row:hover,.row.hv{background:#e9f2ee}.row.h{border:0;min-height:34px}.h button{border:0;background:none;padding:0;color:#54646a;font-weight:600;font-size:14px;text-align:left;min-height:34px}.n{text-align:right!important}.s{color:#54646a}.row b{font-weight:600}.in{color:#1f6f5c}.ed{color:#1f6f5c;font-size:14px;text-decoration:underline;opacity:0}.row:hover .ed,.hv .ed,.row:focus-visible .ed{opacity:1}
+.nob .bal{display:none}.nob .row{grid-template-columns:80px 1.3fr 1.3fr 130px 44px}
+dialog{border:1px solid #b9c6c0;border-radius:14px;padding:20px;width:560px;max-width:calc(100vw - 24px);background:#fdfefe;color:inherit}dialog::backdrop{background:rgba(29,42,47,.4)}dialog h2{font-size:18px;margin:0 0 14px}.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}.g label,.one{font-size:13px;color:#54646a}.g input,.g select,.one input{display:block;width:100%;margin-top:3px;font-size:16px;color:#1d2a2f}.f{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}.del{border:0;background:none;color:#b3372b;min-height:44px;text-decoration:underline;padding:0}
+.cmp{display:grid;grid-template-columns:1fr auto;gap:8px;margin:16px 0;font-variant-numeric:tabular-nums}.cmp b{text-align:right}
+@media(max-width:600px){.row,.nob .row{grid-template-columns:1fr auto;gap:0 12px;padding:8px 0}.row.h,.ed{display:none}.row .d{grid-row:2;font-size:13px}.row .c{display:none}.row .bal{grid-row:2;grid-column:2;font-size:13px}.btns{width:100%}.btns button{flex:1}.g{grid-template-columns:1fr}}
+main{max-width:1240px;grid-template-columns:repeat(3,1fr);align-items:start}main h1{grid-column:1/-1;font-size:24px;color:#1d2a2f}.pop{padding:20px;border-color:#b9c6c0}.pop h2{font-size:18px;margin:0 0 14px}.lock{background:#eef2f0;border-radius:9px;padding:10px 12px;font-size:14px;margin:0 0 12px}.wide{grid-column:1/-1;max-width:600px}.g input:disabled,.g select:disabled{background:#eef2f0;color:#54646a}
+@media(max-width:900px){main{grid-template-columns:1fr}}</style></head><body>
+<main><h1>One edit pop-up, the same on every page</h1></main><script>const S=(l,...o)=>`<label>${l}<select>${o.map(x=>`<option>${x}`).join('')}</select></label>`,In=(l,v='',x='')=>`<label ${x}>${l}<input value="${v}"></label>`,D8=v=>`<label>Date<input type="date" value="${v}"></label>`,W='style="grid-column:1/-1"',F8='<label>Receipt<input type="file" style="padding:9px"></label>';
+const form=(k,n,a,c,d)=>k=='expense'?In('Vendor',n)+In('Amount',a)+S('Category',c,'Groceries','Restaurants')+D8(d)+S('Account','Chequing','Visa')+S('Pay from bucket','None','Vacation')+S('Rental unit','None','Rental')+F8+In('Location','Ottawa')+In('Note'):k=='income'?S('Source',c,'Pay','Rent')+In('Amount',a)+D8(d)+S('Account','Chequing','Savings')+S('Rental unit','None','Rental')+S('Taxable','Yes','No')+In('Note','',W):S('From','Chequing','Savings')+S('To',n.replace('To ',''),'Chequing')+In('Amount',a)+D8(d)+S('Bucket','None','Vacation')+In('Note')+'<button class="lk" type="button" style="justify-self:start;padding:0">Split between buckets</button>';
+
+const pop=(t,h,x='')=>`<section class="card pop"><h2>${t}</h2>${x}<div class="g">${h}</div><div class="f"><button class="del">Delete</button><span class="btns"><button class="b2">Cancel</button><button class="go">Save</button></span></div></section>`;
+document.querySelector('main').insertAdjacentHTML('beforeend',pop('Edit expense',form('expense','Cash withdrawal','220.00','Miscellaneous','2026-12-14'))+pop('Edit income',form('income','','2500.00','Pay','2026-12-15'))+pop('Edit transfer',form('transfer','To Savings','200.00','','2026-12-14'))+pop('Edit expense',form('expense','Hardware Store','88.15','Rental repairs','2026-11-27'),'<p class="lock">November is closed. You can still change the note and receipt.</p>'));
+const L=document.querySelectorAll('.pop')[3];L.querySelectorAll('label').forEach(l=>{if(!/^(Note|Receipt)/.test(l.textContent.trim()))l.querySelector('input,select').disabled=true});L.querySelector('.del').remove();
+</script>
+</body></html>

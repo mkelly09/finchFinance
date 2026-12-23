@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-59 Category page</title>
+<!-- Design reference for FF-59. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+
+main{max-width:1100px;margin:0 auto;padding:22px 24px 30px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:0}.big{font-size:42px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.seg{display:inline-flex;background:#e3eae7;border-radius:10px;padding:3px}
+.seg button{border:0;background:none;font:500 14px Inter,system-ui,sans-serif;color:#1d2a2f;padding:7px 13px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fdfefe;font-weight:600;box-shadow:0 1px 2px #1d2a2f26}
+.act{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.lnk{border:0;background:none;padding:6px 0;font:600 14px Inter,system-ui,sans-serif;color:#1f6f5c;text-decoration:underline;cursor:pointer}
+.card{margin-top:14px}.hd{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ch{position:relative;margin-top:8px}.ch svg{display:block;width:100%;cursor:pointer}.ch svg:focus-visible{outline:3px solid #1f6f5c;outline-offset:4px}
+.ch text{font:12px Inter,system-ui,sans-serif;fill:#54646a}
+.tip{position:absolute;pointer-events:none;background:#fdfefe;border:1px solid #c5d0cb;border-radius:10px;box-shadow:0 6px 18px #1d2a2f2b;padding:9px 12px;font-size:14px;white-space:nowrap;z-index:3}
+.tip[hidden]{display:none}.tip div{display:flex;justify-content:space-between;gap:18px;font-variant-numeric:tabular-nums}.tip .t{color:#54646a;font-size:13px}
+.v{display:grid;grid-template-columns:230px 1fr 90px 84px;gap:16px;align-items:center;width:100%;min-height:44px;border:0;border-top:1px solid #dde4e1;background:none;color:inherit;font:inherit;text-align:left;padding:8px 0;cursor:pointer;font-variant-numeric:tabular-nums}
+#list>.v:first-child{border-top:0}.v:hover .n{text-decoration:underline}.v .n{font-weight:600;overflow-wrap:anywhere}.v .b{height:14px;border-radius:0 4px 4px 0;background:#1f6f5c}.v b{text-align:right}.v small{text-align:right}
+.in{padding:0 0 12px 18px;font-size:15px}.row{display:flex;gap:16px;padding:7px 0;border-top:1px solid #eaefec;font-variant-numeric:tabular-nums}.row span:first-child{width:64px;color:#54646a}.row b{margin-left:auto}.row:hover{background:#eef2f0}
+.mg{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-top:10px;border-top:1px solid #eaefec;font-size:14px;color:#54646a}
+select{font:14px Inter,system-ui,sans-serif;padding:7px 10px;border:1px solid #c5d0cb;border-radius:8px;background:#fdfefe;color:#1d2a2f}
+@media(max-width:700px){main{padding:16px 14px}.card{padding:14px}.big{font-size:34px}.v{grid-template-columns:1fr auto;gap:4px 12px}.v .n{order:1}.v b{order:2}.v .w{order:3}.v small{order:4}}
+</style></head><body>
+<main>
+<div class="top"><div><h1>Miscellaneous</h1><div class="big" id="tot"></div><small id="sub" style="font-size:15px"></small></div>
+<div class="act"><div class="seg" id="range"><button data-r="ytd" aria-pressed="true">This year</button><button data-r="12" aria-pressed="false">Last 12 months</button><button data-r="2025" aria-pressed="false">2025</button></div><button class="lnk">Set a limit</button></div></div>
+<section class="card"><div class="hd"><h2>Each month</h2><small>Click a month to see only that month</small></div><div class="ch" id="c"></div></section>
+<section class="card"><div class="hd"><h2 id="wt"></h2><button class="lnk" id="clr" hidden>Show the whole period</button></div><div id="list" style="margin-top:8px"></div></section>
+</main>
+<script>
+// Made-up entries: [date, vendor as the bank wrote it, amount, note]
+const D=[['2025-10-07','ONLINE SHOP',61.2],['2025-10-19','HARDWARE STORE #114',212.4],['2025-11-04','ONLINESHOP.CA',88.1],['2025-11-22','GIFT SHOP',140],['2025-11-28','ONLINE SHOP MKTP',119.5],['2025-12-03','ONLINE SHOP',204.3],['2025-12-12','TOY STORE',186.75],['2025-12-19','E-TRANSFER',150,'Holiday party'],
+['2026-01-09','ONLINE SHOP',74.2],['2026-01-20','PHARMACY',38.6],['2026-01-27','HARDWARE STORE #114',126.9],['2026-02-05','ONLINE SHOP MKTP',92.4],['2026-02-14','FLOWER SHOP',85],['2026-02-21','ONLINE SHOP',141.3],
+['2026-03-06','HARDWARE STORE #114',318.2],['2026-03-11','E-TRANSFER',650,'Electrical work'],['2026-03-18','ONLINE SHOP',96.8],['2026-03-30','OPTICIAN',420],['2026-04-04','BIKE SHOP',2480],['2026-04-10','ONLINESHOP.CA',57.9],['2026-04-16','FURNITURE STORE',1350],['2026-04-25','GARDEN CENTRE',310.4],
+['2026-05-02','GARDEN CENTRE',264.1],['2026-05-13','ONLINE SHOP',133.7],['2026-05-23','HARDWARE STORE #87',189.5],['2026-06-03','ONLINE SHOP MKTP',210.2],['2026-06-15','SPORTS STORE',164.9],['2026-06-28','HOTEL',359],['2026-07-08','ONLINE SHOP',78.4],['2026-07-16','E-TRANSFER',300,'Hedge trimming'],['2026-07-24','HARDWARE STORE #114',95.2],
+['2026-08-05','WINDOW BLINDS CO',1006.9],['2026-08-14','ONLINE SHOP',188.6],['2026-08-27','PLUMBER',480.25],['2026-09-03','BIKE SHOP',214],['2026-09-12','ONLINE SHOP MKTP',165.3],['2026-09-20','HARDWARE STORE #87',402.8],['2026-09-26','VET',390.75],
+['2026-10-04','ONLINE SHOP',102.6],['2026-10-11','ONLINESHOP.CA',49.99],['2026-10-17','PHARMACY',44.1],['2026-10-23','HARDWARE STORE #114',233.4],['2026-10-29','FLOWER SHOP',72.5],['2026-11-06','ONLINE SHOP',127.4],['2026-11-14','OPTICIAN',160],['2026-11-21','ONLINE SHOP MKTP',231.8],['2026-11-27','TOY STORE',98.3],['2026-12-02','ONLINE SHOP',64.2],['2026-12-09','E-TRANSFER',185,'Bartender'],['2026-12-14','PHARMACY',21.35]];
+// Step 1, tidy: drop store numbers. Step 2, names merged by hand once and remembered.
+const same={'Online shop mktp':'Online shop','Onlineshop.ca':'Online shop'};
+const tidy=v=>{v=v.replace(/ ?[#*].*$/,'').toLowerCase();return v[0].toUpperCase()+v.slice(1)};
+const vendor=d=>d[1]=='E-TRANSFER'&&d[3]?'E-transfer: '+d[3].toLowerCase():(same[tidy(d[1])]||tidy(d[1]));
+const MN='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '),NOW='2026-12',q=s=>document.getElementById(s);
+const $=v=>'$'+Math.round(v).toLocaleString('en-CA'),$c=v=>'$'+v.toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2}),nm=m=>MN[+m.slice(5)-1]+' '+m.slice(0,4);
+let range='ytd',month='',opened='',all=false;
+const months=()=>{const o=[];for(const y of [2025,2026])for(let i=1;i<13;i++){const m=y+'-'+String(i).padStart(2,'0');if(range=='ytd'?y==2026:range=='2025'?y==2025:m>'2025-12'||m=='2025-12')o.push(m)}return range=='12'?o.slice(-12):o};
+const sum=a=>a.reduce((x,d)=>x+d[2],0),esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const NS='http://www.w3.org/2000/svg',el=(p,t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;p.append(e);return e};
+function draw(){
+ const ms=months(),inR=D.filter(d=>ms.includes(d[0].slice(0,7))),T=ms.map(m=>sum(D.filter(d=>d[0].startsWith(m)))),full=ms.map((m,i)=>[m,T[i]]).filter(x=>x[0]!=NOW&&x[1]>0),avg=full.reduce((a,x)=>a+x[1],0)/full.length;
+ q('tot').textContent=$(sum(inR));q('sub').textContent=(range=='ytd'?'this year so far':range=='12'?'in the last 12 months':'in 2025')+', about '+$(avg)+' in a full month. No limit set.';
+ const box=q('c'),W=box.clientWidth,h=240,l=46,r=100,t=12,b=26,hi=Math.ceil(Math.max(...T)/1000)*1000,Y=v=>t+(hi-v)/hi*(h-t-b),R=W<600?8:r,bw=(W-l-R)/ms.length,X=k=>l+bw*(k+.5);box.replaceChildren();
+ const s=el(box,'svg',{viewBox:`0 0 ${W} ${h}`,height:h,tabindex:0,role:'img','aria-label':'Spending each month. Left and right arrows read a month, Enter picks it.'});
+ const st=[500,1000,2000,5000,10000].find(x=>hi/x<=5);for(let v=0;v<=hi;v+=st){el(s,'line',{x1:l,x2:W-R,y1:Y(v),y2:Y(v),stroke:'#e3e9e6'});el(s,'text',{x:l-8,y:Y(v)+4,'text-anchor':'end'},v?'$'+(v/1000)+'K':'$0')}
+ const w=Math.min(28,bw*.6),bars=ms.map((m,k)=>{const y=Y(T[k]),x=X(k)-w/2,z=Y(0),c=Math.min(4,z-y);el(s,'text',{x:X(k),y:h-7,'text-anchor':'middle'},bw<30&&k%2?'':MN[+m.slice(5)-1]);
+  return el(s,'path',{d:T[k]?`M${x} ${z}V${y+c}q0-${c} ${c}-${c}H${x+w-c}q${c} 0 ${c} ${c}V${z}z`:'',fill:!month||m==month?'#1f6f5c':'#a9cbbf'})});
+ el(s,'line',{x1:l,x2:W-R,y1:Y(avg),y2:Y(avg),stroke:'#54646a','stroke-width':1.5,'stroke-dasharray':'6 4'});if(W>=600){el(s,'text',{x:W-R+8,y:Y(avg)-3},'Average');el(s,'text',{x:W-R+8,y:Y(avg)+13},$(avg))}
+ const tip=document.createElement('div');tip.className='tip';tip.hidden=true;box.append(tip);let cur=-1;
+ const line=(a,v,c)=>{const d=document.createElement('div'),p=document.createElement('span'),e=document.createElement('b');if(c)d.className=c;p.textContent=a;e.textContent=v;d.append(p,e);tip.append(d)};
+ const show=k=>{cur=k;tip.replaceChildren();line(nm(ms[k])+(ms[k]==NOW?', so far':''),'','t');line('Spent',$(T[k]));if(ms[k]!=NOW)line(T[k]>=avg?'Above average by':'Below average by',$(Math.abs(T[k]-avg)),'t');const n=D.filter(d=>d[0].startsWith(ms[k])).length;line('Items',n,'t');tip.hidden=false;const tw=tip.offsetWidth;let x=X(k)+w/2+10;if(x+tw>W)x=X(k)-w/2-10-tw;tip.style.left=Math.max(0,x)+'px';tip.style.top=t+'px'};
+ const hide=()=>{cur=-1;tip.hidden=true},at=e=>Math.max(0,Math.min(ms.length-1,Math.floor((e.clientX-s.getBoundingClientRect().left-l)/bw)));
+ const pick=k=>{month=month==ms[k]?'':ms[k];opened='';all=false;draw()};
+ s.onpointermove=e=>show(at(e));s.onpointerleave=hide;s.onblur=hide;s.onclick=e=>pick(at(e));
+ s.onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();show(Math.max(0,Math.min(ms.length-1,(cur<0?ms.length:cur)+d)))}if(e.key=='Enter'&&cur>=0){pick(cur);q('c').firstChild.focus()}};
+ // vendors
+ const X2=month?inR.filter(d=>d[0].startsWith(month)):inR,G={};X2.forEach(d=>(G[vendor(d)]??=[]).push(d));
+ const V=Object.entries(G).map(([n,a])=>[n,a,sum(a)]).sort((a,b)=>b[2]-a[2]),top=V.length>9&&!all?V.slice(0,8):V,rest=V.slice(top.length);
+ q('wt').textContent='Where it went'+(month?' in '+nm(month):'');q('clr').hidden=!month;
+ q('list').innerHTML=top.map(([n,a,v])=>{const raw=[...new Set(a.map(d=>tidy(d[1])))].filter(x=>x!=n&&!n.startsWith('E-transfer'));
+  return `<button class="v" data-v="${esc(n)}" aria-expanded="${opened==n}"><span class="n">${esc(n)}</span><span class="w"><span class="b" style="display:block;width:${v/V[0][2]*100}%"></span></span><b>${$(v)}</b><small>${a.length} item${a.length>1?'s':''}</small></button>`+(opened==n?`<div class="in">${[...a].reverse().map(d=>`<div class="row"><span>${MN[+d[0].slice(5,7)-1]} ${+d[0].slice(8)}</span><span>${esc(d[3]||tidy(d[1]))}</span><b>${$c(d[2])}</b></div>`).join('')}<div class="mg">${raw.length?'Includes '+raw.map(esc).join(', ')+'. ':''}<label>Same as another vendor? <select data-m="${esc(n)}"><option value="">Choose</option>${V.filter(x=>x[0]!=n).map(x=>`<option>${esc(x[0])}</option>`).join('')}</select></label></div></div>`:'')}).join('')
+  +(rest.length?`<button class="v" data-all="1"><span class="n">${rest.length} more vendors</span><span class="w"></span><b>${$(rest.reduce((a,x)=>a+x[2],0))}</b><small>Show</small></button>`:'');
+}
+q('list').onclick=e=>{if(e.target.closest('[data-all]')){all=true;return draw()}const b=e.target.closest('[data-v]');if(!b)return;const n=b.dataset.v;opened=opened==n?'':n;draw();q('list').querySelector(`[data-v="${CSS.escape(n)}"]`).focus()};
+q('list').onchange=e=>{const n=e.target.dataset.m,to=e.target.value;if(!to)return;for(const k in same)if(same[k]==n)same[k]=to;same[n]=to;opened=to;draw()};
+q('range').onclick=e=>{const b=e.target.closest('button');if(!b)return;range=b.dataset.r;month=opened='';all=false;[...q('range').children].forEach(x=>x.setAttribute('aria-pressed',x==b));draw()};
+q('clr').onclick=()=>{month='';opened='';draw()};draw();addEventListener('resize',draw);
+</script>
+</body></html>

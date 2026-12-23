@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-60 Receipts</title>
+<!-- Design reference for FF-60. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+
+main{max-width:960px;margin:0 auto;padding:22px 24px 30px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}h1{font-size:24px;margin:0}
+button,.bt,select{font:600 15px Inter,system-ui,sans-serif;border-radius:10px;cursor:pointer}
+.bt{min-height:44px;padding:0 16px;border:1px solid #c5d0cb;background:#fdfefe;color:#1d2a2f}.bt.go{background:#1f6f5c;border-color:#1f6f5c;color:#fdfefe}
+.card{margin-top:14px;padding:4px 20px}.g{display:grid;grid-template-columns:1fr 120px 190px;gap:16px;align-items:center;padding:11px 0;border-top:1px solid #dde4e1;font-variant-numeric:tabular-nums}.w:first-child .g{border-top:0}
+.nm{border:0;background:none;text-align:left;padding:4px 0;color:inherit;font-size:16px}.nm:hover span{text-decoration:underline}.g>b{text-align:right}.g .bt{justify-self:end}
+.in{padding:0 0 14px 18px}.r{display:flex;gap:14px;align-items:center;padding:8px 0;border-top:1px solid #eaefec;font-size:15px;font-variant-numeric:tabular-nums}.r span:first-child{width:74px;color:#54646a}.r .e{margin-left:auto}
+.lnk{border:0;background:none;color:#1f6f5c;text-decoration:underline;padding:6px 0;font-size:14px}
+.up{background:#eef2f0;border-radius:12px;padding:14px 16px;margin:0 0 14px}.f{display:grid;grid-template-columns:1fr 250px;gap:14px;align-items:center;padding:7px 0;font-size:15px}.f span{overflow-wrap:anywhere}
+select{font-weight:500;min-height:44px;padding:0 10px;border:1px solid #c5d0cb;background:#fdfefe;color:#1d2a2f;width:100%}.ac{display:flex;gap:10px;margin-top:10px}
+.bar{height:10px;border-radius:5px;background:#dde4e1;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;background:#1f6f5c}
+@media(max-width:640px){main{padding:16px 14px}.card{padding:2px 14px}.g{grid-template-columns:1fr auto;gap:6px 12px}.g .bt{grid-column:1/-1;justify-self:stretch}.f{grid-template-columns:1fr;gap:6px}.in{padding-left:8px}}
+</style></head><body>
+<main>
+<div class="top"><div><h1 id="h"></h1><small id="s" style="font-size:15px"></small></div><button class="bt">Export for accountant</button></div>
+<div class="bar"><i id="b"></i></div><section class="card" id="l"></section><section class="card" id="ok"></section>
+</main><script>
+// Made-up bills. yearly: this biller sends one statement for the whole year.
+const mk=(n,ms,a,d)=>ms.map((m,i)=>({d:[m,d],a:a+((i*37)%23)*1.35,f:''}));
+const R=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+const B=[{n:'Mortgage interest, First Bank',yearly:1,b:mk('',R(1,11),842.1,4)},{n:'Power Co',b:mk('',R(2,10),188.4,9)},{n:'Heating Co',b:mk('',[1,2,3,4,10,11],214.75,16)},{n:'Internet Co',b:mk('',R(4,11),96.05,11)},{n:'City property tax',b:mk('',[3,6],1180.2,20)},{n:'One-time bills',mix:1,b:[{d:[5,12],a:340,v:'Plumber',f:''},{d:[8,3],a:128.6,v:'Hardware Store',f:''},{d:[9,22],a:465,v:'Roofer',f:''}]}];
+const HAD=12,MN='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '),q=s=>document.getElementById(s),c2=v=>'$'+v.toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2}),dt=b=>MN[b.d[0]-1]+' '+b.d[1];
+let open=-1,up=-1;
+const miss=g=>g.b.filter(b=>!b.f),word=(g,k)=>g.yearly?`${k} payment${k>1?'s':''}, one yearly statement`:g.mix?`${k} item${k>1?'s':''} from ${k} vendor${k>1?'s':''}`:`${k} bill${k>1?'s':''}`;
+const files=g=>g.yearly?['mortgage-statement-2026.pdf']:['bill_2026-'+String(miss(g)[0].d[0]).padStart(2,'0')+'.pdf','scan0042.jpg'].slice(0,miss(g).length);
+// A date in the file name picks the bill from that month. No date: you choose.
+const guess=(g,f)=>{if(g.yearly)return 'all';const m=f.match(/2026-(\d\d)/),i=m?g.b.findIndex(b=>!b.f&&b.d[0]==+m[1]):-1;return i<0?'':String(i)};
+function draw(){
+ const left=B.reduce((a,g)=>a+miss(g).length,0),tot=HAD+B.reduce((a,g)=>a+g.b.length,0);
+ q('h').textContent='Lakeside 2026: '+(left?left+' receipts missing':'all receipts are in');q('s').textContent=`${tot-left} of ${tot} expenses have one. Grouped by who sends the bill.`;q('b').style.width=(tot-left)/tot*100+'%';
+ q('l').hidden=!left;q('l').innerHTML=B.map((g,i)=>{const m=miss(g);if(!m.length)return '';
+  return `<div class="w"><div class="g"><button class="nm" data-o="${i}" aria-expanded="${open==i}"><span>${g.n}</span><small>${word(g,m.length)}</small></button><b>${c2(m.reduce((a,b)=>a+b.a,0))}</b><button class="bt ${g.yearly?'go':''}" data-u="${i}">${g.yearly?'Add one file for '+m.length:'Add files'}</button></div>`
+  +(up==i?`<div class="up"><b>Which bill is each file for?</b>${files(g).map((f,k)=>{const s=guess(g,f);return `<label class="f"><span>${f}</span><select data-k="${k}"><option value="">Choose a bill</option><option value="all" ${s=='all'?'selected':''}>All ${m.length} of them</option>${g.b.map((b,j)=>b.f?'':`<option value="${j}" ${s==String(j)?'selected':''}>${dt(b)}, ${c2(b.a)}</option>`).join('')}</select></label>`}).join('')}<div class="ac"><button class="bt go" data-s="${i}">Save</button><button class="bt" data-x="1">Cancel</button></div></div>`:'')
+  +(open==i?`<div class="in">${m.map(b=>`<div class="r"><span>${dt(b)}</span><span>${b.v||g.n.replace(/^.*, /,'')}</span><b class="e">${c2(b.a)}</b></div>`).join('')}</div>`:'')+'</div>'}).join('');
+ const S=B.filter(g=>g.b.some(b=>b.f));q('ok').hidden=!S.length;q('ok').innerHTML=S.map(g=>{const F=[...new Set(g.b.filter(b=>b.f).map(b=>b.f))];return `<div class="w"><div class="g"><div style="padding:4px 0">\u2713 ${g.n}<small>${F.map(f=>f+', covers '+g.b.filter(b=>b.f==f).length).join('; ')}</small></div><b></b><button class="lnk" style="justify-self:end" data-r="${B.indexOf(g)}">Undo</button></div></div>`}).join('')}
+document.onclick=e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+ if(d.o){open=open==d.o?-1:+d.o;up=-1}else if(d.u){up=+d.u;open=-1}else if(d.x)up=-1;else if(d.r)B[d.r].b.forEach(b=>b.f='');
+ else if(d.s){const g=B[d.s],f=files(g);[...document.querySelectorAll('[data-k]')].forEach(s=>{const n=f[s.dataset.k];if(s.value=='all')g.b.forEach(b=>b.f||(b.f=n));else if(s.value!=='')g.b[s.value].f=n});up=-1}else return;draw()};
+draw();
+</script>
+</body></html>

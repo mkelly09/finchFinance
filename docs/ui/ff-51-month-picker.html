@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-51: month picker</title>
+<!-- Design reference for FF-51. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+button{font:inherit;color:inherit;cursor:pointer}
+.mon{position:relative;display:inline-flex;align-items:center;background:#fdfefe;border:1px solid #b9c6c0;border-radius:9px}.mon>button{border:0;background:none;min-width:44px;height:44px;font-size:17px}.mon>.now{font-weight:600;min-width:168px}.mon>button:hover{background:#eef2f0}
+.pick{position:absolute;top:52px;right:0;z-index:5;width:320px;background:#fdfefe;border:1px solid #b9c6c0;border-radius:12px;padding:12px;box-shadow:0 8px 24px rgba(29,42,47,.14)}.pick[hidden]{display:none}
+.yr{display:flex;justify-content:space-between;align-items:center;font-weight:600}.yr button{border:0;background:none;width:44px;height:40px;color:#1f6f5c;font-size:18px}
+.ms{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 8px}.ms button{height:44px;border:1px solid #dde4e1;border-radius:8px;background:#fdfefe}.ms .on{background:#dcebe5;border-color:#1f6f5c;color:#17503f;font-weight:600}.ms button:disabled{color:#9aa8a3;cursor:default}
+.pf{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#54646a}.lk{border:0;background:none;color:#1f6f5c;text-decoration:underline;min-height:44px;padding:0 4px}
+.nav{display:flex;gap:6px;align-items:center;background:#fdfefe;border-bottom:1px solid #dde4e1;padding:8px 20px}.nav strong{margin-right:18px;font-size:18px}.nav a{padding:11px 14px;border-radius:9px;font-weight:500}.nav .on{background:#dcebe5;color:#17503f}
+main{max-width:1100px;margin:auto;padding:20px 16px;min-height:440px}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:24px;margin:0}.card{margin-top:14px;max-width:560px}p{margin:0 0 8px}p:last-child{margin:0}
+@media(max-width:600px){.nav{display:none}.pick{right:auto;left:0}.mon{width:100%}.mon>.now{flex:1}.pick{width:100%}main{min-height:600px}.card{margin-top:350px}}
+</style></head><body>
+<nav class="nav"><strong>Finch Finance</strong><a href="#" class="on">Home</a><a href="#">Activity</a><a href="#">Buckets</a><a href="#">More</a></nav><main><div class="head"><h1 id="t">Home</h1><div class="mon"><button aria-label="Previous month" data-step="-1">‹</button><button class="now" aria-expanded="false" aria-live="polite"></button><button aria-label="Next month" data-step="1">›</button><div class="pick" hidden></div></div></div><section class="card"><p><b id="msg"></b></p><p>Open another page from the menu: the month stays. Arrows change it at once, with no button to press.</p></section></main><script>const msg=document.getElementById("msg");window.onMonth=(y,m)=>msg.textContent="Showing "+N[m]+" "+y+" on "+document.getElementById("t").textContent;
+const N='January February March April May June July August September October November December'.split(' ');
+let Y=2026,M=11,V=2026;const CY=2026,CM=11,mon=document.querySelector('.mon'),pk=mon.querySelector('.pick'),nw=mon.querySelector('.now');
+function drawMon(){nw.textContent=N[M]+' '+Y+' ▾';pk.innerHTML=`<div class="yr"><button data-y="-1" aria-label="Previous year">‹</button>${V}<button data-y="1" aria-label="Next year">›</button></div><div class="ms">${N.map((n,i)=>`<button data-m="${i}" class="${V==Y&&i==M?'on':''}">${n.slice(0,3)}${V<CY||(V==CY&&i<CM)?' ✓':''}</button>`).join('')}</div><div class="pf"><span>✓ closed</span><button class="lk" data-this>This month</button></div>`;window.onMonth&&onMonth(Y,M)}
+function openPick(o){pk.hidden=!o;nw.setAttribute('aria-expanded',o)}
+mon.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(b==nw){V=Y;drawMon();openPick(pk.hidden);return}
+if(d.step){M+=+d.step;if(M<0){M=11;Y--}if(M>11){M=0;Y++}V=Y}else if(d.y)V+=+d.y;else if(d.m){M=+d.m;Y=V;openPick(false)}else{Y=V=CY;M=CM;openPick(false)}drawMon();e.stopPropagation()});
+document.addEventListener('click',e=>{if(!mon.contains(e.target))openPick(false)});document.addEventListener('keydown',e=>{if(e.key=='Escape')openPick(false)});drawMon();
+document.querySelector('.nav').addEventListener('click',e=>{if(e.target.tagName!='A')return;e.preventDefault();document.querySelector('.nav .on').classList.remove('on');e.target.classList.add('on');document.getElementById('t').textContent=e.target.textContent;drawMon()});</script>
+</body></html>
