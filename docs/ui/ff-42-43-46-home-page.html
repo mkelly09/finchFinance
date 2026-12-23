@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-42, FF-43 and FF-46: the whole Home page</title>
+<!-- The whole Home page on desktop once FF-42, FF-43, FF-46, FF-47 and FF-51 are done. All numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#eef2f0;--card:#fdfefe;--ink:#1d2a2f;--soft:#54646a;--line:#dde4e1;--go:#1f6f5c;--on:#dcebe5;--bad:#b3372b;
+--c1:#1f6f5c;--c2:#a9cbbf;--c3:#37566b;--c4:#b7c7d3;--c5:#e5b53a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
+main{max-width:1160px;margin:auto;padding:24px 24px 40px;display:grid;grid-template-columns:1.15fr 1fr;gap:16px;align-items:start}
+.ph{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{margin:0!important}
+.col{display:grid;gap:16px}#panel{margin:0!important}
+nav{background:var(--card);border-bottom:1px solid var(--line)}nav div{max-width:1160px;margin:auto;padding:0 24px;height:60px;display:flex;align-items:center;gap:6px}nav b{margin-right:16px}
+nav a{color:inherit;text-decoration:none;font-weight:500;padding:9px 14px;border-radius:9px}nav a.on{background:var(--on)}nav .add{margin-left:auto;background:var(--go);color:#fdfefe;font-weight:600}
+.pick{display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px}.pick button{font:600 15px Inter,system-ui,sans-serif;color:inherit;border:0;background:none;min-width:44px;min-height:44px;cursor:pointer}
+h2{font-size:18px;margin:0 0 6px}.g a{color:inherit;text-decoration:none}.g a:hover span{text-decoration:underline}.g .row{min-height:46px;padding:4px 0}.g .row span{flex:1}.g .row b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.g .t{flex:1;height:10px;border-radius:5px;background:#e4eae7;overflow:hidden}.g .t i{display:block;height:100%;background:var(--c1)}.g .t .am{background:#d9a21b}.over{color:var(--bad)}.foot{color:var(--soft);margin:0}.foot a{color:var(--go)}
+@media(max-width:820px){main{display:flex;flex-direction:column;align-items:stretch;padding:16px}.col{display:contents}nav a:not(.add){display:none}.o1{order:1}.o2{order:2}.o3{order:3}.o4{order:4}.o5{order:5}.o6{order:6}.o7{order:7}}
+h1{font-size:24px;margin:0 0 14px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}h1 span{font-size:14px;font-weight:500;color:var(--soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.lead{color:var(--soft);margin:0}
+.big{font-size:52px;font-weight:700;letter-spacing:-1.5px;line-height:1.1;font-variant-numeric:tabular-nums}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#freed{background:var(--on);border-radius:20px;padding:5px 13px;font-size:14px;font-weight:600}
+.bar{display:flex;gap:2px;height:44px;border-radius:9px;overflow:hidden;margin:16px 0 10px}
+.bar button{border:0;padding:0;cursor:pointer;min-width:6px;transition:flex-grow .3s}
+.bar button[aria-expanded=true]{box-shadow:inset 0 -7px 0 var(--ink)}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.key{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:9px;min-height:44px;padding:6px 10px;display:flex;align-items:center;gap:9px;cursor:pointer;text-align:left}
+.key b{margin-left:auto;font-variant-numeric:tabular-nums}.key i{width:12px;height:12px;border-radius:3px;flex:none}
+.key[aria-expanded=true]{background:var(--on);border-color:var(--go)}
+button:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#panel{margin-top:14px}#panel h2{font-size:18px;margin:0;display:flex;justify-content:space-between;gap:12px}
+#panel p{color:var(--soft);font-size:14px;margin:4px 0 10px}
+.row{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding:9px 0;min-height:52px}
+.row div:nth-last-child(1){margin-left:auto;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row small{display:block;color:var(--soft);font-size:13px;font-weight:400}
+.row .over{color:var(--bad)}
+.tick{width:44px;height:44px;margin:-4px 0 -4px -8px;border:0;background:none;padding:8px;cursor:pointer;flex:none}
+.tick span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2px solid var(--soft)}
+.tick svg{visibility:hidden}.tick[aria-pressed=true] span{background:var(--c1);border-color:var(--c1)}.tick[aria-pressed=true] svg{visibility:visible}
+.done .nm{color:var(--soft)}.done s{color:var(--soft);font-weight:400}
+@media(max-width:560px){.keys{grid-template-columns:1fr}.big{font-size:46px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><nav><div><b>Finch Finance</b><a class="on" href="#">Home</a><a href="#">Activity</a><a href="#">Buckets</a><a href="#">More</a><a class="add" href="#">Add</a></div></nav><main>
+<div class="ph"><h1>Home</h1><div class="pick"><button aria-label="Month before">‹</button><button>December 2026 ▾</button><button aria-label="Month after">›</button></div></div>
+<div class="col"><section class="card o1"><p class="lead">If the rest of the month goes to plan, you end with</p>
+<div class="top"><div class="big" id="left" aria-live="polite"></div><div id="freed"></div></div>
+<div class="bar" id="bar"></div><div class="keys" id="keys"></div></section>
+<section class="card g o3" id="g1"></section><section class="card g o4" id="g2"></section></div>
+<div class="col"><section class="card o2" id="panel" aria-live="polite"></section>
+<section class="card g o5" id="g3"></section><section class="card g o6" id="g4"></section><p class="foot o7">Nothing else to show this month. <a href="#">Show all 24</a></p></div>
+</main><script>{
+const $=i=>document.getElementById(i),m=(v,c=2)=>'$'+Math.abs(v).toLocaleString('en-CA',{minimumFractionDigits:c,maximumFractionDigits:c});
+// name, limit, spent this month
+const cats=[['Rental heat',160,130],['Rental internet',85,92],['Rental insurance',220,0],['Mortgage interest',1500,750],['Mortgage principal',900,450],['Cell phone',75,0],['Subscriptions',100,140],['Home hydro',300,285],['Gas',120,65],['Groceries',900,310],['Restaurants',400,150],['Miscellaneous',0,420]];
+const got=[['Pay','December 15',4000],['Partner’s share','Transfer',2000],['Rent, main unit','December 1',1800]],due=[['Pay','Expected, not in yet',4000]];
+const put=[['Home insurance',300,300],['Property tax',400,400],['Vacation',150,500]];
+const todo=[['TFSA',1500,0],['Big expenses',1000,0],['Rental income tax',600,0],['Vacation',350,150]];
+const sum=(a,i)=>a.reduce((t,r)=>t+r[i],0),closed=new Set();let open='todo-spend';
+const room=c=>Math.max(0,c[1]-c[2]);
+function calc(){const income=sum(got,2)+sum(due,2),spent=sum(cats,2),all=cats.reduce((t,c)=>t+room(c),0),freed=cats.reduce((t,c)=>t+(closed.has(c[0])?room(c):0),0),set=sum(put,1),toset=sum(todo,1);return{income,spent,left:all-freed,freed,set,toset,over:income-spent-(all-freed)-set-toset}}
+const row=(n,s,v,x='')=>`<div class="row"><div>${n}<small>${s}</small></div><div>${v}${x}</div></div>`;
+function panel(t){
+ if(open=='spent')return `<h2>Spent <span>${m(t.spent)}</span></h2><p>Every category with spending this month, biggest first. In the app, tapping one would open its transactions.</p>`+cats.filter(c=>c[2]).sort((a,b)=>b[2]-a[2]).map(c=>row(c[0],c[1]?`of ${m(c[1])}`:'No limit set',m(c[2]),c[1]&&c[2]>c[1]?`<small class="over">${m(c[2]-c[1])} over</small>`:'')).join('');
+ if(open=='todo-spend')return `<h2>Left to spend <span>${m(t.left)}</span></h2><p>Tick a category when you’re done with it this month. Its unspent money moves to Left over.</p>`+cats.filter(room).sort((a,b)=>room(b)-room(a)).map(c=>{const d=closed.has(c[0]);return `<div class="row ${d?'done':''}"><button class="tick" aria-pressed="${d}" data-c="${c[0]}" aria-label="Done with ${c[0]} this month"><span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fdfefe" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span></button><div class="nm">${c[0]}<small>${c[2]?`${m(c[2])} spent of ${m(c[1])}`:`Nothing spent of ${m(c[1])}`}</small></div><div>${d?`<s>${m(room(c))}</s><small>moved to Left over</small>`:m(room(c))}</div></div>`}).join('');
+ if(open=='set')return `<h2>Set aside <span>${m(t.set)}</span></h2><p>Money already moved into buckets this month.</p>`+put.map(b=>row(b[0],b[1]<b[2]?`of ${m(b[2])}`:'Fully funded',m(b[1]))).join('');
+ if(open=='toset')return `<h2>Still to set aside <span>${m(t.toset)}</span></h2><p>What each bucket still needs to reach its December target.</p>`+todo.map(b=>row(b[0],b[2]?`${m(b[2])} already in`:'Nothing in yet',m(b[1]))).join('');
+ if(open=='income')return `<h2>Money in <span>${m(t.income)}</span></h2><p>What has arrived, then what is still expected.</p>`+got.concat(due).map(b=>row(b[0],b[1],m(b[2]))).join('');
+ return `<h2>Left over <span>${m(t.over)}</span></h2><p>How the number is worked out.</p>`+[['Money in',t.income,''],['Spent',t.spent,'−'],['Left to spend',t.left,'−'],['Set aside',t.set,'−'],['Still to set aside',t.toset,'−']].map(b=>row(b[0],'',b[2]+m(b[1]))).join('')}
+function draw(){const t=calc(),S=[['spent','Spent',t.spent,1],['todo-spend','Left to spend',t.left,2],['set','Set aside',t.set,3],['toset','Still to set aside',t.toset,4],['over','Left over',t.over,5]];
+ $('left').textContent=m(t.over,0);$('freed').textContent=t.freed?`${m(t.freed)} freed from ${closed.size} ${closed.size>1?'categories':'category'}`:'✓ On track';
+ $('bar').innerHTML=S.map(s=>`<button data-o="${s[0]}" aria-label="${s[1]}" aria-expanded="${open==s[0]}" style="flex:${s[2]} 1 0;background:var(--c${s[3]})"></button>`).join('');
+ $('keys').innerHTML=S.concat([['income','Money in this month',t.income,0]]).map(s=>`<button class="key" data-o="${s[0]}" aria-expanded="${open==s[0]}"><i style="background:${s[3]?`var(--c${s[3]})`:'transparent'}"></i>${s[1]}<b>${m(s[2],0)}</b></button>`).join('');
+ $('panel').innerHTML=panel(t)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-o],[data-c]');if(!b)return;if(b.dataset.c){const c=b.dataset.c;closed.has(c)?closed.delete(c):closed.add(c)}else open=b.dataset.o;const k=b.dataset.c?`[data-c="${b.dataset.c}"]`:`.${b.classList.contains('key')?'key':'bar button'}[data-o="${b.dataset.o}"]`;draw();document.querySelector(k)?.focus({preventScroll:true})});
+// FF-46 groups, from the same made-up categories
+const w=v=>m(v,0),line=(n,v,b='',c='')=>`<a class="row" href="#"><span>${n}</span>${b}<b class="${c}">${v}</b></a>`,bar=(x,l)=>`<i class="t"><i class="${x/l>=.9?'am':''}" style="width:${Math.min(100,x/l*100)}%"></i></i>`;
+const over=cats.filter(c=>c[1]&&c[2]>c[1]*1.01),is=(...n)=>cats.filter(c=>n.includes(c[0])&&!over.includes(c)),rent=cats.filter(c=>/^(Rental|Mortgage)/.test(c[0])),home=cats.filter(c=>/^Home/.test(c[0]));
+$('g1').innerHTML=`<h2 class="over">Over limit (${over.length})</h2>`+over.map(c=>line(c[0],w(c[2]-c[1])+' over','','over')).join('');
+$('g2').innerHTML='<h2>Everyday spending</h2>'+is('Groceries','Restaurants','Gas','Miscellaneous').map(c=>c[1]?line(c[0],`${w(c[2])} of ${w(c[1])}`,bar(c[2],c[1])):line(c[0],w(c[2])+', no limit')).join('');
+$('g3').innerHTML='<h2>Homes</h2>'+[['Rental',rent],['Home',home]].map(([n,a])=>line(n,`${w(sum(a,2))} of ${w(sum(a,1))}`,bar(sum(a,2),sum(a,1)))).join('');
+$('g4').innerHTML='<h2>Bills not in yet</h2>'+cats.filter(c=>c[1]&&!c[2]).map(c=>line(c[0],w(c[1]))).join('');
+draw();window.calc=calc}</script></body></html>

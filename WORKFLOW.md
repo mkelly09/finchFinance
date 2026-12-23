@@ -25,7 +25,7 @@ project in Claude Desktop, and Claude Code in PyCharm) follows these rules.
 
 1. An idea goes into the Notion Inbox or the Claude project chat.
 2. In the Claude project it gets triaged into `ROADMAP.md` section 3 (Now, Next, UI days or Later) with the next free FF number.
-3. Mike picks the top unticked item in "Now" and asks Claude Code to do it (e.g. "do FF-03").
+3. Mike picks the next unticked item in "Build order" (`ROADMAP.md` section 3) and asks Claude Code to do it (e.g. "do FF-03").
 4. Claude Code works on a branch, ticks the item off in `ROADMAP.md`, moves it to "Recently done"
    with the commit hash, and commits that with the code.
 5. Mike merges.
@@ -37,6 +37,20 @@ project in Claude Desktop, and Claude Code in PyCharm) follows these rules.
 - Update `ROADMAP.md` in the same branch when the item ships (tick, move to "Recently done", update
   "What's built" if the feature set changed). If you find a new bug, add it to section 3 with the next free FF number.
 - Don't edit Notion for tasks; the daily sync handles it.
+
+## Running a UI day
+
+1. **Before the day:** the bold items in that day's row of "Build order" are merged, `main` is pulled, and a fresh copy of the
+   prod data is in place (`pull_prod.sh`). Take a backup before deploying a day that adds a migration.
+2. **Start:** make the day's branch (`ui-day-1`, ...) from `main`.
+3. **For each item, in a fresh Claude Code session** ("do FF-52"): read the item, `docs/ui/STYLE.md` and its mock-up (`.png`
+   and `.html`); run FF-64's figures check; build it; run the tests and the figures check again; compare screenshots with the
+   mock-up at 1440px and 390px; show Mike; update `ROADMAP.md`; commit.
+4. **End:** one PR for the day. Anything unfinished moves to the top of the next day in `ROADMAP.md`.
+5. **After deploying:** Mike uses it for a few days before the next UI day. Small fixes go in their own PR.
+
+If building shows that a mock-up or an item is wrong, change the item in `ROADMAP.md` in the same commit, so the next session
+reads what was really built.
 
 ## Daily Notion sync (8 AM Toronto time)
 

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>FF-63 Categories and limits</title>
+<!-- Design reference for FF-63. All names and numbers are made up. See STYLE.md. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#eef2f0;color:#1d2a2f;font:16px/1.35 Inter,system-ui,sans-serif}
+a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid #1f6f5c;outline-offset:2px}
+.card{background:#fdfefe;border:1px solid #dde4e1;border-radius:14px;padding:16px 20px}
+small{display:block;color:#54646a;font-size:13px;font-weight:400}
+
+main{max-width:960px;margin:0 auto;padding:22px 24px 30px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}h1{font-size:24px;margin:0}h2{font-size:18px;margin:0}
+.bt{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border:1px solid #c5d0cb;border-radius:10px;background:#fdfefe;color:#1d2a2f;cursor:pointer}
+.lnk{border:0;background:none;color:#1f6f5c;text-decoration:underline;padding:6px 0;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+.card{margin-top:14px;padding:10px 20px}
+
+.seg{display:inline-flex;background:#e3eae7;border-radius:10px;padding:3px}.seg button{border:0;background:none;font:500 15px Inter,system-ui,sans-serif;color:#1d2a2f;min-height:38px;padding:0 15px;border-radius:8px}.seg button[aria-pressed=true]{background:#fdfefe;font-weight:600;box-shadow:0 1px 2px #1d2a2f26}
+.gh{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;border:0;background:none;padding:0;font:700 18px Inter,system-ui,sans-serif;color:#1d2a2f;cursor:pointer;text-align:left}.gh span{flex:none}.gh{gap:14px}.gh small{font-size:14px;text-align:right}
+.r{display:grid;grid-template-columns:1fr 130px 230px 44px;gap:16px;align-items:center;min-height:56px;border-top:1px solid #dde4e1;font-variant-numeric:tabular-nums}.h{min-height:32px;font-size:13px;color:#54646a}.h span:nth-child(2){text-align:right}
+.r input{font:500 16px Inter,system-ui,sans-serif;width:100%;min-height:44px;text-align:right;padding:0 12px;border:1px solid #c5d0cb;border-radius:10px;background:#fdfefe;color:#1d2a2f;font-variant-numeric:tabular-nums}.r input:focus{outline:3px solid #1f6f5c;outline-offset:1px}
+.av b{display:block}.bad b{color:#b3372b}.m{border:0;background:none;min-width:44px;min-height:44px;font-size:18px;color:#54646a;cursor:pointer}.mw{position:relative}
+.menu{position:absolute;right:0;top:44px;z-index:2;background:#fdfefe;border:1px solid #c5d0cb;border-radius:12px;box-shadow:0 6px 18px #1d2a2f2b;padding:6px;width:210px}.menu button{display:block;width:100%;text-align:left;border:0;background:none;font:500 15px Inter,system-ui,sans-serif;color:#1d2a2f;min-height:44px;padding:0 12px;border-radius:8px;cursor:pointer}.menu button:hover{background:#eef2f0}
+.ok{position:sticky;bottom:12px;margin:14px auto 0;width:max-content;background:#1d2a2f;color:#fdfefe;border-radius:10px;padding:11px 16px;font-size:15px}.ok button{color:#a9cbbf;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;text-decoration:underline;margin-left:12px;cursor:pointer}.ok[hidden]{display:none}
+@media(max-width:640px){main{padding:16px 14px}.card{padding:8px 14px}.r{grid-template-columns:1fr 104px 44px;gap:4px 10px;padding:9px 0}.av{grid-column:1/3;grid-row:2;font-size:14px}.av b{display:inline;margin-right:6px}.av b:after{content:' a month on average';font-weight:400}.av small{display:inline}.h{display:none}}
+</style></head><body>
+<main><div class="top"><h1>Categories and limits</h1><button class="bt">Add category</button></div>
+<div class="seg" style="margin-top:12px"><button aria-pressed="true">Spending</button><button aria-pressed="false">Income</button><button aria-pressed="false">Buckets</button></div>
+<div id="l"></div><div class="ok" id="ok" role="status" hidden></div></main><script>
+// Made-up categories: [name, limit (null = none), average of the last 3 closed months]
+const G=[['Everyday',[['Groceries',1000,870],['Restaurants',400,465],['Fuel',120,205],['Subscriptions',100,96],['Fun money',null,310]]],['Lakeside',[['Lakeside property tax',360,351],['Lakeside heat',175,161],['Lakeside power',150,137]]],['Maple Street',[['Maple Street heat',200,187],['Maple Street internet',100,96]]],['Bills',[['Phone',85,85],['Car insurance',140,140]]],['Other',[['Trips',null,0],['Gifts',null,42]]]];
+let open={Everyday:1},menu='',last=null;const q=s=>document.getElementById(s),$=v=>'$'+Math.round(v).toLocaleString('en-CA');
+function draw(){q('l').innerHTML=G.map(([n,a])=>{const o=a.filter(c=>c[1]&&c[2]>c[1]*1.01).length;return `<section class="card"><button class="gh" data-g="${n}" aria-expanded="${!!open[n]}"><span>${n}</span><small>${a.length} categories${o?', '+o+' over the limit':''} ${open[n]?'\u25be':'\u25b8'}</small></button>`+(open[n]?`<div class="r h"><span></span><span>Monthly limit</span><span>3-month average</span><span></span></div>`+a.map((c,i)=>{const k=n+'|'+i,bad=c[1]&&c[2]>c[1]*1.01;return `<div class="r"><span style="font-weight:500">${c[0]}</span><input data-k="${k}" inputmode="decimal" aria-label="Monthly limit for ${c[0]}" placeholder="No limit" value="${c[1]==null?'':$(c[1])}"><span class="av ${bad?'bad':''}"><b>${$(c[2])}</b>${bad?`<small>${$(c[2]-c[1])} over your limit</small>`:''}</span><span class="mw"><button class="m" data-m="${k}" aria-label="More for ${c[0]}" aria-expanded="${menu==k}">\u22ef</button>${menu==k?`<span class="menu">${c[2]?`<button data-a="${k}">Use the average, ${$(Math.ceil(c[2]/5)*5)}</button>`:''}<button>Rename</button><button>Move to a group</button><button>Archive</button><button>Delete</button></span>`:''}</span></div>`}).join(''):'')+'</section>'}).join('')}
+const at=k=>{const[a,i]=k.split('|');return G.find(g=>g[0]==a)[1][i]};
+function save(k,v){const c=at(k);if(v===c[1])return draw();last=[k,c[1]];c[1]=v;menu='';draw();q('ok').innerHTML=`${c[0]}: ${v==null?'no limit':$(v)+' a month'} saved<button data-undo="1">Undo</button>`;q('ok').hidden=false}
+q('l').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;const t=e.target.value.replace(/[$,\s]/g,'');save(k,t===''?null:isFinite(t)&&+t>=0?+t:at(k)[1])});
+document.addEventListener('click',e=>{const d=e.target.closest('button')?.dataset||{};if(d.g)open[d.g]=!open[d.g];else if(d.m)menu=menu==d.m?'':d.m;else if(d.a)return save(d.a,Math.ceil(at(d.a)[2]/5)*5);else if(d.undo){at(last[0])[1]=last[1];q('ok').hidden=true}else if(menu)menu='';else return;draw()});draw();
+</script>
+</body></html>

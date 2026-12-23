@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-60).
+> Last updated: 2026-12-23 (all 20 UI review ideas added, FF-42 to FF-65; build order added to section 3).
 
 ---
 
@@ -48,11 +48,41 @@ and a few management commands.
 
 ## 3. Plan: Now, Next, UI days, Later
 
-Work goes top to bottom. Each item is one Claude Code session and one PR, with an ID to use in
-branch names and commit messages (e.g. `ff-03-balance-edits`). Pick the top unticked item in
-**Now**; when Now is empty, promote the top of **Next**. Phase order: make it safe (it is live on the
+Each item is one Claude Code session and one PR (UI days: one PR per day), with an ID to use in
+branch names and commit messages (e.g. `ff-03-balance-edits`). Pick the next unticked item in
+**Build order** below; once that table is done, the top of **Now**, then **Next**. Phase order: make it safe (it is live on the
 internet), make the numbers trustworthy, cut manual work, then add insight. Full reasoning is in the
 review doc (2026-12-20) linked from the Claude project. **UI days** are separate: see its section.
+
+### Build order
+
+The path from here to the end of the UI days (planned 2026-12-23). Until those are done, **follow this table instead
+of the order of the lists below.** Work left to right, then down. An item in **bold** must be finished first, or the UI day
+builds on wrong or missing data. The others save rework but can slip.
+
+| Step | Do these first, one PR each, in this order | Then the UI day, in this order |
+|---|---|---|
+| 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
+| 2 | **FF-35**, FF-37, FF-12, FF-15 | **Day 2, Transactions and accounts:** FF-54, FF-50, FF-55, FF-49, FF-62 |
+| 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
+| 4 | **FF-36**, and **FF-15** and **FF-37** if they slipped | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
+| 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
+
+Why each one comes first:
+
+- **FF-14 before FF-13, and both before Day 1.** FF-13 changes how a bucket's balance is worked out, so there should be one
+  place to change. FF-44's "Fund these" button sends money to each bucket's account, so the buckets must already point at
+  the new Wealthsimple accounts.
+- **FF-41 before FF-42.** It puts the month's totals in one function. Home, the close and FF-21 then read the same one.
+- **FF-35 before FF-55.** Reconcile compares the app's balance with the bank's, so that balance has to be right.
+- **FF-37 before FF-12.** Both change what counts as Liquid. FF-12 then gives the Visa a balance for FF-55 and FF-62.
+- **FF-15 before Day 2** if possible, since FF-49 and FF-48 look up a vendor's past category. It is required for FF-59 and FF-60.
+- **FF-39 after FF-54, not before.** It adds fields to the edit pop-up. There are four copies of that pop-up today and one
+  after FF-54. Finish FF-39 and FF-60 before tax time, even if other items move.
+- **FF-19 before FF-48, and FF-16 straight after it.** All three change the import page and how it saves.
+- **FF-36 before FF-58**, or the new graphs open with a false $348,537 jump.
+- **FF-34 (splitting `views.py`) stays in Later,** but new shared code goes in its own small file from now on, so the split
+  gets easier with each item.
 
 ### Now: safe and trustworthy
 
@@ -76,10 +106,16 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
   transfers from "Jenna (EXT)" as income, like the Dashboard, but step 5 recomputes the totals without them, so the
   saved `MonthEndClose` income and net savings are lower than what the summary showed. Compute the totals once and use
   them in both steps; decide whether to correct past closes. Found while writing FF-06's month-end tests.
+  *Shared function:* put it in its own file (e.g. `home/month_totals.py`), because FF-42, FF-53 and FF-21 need it. Home,
+  Activity and the close each work out the month themselves today, and differ: Home leaves out Business Expense and
+  bucket-paid spending, the close counts all of it, and Activity leaves out Jenna's transfers. Return each part separately
+  (money in, Jenna's transfers, spent, Business Expense, paid from buckets) so each page can say what it includes. Keep
+  Home's and Activity's figures as they are. Also check split transfers aren't counted twice (parent and parts).
 
 ### Next: correct numbers, less typing
 
-- [ ] **FF-39 Set the CRA split by hand on one expense.** *(Feature)* Today a split can only be set per budget category,
+- [ ] **FF-39 Set the CRA split by hand on one expense.** *(Feature)* **Do it after FF-54,** so the control goes into one
+  shared pop-up instead of four copies. Today a split can only be set per budget category,
   CRA category or property. Let one expense carry its own business / personal / rental split that beats every rule.
   *Fields:* on `Expense`, nullable `split_business_pct` and `split_rental_pct`, both percent of the **whole** expense
   (not "of the remainder" like the rules); personal is whatever is left. Both blank = use the rules, as now. Both must
@@ -108,6 +144,7 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
   (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
   *Watch out:* net worth (live and month-end close) puts every non-retirement account in Liquid, credit cards included,
   and then counts card debt again as a liability. Leave credit cards out of Liquid so the card isn't counted twice.
+  Do it after FF-37, which makes one function decide what is Liquid.
 - [ ] **FF-13 Split Wealthsimple Cash into the new savings accounts.** *(Feature)* Mike moved the Wedding bucket
   ($43,032.76) to **Wealthsimple TFSA Savings** and the rest ($53,514.79) to **Wealthsimple Savings**, so WS Cash
   is now about empty. Add both accounts (withholding accounts, balance tracking on), record the two moves as
@@ -118,13 +155,16 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
   with tagged transfers. *Done when:* every bucket shows the same balance as before the move, and the two new
   accounts' bucket totals match their real balances.
 - [ ] **FF-14 One shared bucket-balance function.** *(Bug)* Retire the legacy WithholdingTransaction ledger; fix the
-  Bank Accounts "unallocated" column and `WithholdingCategory.balance`, which still read it.
+  Bank Accounts "unallocated" column and `WithholdingCategory.balance`, which still read it. Home, the Buckets page and the
+  bucket page each repeat the same sum today; put it in its own file (e.g. `home/buckets.py`) and use it in all of them,
+  with this month's deposits and what's still to fund, which FF-44, FF-42 and FF-53 need.
 - [ ] **FF-15 Vendor aliases (fix vendor spellings).** *(Feature)* Vendor table with aliases so "NOTION LABS",
   "NOTION AWTTHJW" and "Notion" are one vendor; normalise on import and add; one-time merge of existing names (Notion).
-  *Do it before FF-59 and FF-60,* which group by vendor.
+  *Do it before FF-59 and FF-60,* which group by vendor, and if possible before FF-49 and FF-48, which look up a vendor's
+  past category.
 - [ ] **FF-16 Learn category rules from edits.** *(Feature)* When a category is changed during import review, save a
   vendor→category rule; replace the hardcoded `EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES` and rent bands with
-  that table (Notion). Builds on FF-15.
+  that table (Notion). Builds on FF-15. Do it straight after FF-48, on the new import page.
 - **FF-17 One-click bucket funding:** merged into FF-44 (UI days).
 - [ ] **FF-18 Month-end cash plan (replaces Forecast).** *(Feature)* The Forecast tab goes unused; Mike runs this
   spreadsheet instead (screenshots shared 2026-12-20). Rebuild it in the app, one page per month, saved:
@@ -143,15 +183,21 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
   Lines tick off as matching transactions arrive, like the spreadsheet's "x" and green cells. Reuse the
   `ForecastWorksheet` table for saved state; delete the old worksheet UI. *Works best after:* FF-12 (card balance),
   FF-44 (bucket funding), FF-25 (expected items); a first version can use typed amounts for those.
+  *Re-check the scope after UI Day 3:* FF-42 (left over) and FF-44 (bucket funding) will already cover parts 3 and 4. What's
+  still missing is chequing cash now, next month's early bills and the gap to the buffer, which may fit as one more card
+  on Home instead of a page.
 - [ ] **FF-37 Net worth page says the same thing everywhere.** *(Bug)* The live section counts the TFSA as Liquid, the history
   table counts it as Investments (same label, $103K apart); pick one meaning. Show a "valued <date>" label next to each
   property's market value (Mike revalues roughly every 5 years) and remove the FF-11 "over a year old" revaluation
-  prompt. Record account balances in the month-end close as of month-end, not on the day the close is run (closes
+  prompt. Use one function for what counts as Liquid (four places decide it today). Record account balances in the
+  month-end close as of month-end, not on the day the close is run (closes
   happen up to two weeks into the next month). (Asset allocation after mortgages as well as full value is now in FF-58.)
 - [ ] **FF-27 Net worth explained** *(Insight)* (moved up from Later)**:** each month's change split into cash saved, investment
   contributions, market return, mortgage principal and property value (e.g. Nov 2026: +$16,001 = +$7,983 cash,
   +$4,500 investments, +$3,518 principal). One investment-update form at month end, since the RRSP/TFSA balances only
   move with contributions now (Sunlife and Manulife unchanged Oct to Nov, WS RRSP exactly +$1,000 a month).
+  The update form goes in step 2 of FF-53's close, and "update due" on FF-62's accounts page links to it. The result
+  replaces the simpler "What changed" card in FF-58.
 - [ ] **FF-19 Import hygiene.** *(Data safety)* `transaction.atomic` around import save, decode CSV up front,
   duplicate match on date + amount + account with a confirm step; CIBC joint parser; multi-file upload.
   (FF-38 already added the "Already entered" marking in the review table and stopped identical rows in one file
@@ -163,15 +209,30 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
 ### UI days: the look and feel
 
 Screen changes picked from the December 2026 UI review. Mike plans to do them together, so they sit outside the Now, Next,
-Later order: start this section when he says it's UI day. It has grown past one day, so it is split in three. Work top
-to bottom on one branch per day (`ui-day-1` to `ui-day-3`), one commit per item so any item can be undone alone, then one PR for
-the day. Move whatever doesn't fit to the next day. **Before coding, read `docs/ui/STYLE.md` and open the item's mock-up:**
-the text below says what each item does, the mock-up says how it looks. **Desktop comes first:** Mike uses it about 90%
-of the time, so get that right, then make sure the phone works.
+Later order: start this section when he says it's UI day. All 20 ideas are in, split over four days. What must be done
+before each day is in **Build order** above; check it first. Work top to bottom on one branch per day (`ui-day-1` to
+`ui-day-4`), one commit per item so any item can be undone alone, then one PR for the day. Start a fresh Claude Code
+session for each item ("do FF-52") and stay on the day's branch. Move whatever doesn't fit to the next day.
 
-**Day 1: formats, Home and Buckets**
+**Before coding, read `docs/ui/STYLE.md` and open the item's mock-up, both the `.png` and the `.html`:** the text below says
+what each item does, the mock-up says how it looks. **Desktop comes first:** Mike uses it about 90% of the time, so get that
+right, then make sure the phone works. **Numbers must not move** unless the item says so: run FF-64's figures check before
+and after each item.
 
-- [ ] **FF-52 One way to write money and dates.** *(UI)* Small. Do it first: every later item uses it. Today negatives are
+**Day 1: Home and Buckets**
+
+- [ ] **FF-64 The shared look, and a check that figures don't move.** *(UI)* Small. Do it first: every other item uses it.
+  *Look:* add the colours from `docs/ui/STYLE.md` to `finch-ui.css`, with one style each for the parts nearly every mock-up
+  repeats: page title, card, list row, bar, main and plain buttons, switch, "⋯" menu, pop-up and the "saved, Undo" message.
+  Keep Inter in `static/` instead of loading it from Google. Nothing on screen changes yet; the old styles stay until FF-65.
+  *Figures check:* a management command that prints the main figures for every month in the local database (Home's totals,
+  bucket balances, close totals, account balances, net worth, rental tax totals) to a file, so the files from before and
+  after can be compared. Read-only, and the files hold real figures, so git must ignore them.
+  *Screenshots:* a small script that saves any page at 1440px and 390px wide, to put beside the mock-up. Keep its tool
+  (Playwright) out of the server's `requirements.txt`, and its pictures out of git.
+  *Done when:* the check run twice gives identical files, and tests cover it on made-up data. First half of idea 20 in the
+  Dec 2026 UI review; FF-65 is the second. *Design:* `docs/ui/STYLE.md`.
+- [ ] **FF-52 One way to write money and dates.** *(UI)* Small. Do it before the other screens. Today negatives are
   written three ways (`$-18,742.36`, `-$6,909.34`, `−$293.12`) and dates change style between pages. Replace the
   `floatformat` + `intcomma` pairs and date formats in all templates with shared filters in `finance_filters.py`:
   - `money`: cents, for lists and single transactions, `−$1,742.36`. `money0`: no cents, for totals, cards and charts,
@@ -205,22 +266,24 @@ of the time, so get that right, then make sure the phone works.
   $475" when not, "No monthly amount" when none is set. *No total goal* (12 of 19 buckets today): group below, show the
   balance, no bar. *Red* only when `next_due_date` has passed and the bucket is empty or short of its goal (e.g. Foxview
   Winter Utils). *Keep:* adding and editing buckets, and the link to each bucket's page.
-  *Home:* same idea for the expense bars in `category_progress`: red only when more than 1% over the limit, amber from
-  90%, green below. Today a payment exactly on budget is red. *Done when:* tests cover no goal, part-way, goal passed,
-  a withdrawal in the same month, past due, exactly on budget, funding some and all buckets, an edited amount, a double
-  click (no second set of transfers) and a closed month. Ideas 1 and 11 in the Dec 2026 UI review.
+  *Home's bars* get their colour rule in FF-46, which rebuilds them. *Done when:* tests cover no goal, part-way, goal passed,
+  a withdrawal in the same month, past due, funding some and all buckets, an edited amount, a double
+  click (no second set of transfers) and a closed month. **Needs FF-14 and FF-13 first.** Ideas 1 and 11
+  in the Dec 2026 UI review.
   *Design:* `docs/ui/ff-44-bucket-bars.html` and `.png`.
 - [ ] **FF-42 Home leads with what's left.** *(UI)* Replace the purple Cash Flow Health card at the top of Home with one
   large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
   "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
   unspent limit by category, buckets funded, buckets still to fund, money received and expected, or the sum behind
-  "Left over". Display only: every total keeps today's calculation in `category_progress` (`home/views.py`).
+  "Left over". Display only: every total keeps today's calculation in `category_progress` (`home/views.py`), read through
+  FF-41's shared function. On desktop the open list sits beside the card, not under it.
   *Watch out:* pinned categories hide rows from the summaries after the totals are worked out, so build the lists from
   the full set. Business Expense stays out and bucket-paid spending is left out, as in the totals. Use the same card
   for a negative result, in red (today's card is always purple because the view sends `success`/`danger` but the CSS
   is named `positive`/`negative`).
   *Done when:* tests show each list adds up to its total, with and without pins. Idea 3 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-42-43-home-card.html` (tap the parts to see each list) and `.png`.
+  *Design:* `docs/ui/ff-42-43-46-home-page.html` and `.png` for the whole page on desktop and phone;
+  `docs/ui/ff-42-43-home-card.html` (tap the parts to see each list) and `.png` for the card with a category ticked.
 - [ ] **FF-43 Mark a category as done for the month.** *(UI)* "Left over" assumes every limit gets spent in full. Add a
   green checkmark beside each category in FF-42's "Left to spend" list, off by default. Ticked, the category's unspent
   limit moves from "Left to spend" to "Left over"; unticking puts it back. Example: Arnprior Heat, limit $168, spent
@@ -229,20 +292,24 @@ of the time, so get that right, then make sure the phone works.
   counts as spent and lowers "Left over". Categories at or over their limit need no checkmark. Read-only once the month
   is closed. *Needs:* a small table (category + month, unique) and a migration; change only the remaining-budget part
   of `category_progress`. *Done when:* tests cover tick, untick, a late expense and a new month. Builds on FF-42.
-  *Design:* same mock-up as FF-42; tick a category to see the numbers move.
+  *Design:* same mock-ups as FF-42; tick a category to see the numbers move.
 - [ ] **FF-46 Home: categories that need you come first.** *(UI)* Medium. Home lists 31 expense categories with equal weight; 9 have
   no spending and no limit, and the few over their limit sit among them. Under FF-42's card, replace the three columns in
   `category_progress.html` with groups: **Over limit** ("$X over", hidden when empty), **Everyday spending** (bars; "no
   limit" as text), **Homes** (one row per property: combined spent of combined limit, with mortgage interest and principal
   counted together) and **Bills not in yet** (limit set, nothing spent). The rest folds into "8 more are paid or have
-  nothing to show. Show all". Income and buckets move into FF-42's tap-open lists. Colours follow FF-44.
+  nothing to show. Show all". Income and buckets move into FF-42's tap-open lists.
+  *Bar colours:* red only when more than 1% over the limit, amber from 90%, green below. Today a payment exactly on budget
+  is red. Put the rule in one function; FF-53 uses it too.
   *Needs:* a `group` on `Category` (Everyday, Home with a property, Bill, Other), a migration that fills in starting values
-  (names beginning with Arnprior or Foxview go to that property) and a dropdown in Settings.
+  (names beginning with Arnprior or Foxview go to that property) and a plain dropdown in Settings, which FF-63 rebuilds.
   *Watch out:* pinned categories must keep working. A profile with pins (Jenna's) sees only those, in the same groups.
-  *Done when:* tests cover each group, an empty group, a category over its limit appearing once, and pins. Builds on FF-42.
-  Idea 4 in the Dec 2026 UI review. *Design:* `docs/ui/ff-46-home-categories.html` and `.png`.
+  *Done when:* tests cover each group, an empty group, exactly on budget, a category over its limit appearing once,
+  and pins. Builds on FF-42.
+  Idea 4 in the Dec 2026 UI review. *Design:* `docs/ui/ff-42-43-46-home-page.html` and `.png` for the whole
+  page; `docs/ui/ff-46-home-categories.html` and `.png` for the groups alone.
 
-**Day 2: transactions, import, close and menu**
+**Day 2: Transactions and accounts**
 
 - [ ] **FF-54 One edit pop-up on every page.** *(UI)* Medium. Editing differs by page today: Activity, category, bucket and
   rental tax pages each carry their own copy of the pop-up, with different fields, and account pages send you to a
@@ -300,9 +367,28 @@ of the time, so get that right, then make sure the phone works.
   category from the last entry, with a line saying so, and never overwrites a category picked by hand. Vendor suggests
   past names. After saving, date and account stay for the next one and the cursor returns to Amount.
   *Income and Transfer* use the same one-line layout with their own fields; Screenshot opens FF-38's panel.
+  *Where it opens:* the Add button on Activity opens this form above the list. FF-47's Add button, which replaces that one,
+  goes to Activity with the form open. Use the same form fields and checks as FF-54's pop-up.
   *Watch out:* the page repeats the amount and notes inputs per type and switches them on and off; keep only one active.
   *Done when:* tests cover the starting date, the vendor's category, and saving each type with and without the folded
   fields. Idea 7 in the Dec 2026 UI review. *Design:* `docs/ui/ff-49-add-form.html` and `.png`.
+- [ ] **FF-62 Accounts page: groups with totals.** *(UI)* Small. **Needs FF-14 first**, and shows the Visa once FF-12 is done.
+  `bank_accounts.html` is one flat list with no total, and "available" for the savings account is wrong (it reads the old
+  ledger). *Top:* the total of all accounts, less what's owed on cards, and "Add account".
+  *Groups:* Everyday (chequing and credit cards), Savings, and Investments (TFSA and retirement), each with its total. A
+  row shows the name, the date its balance was last updated and the balance. A savings account with buckets adds "$1,150 not
+  in a bucket". An investment not updated since the last month-end shows "update due" in amber.
+  *Rows:* a click opens the account page (FF-55). Edit and Delete move into the "⋯" menu. Accounts that are closed, or only
+  label transfers (Jenna's), are left out of the list and totals, with "2 hidden" and "Show them" at the bottom.
+  *Watch out:* a TFSA savings account that holds a bucket (FF-13) belongs in Savings, not Investments. *Needs:* a way to mark
+  an account as "only labels transfers", with a migration that sets it for Jenna (EXT).
+  *Done when:* tests cover group totals adding up to the top number, a card balance, money not in a bucket matching the
+  Buckets page, an old investment balance and hidden accounts. Idea 18 in the Dec 2026 UI review.
+  *Design:* `docs/ui/ff-62-accounts.html` and `.png`.
+- **FF-45 Show the amount on the phone:** merged into FF-50 (Activity) and FF-55 (account pages).
+
+**Day 3: Import, settings, close and menu**
+
 - [ ] **FF-48 Import: only show the rows that need you.** *(UI)* Medium. The review table has 9 controls a row (117 for a 13-row
   import), its dropdowns are cut to a letter or two, and on a phone it is 1,242px wide. In `import_transactions.html`,
   sort the rows into three cards: **Needs you** (no category found, "check this amount", or pending), **Sorted for you**
@@ -315,19 +401,35 @@ of the time, so get that right, then make sure the phone works.
   rows. Rows still missing a category stop the import with a clear message. *Done when:* existing import tests pass
   unchanged, and new ones cover the three groups, a split and "Import anyway". Idea 6 in the Dec 2026 UI review.
   *Design:* `docs/ui/ff-48-import-review.html` and `.png`.
+- [ ] **FF-63 Settings: set limits beside real spending.** *(UI)* Medium. Builds on FF-46's groups. `category_list.html` has 387 input
+  boxes, a red Delete on every row, and nothing to say whether a limit is realistic. Rename it "Categories and limits".
+  *Spending tab:* FF-46's groups, with Everyday open and the rest folded with a count. A row has the name, a limit box and
+  the 3-month average beside it, in red with "$85 over your limit" when the average is higher. Changing a limit saves when
+  you leave the box or press Enter, and says "saved" with Undo. The "⋯" menu has Use the average, Rename, Move to a group,
+  Archive and Delete.
+  *Average:* the last three finished months, counting spending as Home does (without what a bucket paid). Months with
+  nothing spent count as $0. FF-59 shows its limit and average from the same functions.
+  *Income and Buckets tabs:* the same rows with their own fields. *Keep:* the per-paycheque savings target, taxable default,
+  default rental unit, archived items and pins, all inside the row's edit pop-up.
+  *Watch out:* an empty box means no limit and saves as 0, as today. A new limit must not change closed months, which keep
+  their own. *Done when:* tests cover saving, undo, an empty and a bad value, the average with a bucket-paid expense, moving
+  a group and a closed month. Idea 19 in the Dec 2026 UI review.
+  *Design:* `docs/ui/ff-63-limits.html` (change a limit, open a menu) and `.png`.
 - [ ] **FF-53 Month-end close starts with what's wrong.** *(UI)* Medium. Includes FF-20. The close shows every figure for the month
   but not whether anything needs fixing first. Go from five steps to three: **1. Check, 2. Totals and balances** (today's
   steps 2 to 4 on one page, without the coloured bars) **and 3. Lock**. The Check step lists only what needs a look, each
   with a button that goes straight there: pay not received (expected minus received), buckets not funded (FF-44's list),
   rental expenses without a receipt, Miscellaneous items over $100, categories over their limit (FF-44's 1% rule, each
-  mortgage as one line), possible duplicates (same date and amount), accounts that don't match the bank, reimbursements
-  still owed. What passes is listed under "Already fine". Buttons open FF-50 with the right filters set.
+  mortgage as one line), possible duplicates (same date and amount) and accounts that don't match the bank (FF-55).
+  What passes is listed under "Already fine". Buttons open FF-50 with the right filters set.
+  Leave out "reimbursements still owed" until FF-22 can work it out.
+  *Investments:* step 2 is where their month-end balances get typed in, so it can become FF-27's update form later.
   *Never blocks:* you can close with things open, and the open ones are saved on the closed month.
   *Watch out:* the snapshot saved at closing must not change, nor picking and reopening a month. *Done when:* tests cover
   each check found and not found, and a close before and after this change saves the same figures.
   Idea 12 in the Dec 2026 UI review. *Design:* `docs/ui/ff-53-month-close.html` and `.png`.
-- **FF-45 Show the amount on the phone:** merged into FF-50 (Activity) and FF-55 (account pages).
-- [ ] **FF-47 Cut the menu from nine tabs to four.** *(UI)* Medium. Do it last: `base.html` touches every page. *Desktop:* a top bar with
+- [ ] **FF-47 Cut the menu from nine tabs to four.** *(UI)* Medium. Last of the day: `base.html` touches every page.
+  *Desktop:* a top bar with
   Home, Activity, Buckets and a More menu, plus an Add button that opens FF-49's form. *Phone:* the same four in a bar
   fixed at the bottom with a large + in the middle; More is its own page. *Under More:* Net worth, Properties, Accounts,
   Import, Close the month (with its open or closed state; today it is only linked from inside Activity), Settings
@@ -337,7 +439,7 @@ of the time, so get that right, then make sure the phone works.
   pages so the bar covers nothing. *Done when:* every page is reachable by keyboard and phone, and the current tab is
   marked. Idea 5 in the Dec 2026 UI review. *Design:* `docs/ui/ff-47-navigation.html` and `.png`.
 
-**Day 3: graphs, net worth, categories and receipts**
+**Day 4: Graphs and reports**
 
 - [ ] **FF-57 One theme for every graph.** *(UI)* Small. The app has 9 graphs across four templates, each set up by hand with its own
   colours and pop-ups. Put the theme in one file, `home/static/js/finch-charts.js`, that sets the Chart.js defaults and
@@ -348,6 +450,7 @@ of the time, so get that right, then make sure the phone works.
   *Watch out:* load one pinned Chart.js version everywhere; today net worth uses 3.9.1 and the others whatever is newest.
   *Done when:* no template sets graph colours, fonts or pop-ups of its own, and every graph shows the same figures as
   before. Mike's request, with idea 14. *Design:* `docs/ui/ff-58-net-worth.html` (hover the graphs) and `.png`.
+
 - [ ] **FF-58 Net worth page: the number, the trend, and why.** *(UI)* Medium. **Needs FF-36 and FF-37 first**, which fix the figures it
   shows, and FF-57 for the graphs. Rebuild `net_worth_tracker.html` in this order:
   *Top:* net worth at the last month-end, the change that month and over six months, and today's live total in small
@@ -364,7 +467,24 @@ of the time, so get that right, then make sure the phone works.
   *Every month in numbers:* today's history table, folded away. *Goes away:* the trend cards and coloured header bars.
   *Done when:* tests cover the lines adding up to the change, bars matching each snapshot, one closed month only, and no
   properties. Idea 14 in the Dec 2026 UI review. *Design:* `docs/ui/ff-58-net-worth.html` and `.png`.
-
+- [ ] **FF-61 Properties: is the rental paying its way?** *(UI)* Medium. **Needs FF-54** (edit pop-up) and FF-57 (graphs) first.
+  Arnprior shows a net loss of $25,265 because the $30,000 roof and the mortgage principal are mixed in with everyday
+  costs. Combine `rental_properties.html` and `rental_property_detail.html` into one page: a switch between the properties, a
+  year picker, and three tabs. *Cash* opens first.
+  *Cash:* one answer on top, "Lakeside paid for itself, with this left over: $4,020" or "Maple Street cost you this, after
+  rent: $22,930", then "Rent covered 114% of running costs and the mortgage". Below, one bar each for Rent, Running costs,
+  Mortgage and Left over (or From you). Click a bar for the categories in it. One-time costs sit apart underneath. Then the
+  value with the date it was set, the mortgage and what's yours, and today's monthly graph in FF-57's theme.
+  *Tax:* today's tax summary with nothing changed. *Mortgage:* balance, rate, payment, paid down, and today's graph, ledger
+  and history.
+  *One-time costs:* a "One-time cost" tick on `Expense` with a migration, in FF-54's pop-up once a rental unit is picked. Off by
+  default; suggest it for Maintenance & repairs items over $2,000. Mike ticks past ones himself (the roof). Don't guess from
+  "paid from a bucket": property tax is paid from a bucket too.
+  *Mortgage payments* are the categories set on `PropertyMortgage` (interest, principal and prepayment).
+  *Watch out:* display only. Tax totals and the tax package count one-time costs exactly as before. Foxview is Mike's home
+  with a rented basement, so its line says what the home cost, never "loss". Old links to both pages still open.
+  *Done when:* tests cover a surplus, a shortfall, a one-time cost leaving the tax figures unchanged, and a property with no
+  mortgage. Idea 17 in the Dec 2026 UI review. *Design:* `docs/ui/ff-61-property-cash.html` and `.png`.
 - [ ] **FF-59 Category page: which vendors the money went to.** *(UI)* Medium. **Needs FF-15 first**, for one name per vendor, and
   FF-57 for the graph. `category_expense_list.html` charts the total but doesn't say what it was spent on. Rebuild it for
   every expense category:
@@ -382,7 +502,6 @@ of the time, so get that right, then make sure the phone works.
   *Goes away:* the date card and the stack of monthly tables. *Done when:* tests cover vendors adding up to the total, two
   spellings as one vendor, separating them again, e-transfers with and without a note, a single month and an empty year.
   Idea 15 in the Dec 2026 UI review. *Design:* `docs/ui/ff-59-category-page.html` (click a month or a vendor) and `.png`.
-
 - [ ] **FF-60 Missing receipts, grouped by who sends the bill.** *(UI)* Medium. **Needs FF-15 first**, for one name per biller.
   The Missing receipts section of `rental_tax_summary.html` lists every expense on its own row, so 56 rows look like 56
   jobs. Group them: one row per biller with the number of bills, the total and one button. Mortgage interest is its own
@@ -401,16 +520,31 @@ of the time, so get that right, then make sure the phone works.
   *Done when:* tests cover one file for many, several files at once, undo, deleting one of several links, the zip, and
   existing receipts after the migration. Idea 16 in the Dec 2026 UI review.
   *Design:* `docs/ui/ff-60-receipts.html` (the buttons work with sample files) and `.png`.
+- [ ] **FF-65 Finish the look: the pages nothing else touches.** *(UI)* Medium. Do it last. Rebuild what is left from parts that exist by
+  now, with no new design. *Bucket page* (`withholding_category_detail.html`): balance and goal bar from FF-44, then FF-50's
+  list locked to the bucket. *Income category page*: FF-59's page, with who paid instead of vendors. *Rental tax drilldown and
+  allocation rules, import batch, profile, login and lockout pages*: cards, rows and plain titles from FF-64.
+  *Names:* Buckets everywhere (never Withholdings, or Set Aside as a heading), Home (never Dashboard or Category Progress).
+  *Remove:* the gradient styles, emoji in titles, and templates no view uses (`add_expense`, `update_expense`, `expenses`;
+  check `pdf` and `register`). Unassigned Transactions goes with FF-47 and Forecast with FF-18.
+  *Done when:* no template has a gradient or its own colours, a search for "Withholding" in the templates finds no visible
+  text, and FF-64's figures check matches. Second half of idea 20 in the Dec 2026 UI review. *Design:* `docs/ui/STYLE.md`,
+  `ff-44-bucket-bars.png`, `ff-50-activity-list.png` and `ff-59-category-page.png` in `docs/ui/`.
 
 ### Later: insight
 
 - [ ] **FF-22 Reimbursement tracking.** *(Feature)* Mark business expenses reimbursable; match reimbursements; show amount owed.
-- [ ] **FF-23 Tags for trips and projects** *(Feature)* (Japan, Wedding, Roof) instead of one-off budget categories, with optional funding bucket.
-- [ ] **FF-24 Bucket goals with due dates** *(Feature)*, over-funding and shortfall alerts.
+- [ ] **FF-23 Tags for trips and projects** *(Feature)* (Japan, Wedding, Roof) instead of one-off budget categories,
+  with optional funding bucket.
+  Adds a tag filter to FF-50. FF-61's "One-time cost" tick stays separate: it only says how to show a rental cost.
+- [ ] **FF-24 Bucket goals: on pace or not?** *(Feature)* FF-44 already shows the goal, what's to go, past due and extra money.
+  What's left: with a goal and a due date, say how much a month it takes to get there and flag a monthly amount that is too low.
 - [ ] **FF-25 Recurring and expected items** *(Feature)* (rent, mortgages, subscriptions, Jenna's contribution); import marks them matched.
 - [ ] **FF-26 12-month cash-flow forecast** *(Insight)* from recurring items and bucket schedules.
 - [ ] **FF-28 Split Miscellaneous** *(Insight)* (~$4.3k/month): cycling and fitness, home and maintenance, Amazon/household.
-- [ ] **FF-29 Subscriptions page:** *(Insight)* recurring vendors, annual cost, new ones and price changes. Builds on FF-15.
+  Do it after FF-59, whose vendor list shows what is worth its own category, and set the new limits in FF-63.
+- [ ] **FF-29 Subscriptions page:** *(Insight)* recurring vendors, annual cost, new ones and price changes. Builds on FF-15 and
+  FF-59's vendor totals.
 - [ ] **FF-30 Registered accounts: TFSA/RRSP room tracker.** *(Feature)* Enter each person's CRA contribution room once a
   year (from CRA My Account / Notice of Assessment); the app subtracts contributions as they're recorded (transfers into
   TFSA/RRSP accounts, e.g. the $43,032.76 moved into Wealthsimple TFSA Savings) and shows room left, contributions this

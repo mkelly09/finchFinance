@@ -5,12 +5,13 @@ Follow `WORKFLOW.md`: it says where tasks live (`ROADMAP.md`), who does what, an
 
 ## Roadmap
 `ROADMAP.md` is the shared source of truth for what's built, known bugs, in-progress work and next
-features. Read it before starting a task; work items are numbered FF-01, FF-02, … in section 3. When you finish one, tick it off, move it to "Recently done"
+features. Read it before starting a task, and check "Build order" for what must be done first; work items are numbered FF-01, FF-02, … in section 3. When you finish one, tick it off, move it to "Recently done"
 with the commit hash, and update the "What's built" table if the feature set changed.
 
 ## UI work
-For any roadmap item tagged *(UI)*, read `docs/ui/STYLE.md` and open the mock-up named in the item before you start.
-When done, compare screenshots at desktop and phone width with the mock-up.
+For any roadmap item tagged *(UI)*, read `docs/ui/STYLE.md` and open the mock-up named in the item before you start: look
+at the `.png` and read the `.html`. When done, compare screenshots at desktop and phone width with the mock-up.
+Any other item that adds or changes a screen follows `docs/ui/STYLE.md` too. Steps for a UI day: `WORKFLOW.md`.
 
 ## Project basics
 - Django app; nearly all code is in `home/` (`models.py`, `views.py`, `templates/`, `allocation.py`).

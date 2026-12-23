@@ -7,7 +7,8 @@ For every *(UI)* item in `ROADMAP.md`. Read this first, then open the item's moc
 - **Copy the look, not the script.** The mock-ups work out totals in JavaScript only so they can be clicked. In the app,
   totals come from the Django view.
 - **Desktop first.** Mike uses the desktop about 90% of the time. Get 1440px right, then check the phone.
-- **Stay in scope.** Restyle only the screen the item names. Other pages change with their own items.
+- **Stay in scope.** Restyle only the screen the item names. Other pages change with their own items, and FF-65 does the rest.
+- **Figures stay the same** unless the item says otherwise. Check with FF-64's figures check before and after.
 
 ## Colours: one job each
 
@@ -27,7 +28,7 @@ For every *(UI)* item in `ROADMAP.md`. Read this first, then open the item's moc
 Home bar only: spent `#1f6f5c`, left to spend `#a9cbbf`, set aside `#37566b`, still to set aside `#b7c7d3`,
 left over `#e5b53a`.
 
-Define the tokens once in `home/static/css/finch-ui.css`, with new classes prefixed `ui-`. Don't add to the old gradient
+FF-64 defines the tokens, once, in `home/static/css/finch-ui.css`, with new classes prefixed `ui-`. Don't add to the old gradient
 styles, and don't put colours in templates or views.
 
 ## Type and layout
@@ -59,6 +60,24 @@ Every graph uses the shared theme from FF-57. Hover the graphs in `ff-58-net-wor
   change from the month before. It sits clear of the line. Tap and arrow keys work too.
 - Thin grey gridlines, short labels (`$580K`), one scale per graph. Bars start at $0; lines may start higher.
 - Two or more things in a graph need a legend. Bars replace pies. Every figure is also in a table on the page.
+
+## Shared parts: build once, then reuse
+
+Look for the part in the app before making a new one. The item in the middle column builds it.
+
+| Part | Built by | Used again by |
+|---|---|---|
+| Colours, card, list row, bar, buttons, switch, "⋯" menu, pop-up, "saved, Undo" message | FF-64 | Every screen |
+| Money and date filters | FF-52 | Every screen |
+| Month picker | FF-51 | Home, Activity, Buckets, property and rental tax pages |
+| Bucket balance, this month's deposits, still to fund | FF-14 | FF-44, FF-42, FF-53, FF-62, bucket page |
+| The month's totals | FF-41 | Home (FF-42), close (FF-53), FF-21 |
+| Over-limit colour rule, category groups | FF-46 | FF-53, FF-63 |
+| Edit pop-up | FF-54 | Every list of transactions; FF-39 and FF-61 add fields to it |
+| Transaction list with search and filters | FF-50 | Account page (FF-55), bucket page (FF-65), links from FF-53 |
+| Limit box with 3-month average | FF-63 | "Set a limit" on the category page (FF-59) |
+| Graphs | FF-57 | FF-58, FF-59, FF-61, income page (FF-65) |
+| One name per vendor | FF-15 | FF-48, FF-49, FF-59, FF-60 |
 
 ## Words and numbers
 
