@@ -4899,23 +4899,17 @@ def withholding_category_detail(request, pk):
     )
 
     derived_events = []
-    bucket_account = category.account
 
-    # Transfers
+    # Transfers: in, out, or a move between bucket accounts (home/buckets.py)
     for t in transfer_qs:
         desc = t.description or "Transfer"
-        signed = Decimal("0.00")
-        kind = "transfer_other"
-
-        if bucket_account:
-            if t.to_account_id == bucket_account.id:
-                # Money moved into the bucket
-                signed = t.amount
-                kind = "transfer_in"
-            elif t.from_account_id == bucket_account.id:
-                # Money moved out of the bucket
-                signed = -t.amount
-                kind = "transfer_out"
+        signed = bucket_money.transfer_effect(t)
+        if signed > 0:
+            kind = "transfer_in"
+        elif signed < 0:
+            kind = "transfer_out"
+        else:
+            kind = "transfer_other"
 
         derived_events.append(
             {
@@ -5056,28 +5050,25 @@ def withholding_bucket_transfer(request):
     except ValueError:
         transfer_date = date.today()
 
-    same_account = (from_bucket.account_id == to_bucket.account_id)
     description = note or f"Bucket rebalance: {from_bucket.name} → {to_bucket.name}"
 
-    # Two Transfer records: one tagged to each bucket.
-    # The existing balance logic reads Transfer.from_account / to_account
-    # to determine direction for each bucket's account.
-    #
-    # Debit side (source bucket): from_account = source bucket's account
+    # Two one-sided Transfer records, one tagged to each bucket: out of the source bucket's account, then into the
+    # destination bucket's account. Together they move the money once between the accounts (or not at all when both
+    # buckets share one), and each counts for its own bucket (home/buckets.py). A single transfer between two bucket
+    # accounts would count as a move and change neither bucket.
     Transfer.objects.create(
         date=transfer_date,
         amount=amount,
         from_account=from_bucket.account,
-        to_account=None if same_account else to_bucket.account,
+        to_account=None,
         withholding_category=from_bucket,
         description=description,
         notes="",
     )
-    # Credit side (destination bucket): to_account = destination bucket's account
     Transfer.objects.create(
         date=transfer_date,
         amount=amount,
-        from_account=None if same_account else from_bucket.account,
+        from_account=None,
         to_account=to_bucket.account,
         withholding_category=to_bucket,
         description=description,

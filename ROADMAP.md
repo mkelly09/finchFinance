@@ -140,15 +140,6 @@ Why each one comes first:
   *Watch out:* net worth (live and month-end close) puts every non-retirement account in Liquid, credit cards included,
   and then counts card debt again as a liability. Leave credit cards out of Liquid so the card isn't counted twice.
   Do it after FF-37, which makes one function decide what is Liquid.
-- [ ] **FF-13 Split Wealthsimple Cash into the new savings accounts.** *(Feature)* Mike moved the Wedding bucket
-  ($43,032.76) to **Wealthsimple TFSA Savings** and the rest ($53,514.79) to **Wealthsimple Savings**, so WS Cash
-  is now about empty. Add both accounts (withholding accounts, balance tracking on), record the two moves as
-  transfers, and point each bucket at its new account (Wedding → TFSA Savings, all other WS Cash buckets → WS Savings).
-  *Design point:* bucket balances are derived from transfers to and from the bucket's own account, so simply changing
-  a bucket's account drops its history. Either let a bucket follow its money across accounts (count tagged transfers
-  between two withholding accounts as a move, not a contribution or payout) or close out the old account's buckets
-  with tagged transfers. *Done when:* every bucket shows the same balance as before the move, and the two new
-  accounts' bucket totals match their real balances.
 - [ ] **FF-15 Vendor aliases (fix vendor spellings).** *(Feature)* Vendor table with aliases so "NOTION LABS",
   "NOTION AWTTHJW" and "Notion" are one vendor; normalise on import and add; one-time merge of existing names (Notion).
   *Do it before FF-59 and FF-60,* which group by vendor, and if possible before FF-49 and FF-48, which look up a vendor's
@@ -558,6 +549,12 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-13** Buckets follow their money: a tagged transfer between two bucket accounts is a move and doesn't
+  change the bucket, so a bucket keeps its history when it changes account (every existing balance unchanged). The
+  Buckets page's move-between-buckets no longer moves the money twice when the buckets are in different accounts.
+  One-time command `ff13_move_ws_cash --apply` records the 2026-12-10 moves: new Wealthsimple TFSA Savings
+  ($43,032.76, Wedding) and Wealthsimple Savings ($53,514.79, the other 16 Wealthsimple Cash buckets), and
+  Sunlife → Wealthsimple RRSP $135,761.52 (`d954ba8`).
 - 2026-12 **FF-14** One shared bucket-balance function, `home/buckets.py`: balance (transfers in − transfers out − bills
   paid from the bucket) and the month's deposits, payouts and still-to-fund (`month_summary`). Home, the Buckets page,
   each bucket's page, `WithholdingCategory.balance` and the Bank Accounts "unallocated" column all use it; bucket
