@@ -5472,7 +5472,7 @@ def expense_edit(request, expense_id):
 @require_http_methods(["GET", "POST"])
 def income_edit(request, income_id):
     income = get_object_or_404(
-        Income.objects.select_related("category", "income_category", "rental_unit", "bank_account"),
+        Income.objects.select_related("income_category", "rental_unit", "bank_account"),
         pk=income_id
     )
 
