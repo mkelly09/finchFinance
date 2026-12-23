@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -54,27 +55,27 @@
         <div style="font-weight: 600; font-size: 1.05rem; margin-bottom: 8px; opacity: 0.9;">💰 Income</div>
         <div class="metric">
           <span>Income (Actual):</span>
-          <strong>${{ total_income_actual|floatformat:2|intcomma }}</strong>
+          <strong>{{ total_income_actual|money }}</strong>
         </div>
         {% if jenna_transfers > 0 %}
         <div class="metric">
           <span>Jenna Transfers:</span>
-          <strong>+${{ jenna_transfers|floatformat:2|intcomma }}</strong>
+          <strong>{{ jenna_transfers|money:"+" }}</strong>
         </div>
         {% endif %}
         {% if jenna_remaining > 0 %}
         <div class="metric">
           <span>Jenna (Expected Remaining):</span>
-          <strong>+${{ jenna_remaining|floatformat:2|intcomma }}</strong>
+          <strong>{{ jenna_remaining|money:"+" }}</strong>
         </div>
         {% endif %}
         <div class="metric">
           <span>Expected Remaining:</span>
-          <strong>+${{ total_income_remaining|floatformat:2|intcomma }}</strong>
+          <strong>{{ total_income_remaining|money:"+" }}</strong>
         </div>
         <div class="metric" style="padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.2);">
           <span>Total Projected:</span>
-          <strong>${{ total_projected_income|floatformat:2|intcomma }}</strong>
+          <strong>{{ total_projected_income|money }}</strong>
         </div>
       </div>
 
@@ -85,24 +86,24 @@
         <!-- Expenses -->
         <div class="metric">
           <span>Expenses (Spent):</span>
-          <strong>-${{ total_expenses_actual|floatformat:2|intcomma }}</strong>
+          <strong>{{ total_expenses_actual|negate|money }}</strong>
         </div>
         <div class="metric">
           <span>Expenses (Remaining Budget):</span>
-          <strong>-${{ total_expenses_remaining|floatformat:2|intcomma }}</strong>
+          <strong>{{ total_expenses_remaining|negate|money }}</strong>
         </div>
 
         <!-- Set Aside (all withholding/savings contributions) -->
         {% if total_withholding_actual > 0 %}
         <div class="metric" style="margin-top: 8px;">
           <span>Set Aside (Realized):</span>
-          <strong>-${{ total_withholding_actual|floatformat:2|intcomma }}</strong>
+          <strong>{{ total_withholding_actual|negate|money }}</strong>
         </div>
         {% endif %}
         {% if total_withholding_remaining > 0 %}
         <div class="metric">
           <span>Set Aside (Planned):</span>
-          <strong>-${{ total_withholding_remaining|floatformat:2|intcomma }}</strong>
+          <strong>{{ total_withholding_remaining|negate|money }}</strong>
         </div>
         {% endif %}
       </div>
@@ -113,9 +114,9 @@
           <span>💵 Available Cash (Projected):</span>
           <strong>
             {% if cash_flow_balance >= 0 %}
-              ${{ cash_flow_balance|floatformat:2|intcomma }}
+              {{ cash_flow_balance|money }}
             {% else %}
-              -${{ cash_flow_balance|floatformat:2|intcomma|cut:"-" }}
+              {{ cash_flow_balance|abs|negate|money }}
             {% endif %}
           </strong>
         </div>
@@ -178,9 +179,9 @@
                     </strong>
                   </div>
                   <div class="text-muted">
-                    ${{ item.actual|floatformat:2|intcomma }}
+                    {{ item.actual|money }}
                     {% if item.target and item.target > 0 %}
-                      / ${{ item.target|floatformat:2|intcomma }}
+                      / {{ item.target|money }}
                     {% else %}
                       / <span class="text-muted">No target</span>
                     {% endif %}
@@ -232,7 +233,7 @@
                     </strong>
                   </div>
                   <div class="text-muted">
-                    ${{ item.actual|floatformat:2|intcomma }} / ${{ item.target|floatformat:2|intcomma }}
+                    {{ item.actual|money }} / {{ item.target|money }}
                   </div>
                 </div>
 
@@ -282,16 +283,16 @@
                       <div>
                         This month:
                         <strong>
-                          ${{ item.month_contrib|floatformat:2|intcomma }}
+                          {{ item.month_contrib|money }}
                         </strong>
                         /
-                        ${{ item.monthly_target|floatformat:2|intcomma }}
+                        {{ item.monthly_target|money }}
                       </div>
                     {% else %}
                       <div>
                         This month:
                         <strong>
-                          ${{ item.month_contrib|floatformat:2|intcomma }}
+                          {{ item.month_contrib|money }}
                         </strong>
                       </div>
                       <div class="text-muted">No monthly target</div>
@@ -317,11 +318,11 @@
                     Net this month:
                     {% if item.month_net > 0 %}
                       <span class="text-success">
-                        +${{ item.month_net|floatformat:2|intcomma }}
+                        {{ item.month_net|money:"+" }}
                       </span>
                     {% elif item.month_net < 0 %}
                       <span class="text-danger">
-                        −${{ item.month_net|floatformat:2|intcomma|cut:"-" }}
+                        {{ item.month_net|abs|negate|money }}
                       </span>
                     {% else %}
                       $0.00
@@ -329,9 +330,9 @@
                   </div>
                   <div class="text-end">
                     Balance:
-                    ${{ item.balance|floatformat:2|intcomma }}
+                    {{ item.balance|money }}
                     {% if item.overall_target and item.overall_target > 0 %}
-                      / ${{ item.overall_target|floatformat:2|intcomma }}
+                      / {{ item.overall_target|money }}
                     {% else %}
                       / <span class="text-muted">no overall target</span>
                     {% endif %}
@@ -341,8 +342,8 @@
                 <div class="small text-muted">
                   {{ item.percent|floatformat:1 }}% of monthly target
                   {% if item.monthly_target > item.month_contrib %}
-                    — ${{ item.monthly_target|floatformat:2|intcomma }} target,
-                    ${{ item.month_contrib|floatformat:2|intcomma }} contributed
+                    — {{ item.monthly_target|money }} target,
+                    {{ item.month_contrib|money }} contributed
                   {% else %}
                     — monthly target reached
                   {% endif %}

@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
 <div class="container mt-4" style="max-width: 980px;">
   <h1 class="finch-page-header">✏️ Edit Expense</h1>
   <p class="finch-page-subtitle">
-    {{ expense.date|date:"Y-m-d" }} — {{ expense.vendor_name }} — <span class="amount-expense">${{ expense.amount|floatformat:2|intcomma }}</span>
+    {{ expense.date|day }} — {{ expense.vendor_name }} — <span class="amount-expense">{{ expense.amount|money }}</span>
   </p>
 
 
@@ -124,7 +125,7 @@
                   </a>
                 </div>
                 <div class="text-muted small">
-                  Uploaded {{ a.uploaded_at|date:"Y-m-d H:i" }}
+                  Uploaded {{ a.uploaded_at|day }}, {{ a.uploaded_at|time:"g:i a" }}
                 </div>
               </div>
 

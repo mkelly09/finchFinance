@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -196,9 +197,9 @@
             <div class="property-name">{{ row.property.name }}</div>
             {% if row.property.estimated_value %}
               <div class="property-est-value">
-                Est. value: ${{ row.property.estimated_value|floatformat:0|intcomma }}
+                Est. value: {{ row.property.estimated_value|money0 }}
                 {% if row.property.last_valued_date %}
-                  · as of {{ row.property.last_valued_date|date:"M Y" }}
+                  · as of {{ row.property.last_valued_date|month }}
                 {% endif %}
               </div>
             {% endif %}
@@ -226,7 +227,7 @@
                 </div>
                 <div class="mortgage-stat-value balance">
                   {% if row.mortgage.current_balance is not None %}
-                    ${{ row.mortgage.current_balance|floatformat:0|intcomma }}
+                    {{ row.mortgage.current_balance|money0 }}
                   {% else %}—{% endif %}
                 </div>
               </div>
@@ -239,7 +240,7 @@
               <div class="mortgage-stat">
                 <div class="mortgage-stat-label">Term Ends</div>
                 <div class="mortgage-stat-value term">
-                  {% if row.mortgage.term_end %}{{ row.mortgage.term_end|date:"M Y" }}{% else %}—{% endif %}
+                  {% if row.mortgage.term_end %}{{ row.mortgage.term_end|month }}{% else %}—{% endif %}
                 </div>
               </div>
               {% if row.estimated_value and row.equity is not None %}
@@ -248,7 +249,7 @@
                   Equity{% if row.ltv_pct %} · LTV {{ row.ltv_pct|floatformat:0 }}%{% endif %}{% if not is_ytd %} <span style="font-weight:400;color:#adb5bd">· est. value current</span>{% endif %}
                 </div>
                 <div class="mortgage-stat-value equity">
-                  ${{ row.equity|floatformat:0|intcomma }}
+                  {{ row.equity|money0 }}
                 </div>
               </div>
               {% endif %}
@@ -259,7 +260,7 @@
             <div class="mortgage-stats">
               <div class="mortgage-stat">
                 <div class="mortgage-stat-label">Equity{% if row.ltv_pct %} · LTV {{ row.ltv_pct|floatformat:0 }}%{% endif %}</div>
-                <div class="mortgage-stat-value equity">${{ row.equity|floatformat:0|intcomma }}</div>
+                <div class="mortgage-stat-value equity">{{ row.equity|money0 }}</div>
               </div>
             </div>
           </div>
@@ -269,15 +270,15 @@
           <div class="financials-row">
             <div class="fin-box income">
               <div class="fin-label">Rental Income</div>
-              <div class="fin-value">${{ row.income_total|floatformat:0|intcomma }}</div>
+              <div class="fin-value">{{ row.income_total|money0 }}</div>
             </div>
             <div class="fin-box expense">
               <div class="fin-label">Rental Expenses</div>
-              <div class="fin-value">${{ row.expense_total|floatformat:0|intcomma }}</div>
+              <div class="fin-value">{{ row.expense_total|money0 }}</div>
             </div>
             <div class="fin-box net">
               <div class="fin-label">Net Profit</div>
-              <div class="fin-value">${{ row.net_total|floatformat:0|intcomma }}</div>
+              <div class="fin-value">{{ row.net_total|money0 }}</div>
             </div>
           </div>
 
@@ -286,15 +287,15 @@
           <div class="financials-row alloc-row">
             <div class="fin-box">
               <div class="fin-label">Jenna's Business</div>
-              <div class="fin-value">${{ row.alloc_jenna|floatformat:0|intcomma }}</div>
+              <div class="fin-value">{{ row.alloc_jenna|money0 }}</div>
             </div>
             <div class="fin-box">
               <div class="fin-label">Personal</div>
-              <div class="fin-value">${{ row.alloc_personal|floatformat:0|intcomma }}</div>
+              <div class="fin-value">{{ row.alloc_personal|money0 }}</div>
             </div>
             <div class="fin-box expense">
               <div class="fin-label">Rental (deductible)</div>
-              <div class="fin-value">${{ row.alloc_rental|floatformat:0|intcomma }}</div>
+              <div class="fin-value">{{ row.alloc_rental|money0 }}</div>
             </div>
           </div>
           <div class="alloc-note">

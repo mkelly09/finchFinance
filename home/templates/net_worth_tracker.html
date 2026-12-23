@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -154,16 +155,16 @@
     <div class="metric-grid">
       <div class="metric-item">
         <div class="metric-label">Total Assets</div>
-        <div class="metric-value positive">${{ total_assets|floatformat:2|intcomma }}</div>
+        <div class="metric-value positive">{{ total_assets|money }}</div>
       </div>
       <div class="metric-item">
         <div class="metric-label">Total Liabilities</div>
-        <div class="metric-value negative">${{ total_liabilities|floatformat:2|intcomma }}</div>
+        <div class="metric-value negative">{{ total_liabilities|money }}</div>
       </div>
       <div class="metric-item">
         <div class="metric-label">Net Worth</div>
         <div class="metric-value {% if current_net_worth >= 0 %}positive{% else %}negative{% endif %}">
-          ${{ current_net_worth|floatformat:2|intcomma }}
+          {{ current_net_worth|money }}
         </div>
       </div>
       {% if month_over_month_change != 0 %}
@@ -172,13 +173,13 @@
         <div class="metric-value">
           <span class="change-indicator {% if month_over_month_change >= 0 %}positive{% else %}negative{% endif %}">
             {% if month_over_month_change >= 0 %}▲{% else %}▼{% endif %}
-            ${{ month_over_month_change_abs|floatformat:2|intcomma }}
+            {{ month_over_month_change_abs|money }}
             <small>({{ month_over_month_percent|floatformat:1 }}%)</small>
           </span>
           <br>
           <small class="text-muted" style="font-size: 0.7rem;">
-            {{ previous_month_display }}: ${{ previous_net_worth|floatformat:2|intcomma }} →
-            {{ latest_month_display }}: ${{ latest_net_worth|floatformat:2|intcomma }}
+            {{ previous_month_display }}: {{ previous_net_worth|money }} →
+            {{ latest_month_display }}: {{ latest_net_worth|money }}
           </small>
         </div>
       </div>
@@ -199,12 +200,12 @@
         <div class="metric-value">
           <span class="change-indicator {% if t.positive %}positive{% else %}negative{% endif %}">
             {% if t.positive %}▲{% else %}▼{% endif %}
-            ${{ t.change_abs|floatformat:0|intcomma }}
+            {{ t.change_abs|money0 }}
             <small>({{ t.percent|floatformat:1 }}%)</small>
           </span>
         </div>
         <small class="text-muted" style="font-size: 0.7rem;">
-          since {{ t.from_display }} (${{ t.from_value|floatformat:0|intcomma }})
+          since {{ t.from_display }} ({{ t.from_value|money0 }})
         </small>
       </div>
       {% endfor %}
@@ -223,7 +224,7 @@
         <div style="padding: 24px;">
 
           <!-- Liquid Assets -->
-          <h6 class="mb-3">💵 Liquid Assets: ${{ liquid_assets|floatformat:2|intcomma }}</h6>
+          <h6 class="mb-3">💵 Liquid Assets: {{ liquid_assets|money }}</h6>
           {% if liquid_accounts %}
           <table class="detail-table mb-4">
             <thead>
@@ -238,12 +239,12 @@
               <tr>
                 <td>{{ account.name }}</td>
                 <td><small class="text-muted">{{ account.type }}</small></td>
-                <td class="text-end">${{ account.balance|floatformat:2|intcomma }}</td>
+                <td class="text-end">{{ account.balance|money }}</td>
               </tr>
               {% endfor %}
               <tr class="total-row">
                 <td colspan="2">Total Liquid Assets</td>
-                <td class="text-end">${{ liquid_assets|floatformat:2|intcomma }}</td>
+                <td class="text-end">{{ liquid_assets|money }}</td>
               </tr>
             </tbody>
           </table>
@@ -252,7 +253,7 @@
           {% endif %}
 
           <!-- Retirement Savings -->
-          <h6 class="mb-3">🏦 Retirement Savings (RRSP): ${{ retirement_assets|floatformat:2|intcomma }}</h6>
+          <h6 class="mb-3">🏦 Retirement Savings (RRSP): {{ retirement_assets|money }}</h6>
           {% if retirement_accounts %}
           <table class="detail-table mb-4">
             <thead>
@@ -267,12 +268,12 @@
               <tr>
                 <td>{{ account.name }}</td>
                 <td><small class="text-muted">{{ account.type }}</small></td>
-                <td class="text-end">${{ account.balance|floatformat:2|intcomma }}</td>
+                <td class="text-end">{{ account.balance|money }}</td>
               </tr>
               {% endfor %}
               <tr class="total-row">
                 <td colspan="2">Total Retirement Savings</td>
-                <td class="text-end">${{ retirement_assets|floatformat:2|intcomma }}</td>
+                <td class="text-end">{{ retirement_assets|money }}</td>
               </tr>
             </tbody>
           </table>
@@ -281,7 +282,7 @@
           {% endif %}
 
           <!-- Property Assets -->
-          <h6 class="mb-3">🏠 Real Estate: ${{ total_property_value|floatformat:2|intcomma }}</h6>
+          <h6 class="mb-3">🏠 Real Estate: {{ total_property_value|money }}</h6>
           {% if properties %}
           <table class="detail-table">
             <thead>
@@ -301,16 +302,16 @@
                   <br><small class="text-muted">{{ property.notes|truncatewords:10 }}</small>
                   {% endif %}
                 </td>
-                <td class="text-end">${{ property.market_value|floatformat:2|intcomma }}</td>
-                <td class="text-end text-danger">${{ property.mortgage_balance|floatformat:2|intcomma }}</td>
-                <td class="text-end"><strong>${{ property.equity|floatformat:2|intcomma }}</strong></td>
+                <td class="text-end">{{ property.market_value|money }}</td>
+                <td class="text-end text-danger">{{ property.mortgage_balance|money }}</td>
+                <td class="text-end"><strong>{{ property.equity|money }}</strong></td>
               </tr>
               {% endfor %}
               <tr class="total-row">
                 <td>Total Real Estate</td>
-                <td class="text-end">${{ total_property_value|floatformat:2|intcomma }}</td>
-                <td class="text-end">${{ total_mortgages|floatformat:2|intcomma }}</td>
-                <td class="text-end">${{ total_property_equity|floatformat:2|intcomma }}</td>
+                <td class="text-end">{{ total_property_value|money }}</td>
+                <td class="text-end">{{ total_mortgages|money }}</td>
+                <td class="text-end">{{ total_property_equity|money }}</td>
               </tr>
             </tbody>
           </table>
@@ -350,22 +351,22 @@
         </div>
         <div style="padding: 24px;">
           <div class="mb-3">
-            <strong>Mortgages:</strong> ${{ total_mortgages|floatformat:2|intcomma }}
+            <strong>Mortgages:</strong> {{ total_mortgages|money }}
           </div>
           {% if credit_card_debt > 0 %}
           <div class="mb-3">
-            <strong>Credit Cards:</strong> ${{ credit_card_debt|floatformat:2|intcomma }}
+            <strong>Credit Cards:</strong> {{ credit_card_debt|money }}
             {% if credit_cards %}
             <ul class="mt-2 mb-0" style="font-size: 0.9rem;">
               {% for card in credit_cards %}
-              <li>{{ card.name }}: ${{ card.balance|floatformat:2|intcomma }}</li>
+              <li>{{ card.name }}: {{ card.balance|money }}</li>
               {% endfor %}
             </ul>
             {% endif %}
           </div>
           {% endif %}
           <div class="total-row" style="padding-top: 12px; margin-top: 12px;">
-            <strong>Total Liabilities:</strong> ${{ total_liabilities|floatformat:2|intcomma }}
+            <strong>Total Liabilities:</strong> {{ total_liabilities|money }}
           </div>
         </div>
       </div>
@@ -375,7 +376,7 @@
   {% for p in properties_needing_valuation %}
   <div class="alert alert-warning">
     🏠 <strong>{{ p.name }}</strong>'s market value
-    {% if p.last_valued_date %}was last updated {{ p.last_valued_date|date:"M Y" }}{% else %}has no valuation date{% endif %}.
+    {% if p.last_valued_date %}was last updated {{ p.last_valued_date|month }}{% else %}has no valuation date{% endif %}.
     <a href="{% url 'rental_property_detail' p.id %}">Update it</a> to keep your equity accurate.
   </div>
   {% endfor %}
@@ -424,16 +425,16 @@
           {% for item in historical_data %}
           <tr>
             <td><strong>{{ item.month_display }}</strong></td>
-            <td class="text-end">${{ item.liquid_assets|floatformat:2|intcomma }}</td>
-            <td class="text-end">${{ item.investment_assets|floatformat:2|intcomma }}</td>
-            <td class="text-end">${{ item.property_value|floatformat:2|intcomma }}</td>
-            <td class="text-end">${{ item.property_equity|floatformat:2|intcomma }}</td>
-            <td class="text-end text-danger">${{ item.liabilities|floatformat:2|intcomma }}</td>
-            <td class="text-end"><strong>${{ item.total_net_worth|floatformat:2|intcomma }}</strong></td>
+            <td class="text-end">{{ item.liquid_assets|money }}</td>
+            <td class="text-end">{{ item.investment_assets|money }}</td>
+            <td class="text-end">{{ item.property_value|money }}</td>
+            <td class="text-end">{{ item.property_equity|money }}</td>
+            <td class="text-end text-danger">{{ item.liabilities|money }}</td>
+            <td class="text-end"><strong>{{ item.total_net_worth|money }}</strong></td>
             <td class="text-end">
               {% if item.change is not None %}
                 <span class="{% if item.change >= 0 %}text-success{% else %}text-danger{% endif %}">
-                  {% if item.change >= 0 %}+{% endif %}${{ item.change|floatformat:2|intcomma }}
+                  {{ item.change|money:"+" }}
                 </span>
               {% else %}
                 —
@@ -470,20 +471,20 @@
           <div class="row text-center">
             <div class="col">
               <div class="metric-label">Market Value</div>
-              <div style="font-weight:700;">${{ pc.current_market_value|default:0|floatformat:0|intcomma }}</div>
+              <div style="font-weight:700;">{{ pc.current_market_value|default:0|money0 }}</div>
             </div>
             <div class="col">
               <div class="metric-label">Mortgage</div>
-              <div style="font-weight:700;color:#dc3545;">${{ pc.current_mortgage|default:0|floatformat:0|intcomma }}</div>
+              <div style="font-weight:700;color:#dc3545;">{{ pc.current_mortgage|default:0|money0 }}</div>
               {% if pc.principal_paid %}
-              <div class="small text-muted">{{ pc.principal_paid|floatformat:0|intcomma }} principal paid</div>
+              <div class="small text-muted">{{ pc.principal_paid|money0 }} principal paid</div>
               {% endif %}
             </div>
             <div class="col">
               <div class="metric-label">Equity</div>
-              <div style="font-weight:700;color:#198754;">${{ pc.current_equity|default:0|floatformat:0|intcomma }}</div>
+              <div style="font-weight:700;color:#198754;">{{ pc.current_equity|default:0|money0 }}</div>
               {% if pc.equity_gain is not None %}
-              <div class="small text-muted">{% if pc.equity_gain >= 0 %}+{% endif %}{{ pc.equity_gain|floatformat:0|intcomma }} since {{ pc.equity_gain_since }}</div>
+              <div class="small text-muted">{{ pc.equity_gain|money0:"+" }} since {{ pc.equity_gain_since }}</div>
               {% endif %}
             </div>
             <div class="col">

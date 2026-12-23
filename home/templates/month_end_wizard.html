@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -198,7 +199,7 @@
               <div>
                 <h5 class="mb-1">{{ month_data.display }}</h5>
                 {% if month_data.reopened %}
-                <small class="text-warning-emphasis d-block">Reopened {{ month_data.reopened.reopened_at|date:"M j, Y" }}{% if month_data.reopened.reopen_reason %}: {{ month_data.reopened.reopen_reason }}{% endif %}</small>
+                <small class="text-warning-emphasis d-block">Reopened {{ month_data.reopened.reopened_at|day }}{% if month_data.reopened.reopen_reason %}: {{ month_data.reopened.reopen_reason }}{% endif %}</small>
                 <small class="text-muted">Click to close it again</small>
                 {% else %}
                 <small class="text-muted">Click to close this month</small>
@@ -289,14 +290,14 @@
             {% for item in income_breakdown %}
             <tr>
               <td>{{ item.name }}</td>
-              <td class="text-end"><strong class="text-success">${{ item.amount|floatformat:2|intcomma }}</strong></td>
+              <td class="text-end"><strong class="text-success">{{ item.amount|money }}</strong></td>
             </tr>
             {% endfor %}
           </tbody>
           <tfoot>
             <tr style="border-top: 4px solid #000;">
               <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
-              <td class="text-end"><strong class="text-success">${{ total_income|floatformat:2|intcomma }}</strong></td>
+              <td class="text-end"><strong class="text-success">{{ total_income|money }}</strong></td>
             </tr>
           </tfoot>
         </table>
@@ -314,7 +315,7 @@
       </div>
       <div class="card-body">
         <div class="alert alert-info mb-0">
-          <strong>${{ business_reimbursement_total|floatformat:2|intcomma }}</strong> in business reimbursements this month.
+          <strong>{{ business_reimbursement_total|money }}</strong> in business reimbursements this month.
           <p class="mb-0 mt-2"><small>This amount is excluded from income calculations as it offsets business expenses.</small></p>
         </div>
       </div>
@@ -329,15 +330,15 @@
       <div class="card-body">
         <div class="d-flex justify-content-between mb-3">
           <div>
-            <strong>Total Budget:</strong> ${{ total_planned_budget|floatformat:2|intcomma }}
+            <strong>Total Budget:</strong> {{ total_planned_budget|money }}
           </div>
           <div>
-            <strong>Total Spent:</strong> ${{ total_planned_spent|floatformat:2|intcomma }}
+            <strong>Total Spent:</strong> {{ total_planned_spent|money }}
           </div>
           <div>
             <strong>Variance:</strong>
             <span class="{% if planned_variance > 0 %}text-danger{% elif planned_variance < 0 %}text-success{% endif %}">
-              {% if planned_variance > 0 %}+{% endif %}${{ planned_variance|floatformat:2|intcomma }}
+              {{ planned_variance|money:"+" }}
             </span>
           </div>
         </div>
@@ -356,11 +357,11 @@
             {% for item in planned_breakdown %}
             <tr>
               <td>{{ item.name }}</td>
-              <td class="text-end">${{ item.budget|floatformat:2|intcomma }}</td>
-              <td class="text-end">${{ item.spent|floatformat:2|intcomma }}</td>
+              <td class="text-end">{{ item.budget|money }}</td>
+              <td class="text-end">{{ item.spent|money }}</td>
               <td class="text-end">
                 <span class="{% if item.status == 'over' %}text-danger{% elif item.status == 'under' %}text-success{% endif %}">
-                  {% if item.variance > 0 %}+{% endif %}${{ item.variance|floatformat:2|intcomma }}
+                  {{ item.variance|money:"+" }}
                   {% if item.status == 'under' %}✓{% elif item.status == 'over' %}⚠️{% elif item.status == 'on_target' %}✓{% endif %}
                 </span>
               </td>
@@ -370,11 +371,11 @@
           <tfoot>
             <tr style="border-top: 4px solid #000;">
               <td><strong>Total Planned</strong></td>
-              <td class="text-end"><strong>${{ total_planned_budget|floatformat:2|intcomma }}</strong></td>
-              <td class="text-end"><strong>${{ total_planned_spent|floatformat:2|intcomma }}</strong></td>
+              <td class="text-end"><strong>{{ total_planned_budget|money }}</strong></td>
+              <td class="text-end"><strong>{{ total_planned_spent|money }}</strong></td>
               <td class="text-end">
                 <strong class="{% if planned_variance > 0 %}text-danger{% elif planned_variance < 0 %}text-success{% endif %}">
-                  {% if planned_variance > 0 %}+{% endif %}${{ planned_variance|floatformat:2|intcomma }}
+                  {{ planned_variance|money:"+" }}
                 </strong>
               </td>
             </tr>
@@ -406,11 +407,11 @@
             {% for item in unplanned_breakdown %}
             <tr{% if item.has_withholding %} class="fw-semibold"{% endif %}>
               <td>{{ item.name }}</td>
-              <td class="text-end">${{ item.spent|floatformat:2|intcomma }}</td>
+              <td class="text-end">{{ item.spent|money }}</td>
               <td class="text-end text-muted">
-                {% if item.has_withholding %}-${{ item.withholding_funded|floatformat:2|intcomma }}{% else %}—{% endif %}
+                {% if item.has_withholding %}{{ item.withholding_funded|negate|money }}{% else %}—{% endif %}
               </td>
-              <td class="text-end">${{ item.out_of_pocket|floatformat:2|intcomma }}</td>
+              <td class="text-end">{{ item.out_of_pocket|money }}</td>
             </tr>
             {% if item.has_withholding %}
             <tr class="text-muted small">
@@ -422,9 +423,9 @@
           <tfoot>
             <tr style="border-top: 4px solid #000;">
               <td><strong>Total Unplanned</strong></td>
-              <td class="text-end">${{ total_unplanned_spent|floatformat:2|intcomma }}</td>
-              <td class="text-end text-muted">{% if total_withholding_funded_unplanned %}-${{ total_withholding_funded_unplanned|floatformat:2|intcomma }}{% else %}—{% endif %}</td>
-              <td class="text-end"><strong>${{ total_true_unplanned_spent|floatformat:2|intcomma }}</strong></td>
+              <td class="text-end">{{ total_unplanned_spent|money }}</td>
+              <td class="text-end text-muted">{% if total_withholding_funded_unplanned %}{{ total_withholding_funded_unplanned|negate|money }}{% else %}—{% endif %}</td>
+              <td class="text-end"><strong>{{ total_true_unplanned_spent|money }}</strong></td>
             </tr>
           </tfoot>
         </table>
@@ -442,7 +443,7 @@
       </div>
       <div class="card-body">
         <div class="alert alert-info mb-0">
-          <strong>${{ business_expense_total|floatformat:2|intcomma }}</strong> in business expenses this month.
+          <strong>{{ business_expense_total|money }}</strong> in business expenses this month.
           <p class="mb-0 mt-2"><small>This amount is excluded from net calculations as it will be reimbursed.</small></p>
         </div>
       </div>
@@ -457,15 +458,15 @@
       <div class="card-body">
         <div class="d-flex justify-content-between mb-3">
           <div>
-            <strong>Total Target:</strong> ${{ total_withholding_target|floatformat:2|intcomma }}
+            <strong>Total Target:</strong> {{ total_withholding_target|money }}
           </div>
           <div>
-            <strong>Total Contributed:</strong> ${{ total_withholding_actual|floatformat:2|intcomma }}
+            <strong>Total Contributed:</strong> {{ total_withholding_actual|money }}
           </div>
           <div>
             <strong>Variance:</strong>
             <span class="{% if withholding_variance < 0 %}text-danger{% elif withholding_variance > 0 %}text-success{% endif %}">
-              {% if withholding_variance > 0 %}+{% endif %}${{ withholding_variance|floatformat:2|intcomma }}
+              {{ withholding_variance|money:"+" }}
             </span>
           </div>
         </div>
@@ -484,11 +485,11 @@
             {% for item in withholding_breakdown %}
             <tr>
               <td>{{ item.name }}</td>
-              <td class="text-end">${{ item.target|floatformat:2|intcomma }}</td>
-              <td class="text-end">${{ item.actual|floatformat:2|intcomma }}</td>
+              <td class="text-end">{{ item.target|money }}</td>
+              <td class="text-end">{{ item.actual|money }}</td>
               <td class="text-end">
                 <span class="{% if item.status == 'under' %}text-danger{% elif item.status == 'over' %}text-success{% endif %}">
-                  {% if item.variance > 0 %}+{% endif %}${{ item.variance|floatformat:2|intcomma }}
+                  {{ item.variance|money:"+" }}
                   {% if item.status == 'over' %}✓{% elif item.status == 'under' %}⚠️{% elif item.status == 'on_target' %}✓{% endif %}
                 </span>
               </td>
@@ -510,9 +511,9 @@
       </div>
       <div class="card-body">
         <div class="alert alert-success">
-          <strong>Great news!</strong> You have a net surplus of ${{ net_surplus|floatformat:2|intcomma }} this month.
+          <strong>Great news!</strong> You have a net surplus of {{ net_surplus|money }} this month.
           {% if planned_under_spend > 0 %}
-          <p class="mb-0 mt-2">You under-spent planned categories by ${{ planned_under_spend|floatformat:2|intcomma }}.</p>
+          <p class="mb-0 mt-2">You under-spent planned categories by {{ planned_under_spend|money }}.</p>
           {% endif %}
         </div>
 
@@ -522,23 +523,23 @@
             <tbody>
               <tr>
                 <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
-                <td class="text-end text-success"><strong>+${{ total_income|floatformat:2|intcomma }}</strong></td>
+                <td class="text-end text-success"><strong>{{ total_income|money:"+" }}</strong></td>
               </tr>
               <tr>
                 <td>Less: Planned Expenses</td>
-                <td class="text-end text-danger">−${{ total_planned_spent|floatformat:2|intcomma }}</td>
+                <td class="text-end text-danger">{{ total_planned_spent|negate|money }}</td>
               </tr>
               <tr>
                 <td>Less: Unplanned Expenses</td>
-                <td class="text-end text-danger">−${{ total_unplanned_spent|floatformat:2|intcomma }}</td>
+                <td class="text-end text-danger">{{ total_unplanned_spent|negate|money }}</td>
               </tr>
               <tr>
                 <td>Less: Withholding Contributions</td>
-                <td class="text-end text-primary">−${{ total_withholding_actual|floatformat:2|intcomma }}</td>
+                <td class="text-end text-primary">{{ total_withholding_actual|negate|money }}</td>
               </tr>
               <tr style="border-top: 4px solid #198754; background-color: #d1e7dd;">
                 <td><strong>Excess Available to Save</strong></td>
-                <td class="text-end"><strong class="text-success">${{ excess_to_save|floatformat:2|intcomma }}</strong></td>
+                <td class="text-end"><strong class="text-success">{{ excess_to_save|money }}</strong></td>
               </tr>
             </tbody>
           </table>
@@ -558,7 +559,7 @@
       <div class="card-body">
         {% if true_surplus < 0 %}
         <div class="alert alert-danger mb-4">
-          <strong>Deficit Alert!</strong> After accounting for all expenses and savings contributions, you have a deficit of <strong>${{ deficit_amount|floatformat:2|intcomma }}</strong> this month.
+          <strong>Deficit Alert!</strong> After accounting for all expenses and savings contributions, you have a deficit of <strong>{{ deficit_amount|money }}</strong> this month.
         </div>
         {% else %}
         <div class="alert alert-info mb-4">
@@ -571,25 +572,25 @@
           <tbody>
             <tr>
               <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
-              <td class="text-end text-success"><strong>+${{ total_income|floatformat:2|intcomma }}</strong></td>
+              <td class="text-end text-success"><strong>{{ total_income|money:"+" }}</strong></td>
             </tr>
             <tr>
               <td>Less: Planned Expenses</td>
-              <td class="text-end text-danger">−${{ total_planned_spent|floatformat:2|intcomma }}</td>
+              <td class="text-end text-danger">{{ total_planned_spent|negate|money }}</td>
             </tr>
             <tr>
               <td>Less: Unplanned Expenses</td>
-              <td class="text-end text-danger">−${{ total_unplanned_spent|floatformat:2|intcomma }}</td>
+              <td class="text-end text-danger">{{ total_unplanned_spent|negate|money }}</td>
             </tr>
             <tr>
               <td>Less: Withholding Contributions</td>
-              <td class="text-end text-primary">−${{ total_withholding_actual|floatformat:2|intcomma }}</td>
+              <td class="text-end text-primary">{{ total_withholding_actual|negate|money }}</td>
             </tr>
             <tr style="border-top: 4px solid #000; {% if true_surplus < 0 %}background-color: #f8d7da;{% else %}background-color: #d1ecf1;{% endif %}">
               <td><strong>Net Result</strong></td>
               <td class="text-end">
                 <strong class="{% if true_surplus < 0 %}text-danger{% elif true_surplus > 0 %}text-success{% endif %}">
-                  {% if true_surplus >= 0 %}+{% endif %}${{ true_surplus|floatformat:2|intcomma }}
+                  {{ true_surplus|money:"+" }}
                 </strong>
               </td>
             </tr>
@@ -623,12 +624,12 @@
       {% for account in regular_accounts %}
         <tr>
           <td>{{ account.name }}</td>
-          <td class="text-end">${{ account.balance|floatformat:2|intcomma }}</td>
+          <td class="text-end">{{ account.balance|money }}</td>
         </tr>
       {% endfor %}
       <tr style="border-top: 3px solid #000;">
         <td><strong>Total Liquid Assets</strong></td>
-        <td class="text-end"><strong>${{ total_regular_balance|floatformat:2|intcomma }}</strong></td>
+        <td class="text-end"><strong>{{ total_regular_balance|money }}</strong></td>
       </tr>
     </table>
     {% endif %}
@@ -639,7 +640,7 @@
     {% if prev_close_month %}
     <div class="alert alert-success mb-3">
       <strong>Month-over-Month Change:</strong>
-      {% if retirement_increase >= 0 %}+{% endif %}${{ retirement_increase|floatformat:2|intcomma }}
+      {{ retirement_increase|money:"+" }}
       <small class="d-block mt-1">Since {{ prev_close_month }}</small>
     </div>
     {% endif %}
@@ -650,16 +651,16 @@
             {{ account.name }}
             {% if account.prev_balance > 0 and prev_close_month %}
               <small class="text-muted d-block">
-                Change: {% if account.increase >= 0 %}+{% endif %}${{ account.increase|floatformat:2|intcomma }}
+                Change: {{ account.increase|money:"+" }}
               </small>
             {% endif %}
           </td>
-          <td class="text-end">${{ account.balance|floatformat:2|intcomma }}</td>
+          <td class="text-end">{{ account.balance|money }}</td>
         </tr>
       {% endfor %}
       <tr style="border-top: 3px solid #000;">
         <td><strong>Total Retirement Savings</strong></td>
-        <td class="text-end"><strong>${{ total_retirement_balance|floatformat:2|intcomma }}</strong></td>
+        <td class="text-end"><strong>{{ total_retirement_balance|money }}</strong></td>
       </tr>
     </table>
     {% endif %}
@@ -708,16 +709,16 @@
         {% for r in property_rows %}
         <tr>
           <td>{{ r.name }}</td>
-          <td class="text-end">${{ r.market_value|floatformat:2|intcomma }}</td>
-          <td class="text-end text-danger">${{ r.mortgage_balance|floatformat:2|intcomma }}</td>
-          <td class="text-end"><strong>${{ r.equity|floatformat:2|intcomma }}</strong></td>
+          <td class="text-end">{{ r.market_value|money }}</td>
+          <td class="text-end text-danger">{{ r.mortgage_balance|money }}</td>
+          <td class="text-end"><strong>{{ r.equity|money }}</strong></td>
         </tr>
         {% endfor %}
         <tr style="background: #f8fafc;">
           <td><strong>Total</strong></td>
-          <td class="text-end"><strong>${{ property_value|floatformat:2|intcomma }}</strong></td>
-          <td class="text-end text-danger"><strong>${{ property_mortgage|floatformat:2|intcomma }}</strong></td>
-          <td class="text-end"><strong>${{ property_equity|floatformat:2|intcomma }}</strong></td>
+          <td class="text-end"><strong>{{ property_value|money }}</strong></td>
+          <td class="text-end text-danger"><strong>{{ property_mortgage|money }}</strong></td>
+          <td class="text-end"><strong>{{ property_equity|money }}</strong></td>
         </tr>
       </tbody>
     </table>
@@ -726,33 +727,33 @@
     <table class="account-snapshot-table">
       <tr>
         <td>Liquid Assets (Bank Accounts)</td>
-        <td class="text-end">${{ liquid_assets|floatformat:2|intcomma }}</td>
+        <td class="text-end">{{ liquid_assets|money }}</td>
       </tr>
       <tr>
         <td>Investment Assets</td>
-        <td class="text-end">${{ investment_assets|floatformat:2|intcomma }}</td>
+        <td class="text-end">{{ investment_assets|money }}</td>
       </tr>
       <tr>
         <td>Property Market Value</td>
-        <td class="text-end">${{ property_value|floatformat:2|intcomma }}</td>
+        <td class="text-end">{{ property_value|money }}</td>
       </tr>
       <tr>
         <td class="ps-4">− Property Mortgages</td>
-        <td class="text-end text-danger">${{ property_mortgage|floatformat:2|intcomma }}</td>
+        <td class="text-end text-danger">{{ property_mortgage|money }}</td>
       </tr>
       {% if credit_card_debt %}
       <tr>
         <td class="ps-4">− Credit Card Debt</td>
-        <td class="text-end text-danger">${{ credit_card_debt|floatformat:2|intcomma }}</td>
+        <td class="text-end text-danger">{{ credit_card_debt|money }}</td>
       </tr>
       {% endif %}
       <tr>
         <td>Total Liabilities</td>
-        <td class="text-end text-danger">${{ liabilities|floatformat:2|intcomma }}</td>
+        <td class="text-end text-danger">{{ liabilities|money }}</td>
       </tr>
       <tr style="background: #f0f9ff;">
         <td><strong>Total Net Worth</strong></td>
-        <td class="text-end"><strong style="color: #667eea; font-size: 1.2rem;">${{ total_net_worth|floatformat:2|intcomma }}</strong></td>
+        <td class="text-end"><strong style="color: #667eea; font-size: 1.2rem;">{{ total_net_worth|money }}</strong></td>
       </tr>
     </table>
 
@@ -790,12 +791,12 @@
         <h5>Summary:</h5>
         <div class="row mt-3">
           <div class="col-md-6">
-            <p><strong>Income:</strong> ${{ total_income|floatformat:2|intcomma }}</p>
-            <p><strong>Jenna's share:</strong> ${{ jenna_total|floatformat:2|intcomma }}</p>
-            <p><strong>Expenses:</strong> ${{ total_expenses|floatformat:2|intcomma }}</p>
+            <p><strong>Income:</strong> {{ total_income|money }}</p>
+            <p><strong>Jenna's share:</strong> {{ jenna_total|money }}</p>
+            <p><strong>Expenses:</strong> {{ total_expenses|money }}</p>
           </div>
           <div class="col-md-6">
-            <p><strong>Net Savings:</strong> <span class="{% if net_savings >= 0 %}text-success{% else %}text-danger{% endif %}">${{ net_savings|floatformat:2|intcomma }}</span></p>
+            <p><strong>Net Savings:</strong> <span class="{% if net_savings >= 0 %}text-success{% else %}text-danger{% endif %}">{{ net_savings|money }}</span></p>
             <p><strong>Transactions:</strong> {{ transaction_count }}</p>
           </div>
         </div>

@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from . import buckets as bucket_money
 from . import month_totals
+from .templatetags.finance_filters import format_day, format_money
 from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
 from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
@@ -345,12 +346,12 @@ def dashboard(request):
                             'transaction': {
                                 'id': expense.id,
                                 'date': expense.date.strftime('%Y-%m-%d'),
-                                'date_display': expense.date.strftime('%Y-%m-%d'),
+                                'date_display': format_day(expense.date),
                                 'vendor_name': expense.vendor_name,
                                 'category_name': expense.category.name,
                                 'location': expense.location,
                                 'amount': str(expense.amount),
-                                'amount_display': f"{expense.amount:,.2f}",
+                                'amount_display': format_money(expense.amount),
                                 'notes': expense.notes or '',
                                 'bank_account_id': expense.bank_account.id if expense.bank_account else '',
                                 'bank_account_name': expense.bank_account.name if expense.bank_account else '',
@@ -440,11 +441,11 @@ def dashboard(request):
                             'transaction': {
                                 'id': income.id,
                                 'date': income.date.strftime('%Y-%m-%d'),
-                                'date_display': income.date.strftime('%Y-%m-%d'),
+                                'date_display': format_day(income.date),
                                 'source_name': income.income_category.name if income.income_category else (income.category or 'Uncategorized'),
                                 'income_category_id': income.income_category.id if income.income_category else '',
                                 'amount': str(income.amount),
-                                'amount_display': f"{income.amount:,.2f}",
+                                'amount_display': format_money(income.amount, plus=True),
                                 'taxable': income.taxable,
                                 'notes': income.notes or '',
                                 'bank_account_id': income.bank_account.id if income.bank_account else '',

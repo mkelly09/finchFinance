@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -185,8 +186,8 @@
               <tbody>
                 {% for row in bucket_preview %}
                   <tr>
-                    <td>{{ row.transfer.date }}</td>
-                    <td class="text-end">${{ row.transfer.amount|floatformat:2|intcomma }}</td>
+                    <td>{{ row.transfer.date|day }}</td>
+                    <td class="text-end">{{ row.transfer.amount|money }}</td>
                     <td>{{ row.transfer.description }}</td>
                     <td>
                       {% if row.proposed_bucket %}
@@ -230,7 +231,7 @@
             <tbody>
               {% for income in incomes %}
                 <tr>
-                  <td>{{ income.date }}</td>
+                  <td>{{ income.date|day }}</td>
                   <td>
                     {% if income.income_category %}
                       {{ income.income_category.name }}
@@ -240,7 +241,7 @@
                       <span class="text-muted">Uncategorized</span>
                     {% endif %}
                   </td>
-                  <td class="text-end"><span class="amount-income">${{ income.amount|floatformat:2|intcomma }}</span></td>
+                  <td class="text-end"><span class="amount-income">{{ income.amount|money:"+" }}</span></td>
                   <td>
                     {% if income.notes %}
                       {{ income.notes }}
@@ -296,7 +297,7 @@
             <tbody>
               {% for expense in expenses %}
                 <tr>
-                  <td>{{ expense.date }}</td>
+                  <td>{{ expense.date|day }}</td>
                   <td>
                     {% if expense.vendor_name %}
                       {{ expense.vendor_name }}
@@ -307,7 +308,7 @@
                       <span class="text-muted"> — {{ expense.category.name }}</span>
                     {% endif %}
                   </td>
-                  <td class="text-end"><span class="amount-expense">${{ expense.amount|floatformat:2|intcomma }}</span></td>
+                  <td class="text-end"><span class="amount-expense">{{ expense.amount|money }}</span></td>
                   <td>
                     {% if expense.notes %}
                       {{ expense.notes }}

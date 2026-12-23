@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -216,7 +217,7 @@
                 {% for cat in expense_categories %}
                 <tr>
                   <td><a href="{% url 'category_expense_list' cat.name %}" class="text-decoration-none fw-bold">{{ cat.name }}</a></td>
-                  <td>${{ cat.monthly_limit|floatformat:2|intcomma }}</td>
+                  <td>{{ cat.monthly_limit|money }}</td>
                   <td class="action-buttons">
                     <button type="button" class="btn btn-sm btn-primary"
                             onclick="openExpenseModal('{{ cat.id }}', '{{ cat.name|escapejs }}', '{{ cat.monthly_limit }}')">
@@ -269,7 +270,7 @@
                   {% for cat in archived_categories %}
                   <tr class="text-muted">
                     <td><a href="{% url 'category_expense_list' cat.name %}" class="text-decoration-none text-muted fw-bold">{{ cat.name }}</a> <span class="badge bg-secondary ms-1">Archived</span></td>
-                    <td>${{ cat.monthly_limit|floatformat:2|intcomma }}</td>
+                    <td>{{ cat.monthly_limit|money }}</td>
                     <td class="action-buttons">
                       <form method="post" style="display:inline;">
                         {% csrf_token %}
@@ -348,7 +349,7 @@
                   <td><strong>{{ inc.name }}</strong></td>
                   <td>
                     {% if inc.monthly_target %}
-                      ${{ inc.monthly_target|floatformat:2|intcomma }}
+                      {{ inc.monthly_target|money }}
                     {% else %}
                       <span class="text-muted">—</span>
                     {% endif %}
@@ -488,15 +489,15 @@
                   <td><span class="badge-account">{{ wh.account.name }}</span></td>
                   <td>
                     {% if wh.monthly_target %}
-                      ${{ wh.monthly_target|floatformat:2|intcomma }}
+                      {{ wh.monthly_target|money }}
                     {% else %}
                       <span class="text-muted">—</span>
                     {% endif %}
                   </td>
-                  <td>${{ wh.target_amount|floatformat:2|intcomma }}</td>
+                  <td>{{ wh.target_amount|money }}</td>
                   <td>
                     {% if wh.next_due_date %}
-                      {{ wh.next_due_date|date:"M d, Y" }}
+                      {{ wh.next_due_date|day }}
                     {% else %}
                       <span class="text-muted">—</span>
                     {% endif %}

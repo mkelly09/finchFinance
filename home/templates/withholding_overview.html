@@ -206,7 +206,7 @@
               <div class="summary-label">Account Balance</div>
               <div class="summary-value">
                 {% if account.current_balance %}
-                  {{ account.current_balance|currency }}
+                  {{ account.current_balance|money }}
                 {% else %}
                   $0.00
                 {% endif %}
@@ -214,14 +214,14 @@
             </div>
             <div class="summary-metric">
               <div class="summary-label">In Buckets</div>
-              <div class="summary-value">{{ account.total_bucket_balance|default_if_none:0|currency }}</div>
+              <div class="summary-value">{{ account.total_bucket_balance|default_if_none:0|money }}</div>
             </div>
             <div class="summary-metric">
               <div class="summary-label">This Month</div>
               <div class="summary-value" style="font-size: 1rem;">
-                <span style="color: #a8f5d0;">+{{ account.total_month_contrib|default_if_none:0|currency }}</span>
+                <span style="color: #a8f5d0;">{{ account.total_month_contrib|default_if_none:0|money:"+" }}</span>
                 &nbsp;/&nbsp;
-                <span style="color: #ffb3ba;">−{{ account.total_month_payout|default_if_none:0|currency }}</span>
+                <span style="color: #ffb3ba;">{{ account.total_month_payout|default_if_none:0|negate|money }}</span>
               </div>
             </div>
           </div>
@@ -262,11 +262,11 @@
                     {% endif %}
                   </td>
                   <td class="text-end">
-                    <strong>{{ bucket.derived_balance|currency }}</strong>
+                    <strong>{{ bucket.derived_balance|money }}</strong>
                   </td>
                   <td class="text-end">
                     {% if bucket.monthly_target %}
-                      <span class="badge-target">{{ bucket.monthly_target|currency }}</span>
+                      <span class="badge-target">{{ bucket.monthly_target|money }}</span>
                     {% else %}
                       <span class="text-muted-custom">Not set</span>
                     {% endif %}
@@ -274,8 +274,8 @@
                   <td class="text-end">
                     {% if bucket.month_contrib or bucket.month_payout %}
                       <div class="month-activity">
-                        <span class="activity-in">+{{ bucket.month_contrib|currency }}</span>
-                        <span class="activity-out">−{{ bucket.month_payout|currency }}</span>
+                        <span class="activity-in">{{ bucket.month_contrib|money:"+" }}</span>
+                        <span class="activity-out">{{ bucket.month_payout|negate|money }}</span>
                       </div>
                     {% else %}
                       <span class="text-muted-custom">No activity</span>
@@ -283,7 +283,7 @@
                   </td>
                   <td class="text-end">
                     {% if bucket.target_amount %}
-                      {{ bucket.target_amount|currency }}
+                      {{ bucket.target_amount|money }}
                     {% else %}
                       <span class="text-muted-custom">Not set</span>
                     {% endif %}
@@ -291,7 +291,7 @@
                   <td class="text-end">
                     {% if bucket.remaining_to_target is not None %}
                       {% if bucket.remaining_to_target > 0 %}
-                        <span style="color: #0dcaf0; font-weight: 500;">{{ bucket.remaining_to_target|currency }}</span>
+                        <span style="color: #0dcaf0; font-weight: 500;">{{ bucket.remaining_to_target|money }}</span>
                       {% else %}
                         <span style="color: #198754; font-weight: 500;">✓ Met</span>
                       {% endif %}
@@ -301,7 +301,7 @@
                   </td>
                   <td class="text-end">
                     {% if bucket.next_due_date %}
-                      <span style="font-size: 0.9rem;">{{ bucket.next_due_date|date:"M d, Y" }}</span>
+                      <span style="font-size: 0.9rem;">{{ bucket.next_due_date|day }}</span>
                     {% else %}
                       <span class="text-muted-custom">Not set</span>
                     {% endif %}

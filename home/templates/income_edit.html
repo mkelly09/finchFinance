@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
 <div class="container mt-4" style="max-width: 980px;">
   <h1 class="finch-page-header">✏️ Edit Income</h1>
   <p class="finch-page-subtitle">
-    {{ income.date|date:"Y-m-d" }} — {{ income.category.name|default:"(no category)" }} — <span class="amount-income">${{ income.amount|floatformat:2|intcomma }}</span>
+    {{ income.date|day }} — {{ income.category.name|default:"(no category)" }} — <span class="amount-income">{{ income.amount|money }}</span>
   </p>
 
 

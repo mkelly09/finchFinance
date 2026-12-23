@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load humanize %}
+{% load humanize finance_filters %}
 
 {% block content %}
 <style>
@@ -110,22 +110,22 @@
         <tbody>
           <tr>
             <td>Income</td>
-            <td class="text-end">${{ actual_income|floatformat:2 }}</td>
+            <td class="text-end">{{ actual_income|money }}</td>
             <td class="text-end estimate-col" id="sum-income">—</td>
           </tr>
           <tr>
             <td>Planned Expenses</td>
-            <td class="text-end">-${{ actual_planned|floatformat:2 }}</td>
+            <td class="text-end">{{ actual_planned|negate|money }}</td>
             <td class="text-end estimate-col" id="sum-planned">—</td>
           </tr>
           <tr>
             <td>Unplanned Expenses <small class="text-muted">(out-of-pocket)</small></td>
-            <td class="text-end">-${{ actual_true_unplanned|floatformat:2 }}</td>
+            <td class="text-end">{{ actual_true_unplanned|negate|money }}</td>
             <td class="text-end estimate-col" id="sum-unplanned">—</td>
           </tr>
           <tr>
             <td>Withholding Contributions</td>
-            <td class="text-end">-${{ actual_withholding|floatformat:2 }}</td>
+            <td class="text-end">{{ actual_withholding|negate|money }}</td>
             <td class="text-end estimate-col" id="sum-withholding">—</td>
           </tr>
         </tbody>
@@ -133,7 +133,7 @@
           <tr class="surplus-row">
             <td>Surplus</td>
             <td class="text-end {% if actual_surplus >= 0 %}surplus-positive{% else %}surplus-negative{% endif %}">
-              {% if actual_surplus >= 0 %}${{ actual_surplus|floatformat:2 }}{% else %}-${{ actual_surplus|floatformat:2|cut:"-" }}{% endif %}
+              {{ actual_surplus|money }}
             </td>
             <td class="text-end estimate-col" id="sum-surplus">—</td>
           </tr>
@@ -341,7 +341,7 @@ function fmt(n) {
 }
 
 function fmtVariance(v) {
-  return (v > 0 ? '+' : v < 0 ? '-' : '') + fmt(v);
+  return (v > 0 ? '+' : v < 0 ? '−' : '') + fmt(v);
 }
 
 function makeAmountInput(item, section) {
@@ -618,12 +618,12 @@ function recalculate() {
   document.getElementById('total-withholding').textContent = fmt(withholding);
 
   document.getElementById('sum-income').textContent = fmt(income);
-  document.getElementById('sum-planned').textContent = '-' + fmt(planned);
-  document.getElementById('sum-unplanned').textContent = '-' + fmt(unplannedOOP);
-  document.getElementById('sum-withholding').textContent = '-' + fmt(withholding);
+  document.getElementById('sum-planned').textContent = '−' + fmt(planned);
+  document.getElementById('sum-unplanned').textContent = '−' + fmt(unplannedOOP);
+  document.getElementById('sum-withholding').textContent = '−' + fmt(withholding);
 
   const surplusEl = document.getElementById('sum-surplus');
-  surplusEl.textContent = (surplus < 0 ? '-' : '') + fmt(surplus);
+  surplusEl.textContent = (surplus < 0 ? '−' : '') + fmt(surplus);
   surplusEl.className = 'text-end estimate-col ' + (surplus >= 0 ? 'surplus-positive' : 'surplus-negative');
 }
 

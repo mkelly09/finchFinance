@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -22,19 +23,19 @@
           <div class="col-4 border-end">
             <div class="finch-summary-label">Rental Income</div>
             <div class="finch-summary-value amount-income" style="font-size:1.3rem;">
-              ${{ range_income_total|floatformat:2|intcomma }}
+              {{ range_income_total|money }}
             </div>
           </div>
           <div class="col-4 border-end">
             <div class="finch-summary-label">Rental Expenses</div>
             <div class="finch-summary-value amount-expense" style="font-size:1.3rem;">
-              ${{ range_expense_total|floatformat:2|intcomma }}
+              {{ range_expense_total|money }}
             </div>
           </div>
           <div class="col-4">
             <div class="finch-summary-label">Net Profit</div>
             <div class="finch-summary-value amount-net" style="font-size:1.3rem;">
-              ${{ range_net_total|floatformat:2|intcomma }}
+              {{ range_net_total|money }}
             </div>
           </div>
         </div>
@@ -46,7 +47,7 @@
         <div class="finch-summary-label">Equity (Est.)</div>
         <div class="finch-summary-value amount-net">
           {% if property.equity %}
-            ${{ property.equity|floatformat:2|intcomma }}
+            {{ property.equity|money }}
           {% else %}
             —
           {% endif %}
@@ -83,9 +84,9 @@
                 </div>
                 <div class="text-muted small">
                   {% if m.original_principal %}
-                    Original: ${{ m.original_principal|floatformat:2|intcomma }}
+                    Original: {{ m.original_principal|money }}
                     {% if m.origination_date %}
-                      ({{ m.origination_date|date:"Y-m-d" }})
+                      ({{ m.origination_date|day }})
                     {% endif %}
                   {% else %}
                     <span class="text-muted">Original principal not set</span>
@@ -94,16 +95,16 @@
                 <div class="text-muted small">
                   YTD ({{ selected_month|slice:":4" }}):
                   Principal:
-                  <strong>${{ panel.principal_ytd|floatformat:2|intcomma }}</strong>,
+                  <strong>{{ panel.principal_ytd|money }}</strong>,
                   Interest:
-                  <strong>${{ panel.interest_ytd|floatformat:2|intcomma }}</strong>
+                  <strong>{{ panel.interest_ytd|money }}</strong>
                 </div>
               </div>
               <div class="text-end">
                 <div class="small text-muted">Current balance</div>
                 <div class="fs-5 fw-semibold">
                   {% if m.current_principal_balance is not None %}
-                    ${{ m.current_principal_balance|floatformat:2|intcomma }}
+                    {{ m.current_principal_balance|money }}
                   {% else %}
                     <span class="text-muted">—</span>
                   {% endif %}
@@ -127,8 +128,8 @@
                 <div class="fw-semibold">Tracking start</div>
                 {% if m.tracking_start_principal and m.tracking_start_date %}
                   <div>
-                    ${{ m.tracking_start_principal|floatformat:2|intcomma }}
-                    on {{ m.tracking_start_date|date:"Y-m-d" }}
+                    {{ m.tracking_start_principal|money }}
+                    on {{ m.tracking_start_date|day }}
                   </div>
                 {% else %}
                   <div>Not configured</div>
@@ -145,10 +146,10 @@
                   {% endif %}
                   {% if m.term_start_date or m.term_end_date %}
                     <br>
-                    {% if m.term_start_date %}From {{ m.term_start_date|date:"Y-m-d" }}{% endif %}
+                    {% if m.term_start_date %}From {{ m.term_start_date|day }}{% endif %}
                     {% if m.term_end_date %}
                       {% if m.term_start_date %}&nbsp;to{% else %}Term ends{% endif %}
-                      {{ m.term_end_date|date:"Y-m-d" }}
+                      {{ m.term_end_date|day }}
                     {% endif %}
                   {% endif %}
                 </div>
@@ -226,7 +227,7 @@
 
               <h6 class="mb-2">Payment ledger ({{ selected_month|slice:":4" }})</h6>
               <p class="text-muted small mb-2">
-                Actual payments from {{ selected_month|slice:":4" }}-01-01 up to the end of the selected anchor month.
+                Actual payments from January 1, {{ selected_month|slice:":4" }} up to the end of the selected anchor month.
                 Projected rows show the remaining payments for this year, based on your rate and regular payment.
               </p>
 
@@ -246,32 +247,32 @@
                     <tbody>
                       {% for row in panel.ledger_rows %}
                         <tr>
-                          <td>{{ row.date|date:"Y-m-d" }}</td>
+                          <td>{{ row.date|day }}</td>
                           <td>{{ row.payment_type }}</td>
                           <td>
                             {% if row.payment_total %}
-                              ${{ row.payment_total|floatformat:2|intcomma }}
+                              {{ row.payment_total|money }}
                             {% else %}
                               <span class="text-muted">—</span>
                             {% endif %}
                           </td>
                           <td>
                             {% if row.principal %}
-                              ${{ row.principal|floatformat:2|intcomma }}
+                              {{ row.principal|money }}
                             {% else %}
                               <span class="text-muted">—</span>
                             {% endif %}
                           </td>
                           <td>
                             {% if row.interest %}
-                              ${{ row.interest|floatformat:2|intcomma }}
+                              {{ row.interest|money }}
                             {% else %}
                               <span class="text-muted">—</span>
                             {% endif %}
                           </td>
                           <td>
                             {% if row.balance_after is not None %}
-                              ${{ row.balance_after|floatformat:2|intcomma }}
+                              {{ row.balance_after|money }}
                             {% else %}
                               <span class="text-muted">n/a</span>
                             {% endif %}
@@ -305,12 +306,12 @@
                     <tbody>
                       {% for row in panel.projected_rows %}
                         <tr>
-                          <td>{{ row.date|date:"Y-m-d" }}</td>
+                          <td>{{ row.date|day }}</td>
                           <td>{{ row.payment_type }}</td>
-                          <td>${{ row.payment_total|floatformat:2|intcomma }}</td>
-                          <td>${{ row.principal|floatformat:2|intcomma }}</td>
-                          <td>${{ row.interest|floatformat:2|intcomma }}</td>
-                          <td>${{ row.balance_after|floatformat:2|intcomma }}</td>
+                          <td>{{ row.payment_total|money }}</td>
+                          <td>{{ row.principal|money }}</td>
+                          <td>{{ row.interest|money }}</td>
+                          <td>{{ row.balance_after|money }}</td>
                         </tr>
                       {% endfor %}
                     </tbody>
@@ -335,7 +336,7 @@
                 </div>
                 <p class="text-muted small mb-0">
                   Total principal repaid:
-                  <strong>${{ panel.history_total_principal|floatformat:2|intcomma }}</strong>
+                  <strong>{{ panel.history_total_principal|money }}</strong>
                   {% if panel.history_pct_of_original %}
                     ({{ panel.history_pct_of_original|floatformat:1 }}% of original principal)
                   {% endif %}
@@ -379,9 +380,9 @@
         <div class="col-md-4 mb-1">
           <div class="fw-semibold">Estimated value</div>
           {% if property.estimated_value %}
-            <div>${{ property.estimated_value|floatformat:0|intcomma }}</div>
+            <div>{{ property.estimated_value|money0 }}</div>
             {% if property.last_valued_date %}
-              <div class="text-muted">(as of {{ property.last_valued_date|date:"Y-m-d" }})</div>
+              <div class="text-muted">(as of {{ property.last_valued_date|day }})</div>
             {% endif %}
           {% else %}
             <div class="text-muted">Not set</div>
@@ -390,7 +391,7 @@
         <div class="col-md-4 mb-1">
           <div class="fw-semibold">Total mortgage balance</div>
           {% if property.total_mortgage_balance %}
-            <div>${{ property.total_mortgage_balance|floatformat:2|intcomma }}</div>
+            <div>{{ property.total_mortgage_balance|money }}</div>
           {% else %}
             <div class="text-muted">No active mortgages / balance n/a</div>
           {% endif %}
@@ -398,7 +399,7 @@
         <div class="col-md-4 mb-1">
           <div class="fw-semibold">Equity &amp; LTV</div>
           {% if property.equity %}
-            <div>Equity: ${{ property.equity|floatformat:2|intcomma }}</div>
+            <div>Equity: {{ property.equity|money }}</div>
             {% if property.ltv_pct %}
               <div>LTV: {{ property.ltv_pct|floatformat:1 }}%</div>
             {% endif %}
@@ -421,7 +422,7 @@
         <div>
           <h5 class="mb-0">📈 Cashflow Over Time</h5>
           <div class="mt-1">
-            Net for range: <strong>${{ range_net_total|floatformat:2|intcomma }}</strong>
+            Net for range: <strong>{{ range_net_total|money }}</strong>
           </div>
         </div>
         <div class="mt-2 mt-md-0">
@@ -702,13 +703,13 @@
     <div class="card shadow-sm mb-3">
       <div class="card-body">
         <div class="d-flex justify-content-between align-items-end">
-          <h5 class="mb-0">{{ row.month|date:"F Y" }}</h5>
+          <h5 class="mb-0">{{ row.month|month }}</h5>
           <div class="text-muted">
-            Rental Income: <strong>${{ row.income_total|floatformat:2|intcomma }}</strong>
+            Rental Income: <strong>{{ row.income_total|money }}</strong>
             &nbsp;•&nbsp;
-            Rental Expenses: <strong>${{ row.expense_total|floatformat:2|intcomma }}</strong>
+            Rental Expenses: <strong>{{ row.expense_total|money }}</strong>
             &nbsp;•&nbsp;
-            Net: <strong>${{ row.net_total|floatformat:2|intcomma }}</strong>
+            Net: <strong>{{ row.net_total|money }}</strong>
           </div>
         </div>
 
@@ -731,7 +732,7 @@
               <tbody>
                 {% for inc in row.incomes %}
                   <tr>
-                    <td>{{ inc.date|date:"Y-m-d" }}</td>
+                    <td>{{ inc.date|day }}</td>
                     <td>{{ inc.source }}</td>
                     <td>
                       {% if inc.rental_unit %}
@@ -740,7 +741,7 @@
                         <span class="text-muted">—</span>
                       {% endif %}
                     </td>
-                    <td>${{ inc.amount|floatformat:2|intcomma }}</td>
+                    <td class="amount-income">{{ inc.amount|money:"+" }}</td>
                     <td>{% if inc.bank_account %}{{ inc.bank_account.name }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
                     <td>{{ inc.notes }}</td>
                   </tr>
@@ -770,7 +771,7 @@
               <tbody>
                 {% for exp in row.expenses %}
                   <tr>
-                    <td>{{ exp.date|date:"Y-m-d" }}</td>
+                    <td>{{ exp.date|day }}</td>
                     <td>{{ exp.vendor_name }}</td>
                     <td>
                       {% if exp.rental_unit %}
@@ -786,7 +787,7 @@
                         <span class="text-muted">—</span>
                       {% endif %}
                     </td>
-                    <td>${{ exp.amount|floatformat:2|intcomma }}</td>
+                    <td>{{ exp.amount|money }}</td>
                     <td>{% if exp.bank_account %}{{ exp.bank_account.name }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
                     <td>{{ exp.notes }}</td>
                   </tr>

@@ -1,3 +1,4 @@
+{% load finance_filters %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -61,7 +62,7 @@
         </tr>
         {% for expense in expenses %}
         <tr>
-            <td>{{ expense.date }}</td>
+            <td>{{ expense.date|day }}</td>
             <td>{{ expense.vendor_name }}</td>
             <td>{{ expense.category.name }}</td>
             <td>${{ expense.amount }}</td>

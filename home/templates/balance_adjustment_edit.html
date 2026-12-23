@@ -1,15 +1,16 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
 <div class="container mt-4" style="max-width: 980px;">
   <h1 class="finch-page-header">✏️ Edit Balance Adjustment</h1>
   <p class="finch-page-subtitle">
-    {{ adjustment.date|date:"Y-m-d" }} — {{ adjustment.bank_account.name }} —
+    {{ adjustment.date|day }} — {{ adjustment.bank_account.name }} —
     {% if adjustment.amount >= 0 %}
-      <span class="amount-income">+${{ adjustment.amount|floatformat:2|intcomma }}</span>
+      <span class="amount-income">{{ adjustment.amount|money:"+" }}</span>
     {% else %}
-      <span class="amount-expense">−${{ adjustment.amount|floatformat:2|intcomma|cut:"-" }}</span>
+      <span class="amount-expense">{{ adjustment.amount|abs|negate|money }}</span>
     {% endif %}
   </p>
 

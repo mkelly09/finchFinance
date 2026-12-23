@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load finance_filters %}
 {% load humanize %}
 
 {% block content %}
@@ -69,7 +70,7 @@
   <h1 class="finch-page-header">💵 {{ income_category.name }} — Income History</h1>
   <p class="finch-page-subtitle">
     {% if has_target %}
-      Monthly target: <strong class="amount-income">${{ monthly_target|floatformat:2|intcomma }}</strong>
+      Monthly target: <strong class="amount-income">{{ monthly_target|money }}</strong>
     {% else %}
       No monthly target set for this category.
     {% endif %}
@@ -106,7 +107,7 @@
       <div class="d-flex justify-content-between align-items-center">
         <h5 class="mb-0">📈 Income over time</h5>
         <div>
-          Total for range: <strong>${{ range_total|floatformat:2|intcomma }}</strong>
+          Total for range: <strong>{{ range_total|money }}</strong>
         </div>
       </div>
     </div>
@@ -158,9 +159,9 @@
     <div class="finch-card mb-3">
       <div class="finch-card-header gradient-green">
         <div class="d-flex justify-content-between align-items-center">
-          <h5 class="mb-0">📅 {{ row.month|date:"F Y" }}</h5>
+          <h5 class="mb-0">📅 {{ row.month|month }}</h5>
           <div>
-            Total: <strong>${{ row.total|floatformat:2|intcomma }}</strong>
+            Total: <strong>{{ row.total|money }}</strong>
           </div>
         </div>
       </div>
@@ -169,9 +170,9 @@
           <div class="text-muted small">
             {% if has_target %}
               <strong>{{ row.percent }}%</strong> of target:
-              <span class="amount-income">${{ row.total|floatformat:2|intcomma }}</span> / ${{ monthly_target|floatformat:2|intcomma }}
+              <span class="amount-income">{{ row.total|money }}</span> / {{ monthly_target|money }}
             {% else %}
-              Total: <span class="amount-income">${{ row.total|floatformat:2|intcomma }}</span>
+              Total: <span class="amount-income">{{ row.total|money }}</span>
             {% endif %}
           </div>
         </div>
@@ -201,8 +202,8 @@
                     '{% if inc.rental_unit %}{{ inc.rental_unit.id }}{% endif %}',
                     '{{ inc.taxable|yesno:"1,0" }}'
                   )">
-                    <td>{{ inc.date|date:"Y-m-d" }}</td>
-                    <td><span class="amount-income">${{ inc.amount|floatformat:2|intcomma }}</span></td>
+                    <td>{{ inc.date|day }}</td>
+                    <td><span class="amount-income">{{ inc.amount|money:"+" }}</span></td>
                     <td>{{ inc.taxable|yesno:"Yes,No" }}</td>
                     <td>
                       {% if inc.bank_account %}
@@ -450,7 +451,8 @@
    * Parse currency string to number
    */
   function parseCurrency(text) {
-    const cleaned = text.replace(/[$,]/g, '');
+    // FF-52: amounts read −$1,742.36 (real minus sign), or +$2,500.00
+    const cleaned = text.replace(/\u2212/g, '-').replace(/[^0-9.-]/g, '');
     return parseFloat(cleaned) || 0;
   }
 
@@ -458,8 +460,9 @@
    * Parse date string to comparable value
    */
   function parseDate(dateStr) {
-    const date = new Date(dateStr);
-    return date.getTime();
+    // FF-52: dates read 'Dec 16' this year and 'Nov 30, 2025' in other years
+    const text = /\d{4}/.test(dateStr) ? dateStr : dateStr + ', ' + new Date().getFullYear();
+    return new Date(text).getTime() || 0;
   }
 
   // Initialize sorting for all income tables on the page

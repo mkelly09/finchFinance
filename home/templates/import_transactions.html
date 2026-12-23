@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load finance_filters %}
 {% load static %}
 {% load humanize %}
 
@@ -113,20 +114,20 @@
                         <tbody>
                             {% for batch in recent_batches %}
                                 <tr>
-                                    <td>{{ batch.imported_at|date:"Y-m-d H:i" }}</td>
+                                    <td>{{ batch.imported_at|day }}, {{ batch.imported_at|time:"g:i a" }}</td>
                                     <td>{{ batch.bank_account }}</td>
                                     <td>
-                                        {{ batch.earliest_date|date:"Y-m-d" }} &rarr;
-                                        {{ batch.latest_date|date:"Y-m-d" }}
+                                        {{ batch.earliest_date|day }} &rarr;
+                                        {{ batch.latest_date|day }}
                                     </td>
                                     <td class="amount-income">
-                                        ${{ batch.total_income_amount|floatformat:2|intcomma }}
+                                        {{ batch.total_income_amount|money }}
                                     </td>
                                     <td class="amount-expense">
-                                        ${{ batch.total_expense_amount|floatformat:2|intcomma }}
+                                        {{ batch.total_expense_amount|money }}
                                     </td>
                                     <td class="amount-net">
-                                        ${{ batch.net_amount|floatformat:2|intcomma }}
+                                        {{ batch.net_amount|money }}
                                     </td>
                                     <td>{{ batch.total_transactions }}</td>
                                     <td>{{ batch.filename }}</td>

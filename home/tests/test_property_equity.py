@@ -110,7 +110,7 @@ class PropertyEquityTests(TestCase):
         self.assertContains(response, "before closing")
 
         response = self.client.get("/net-worth/")
-        self.assertContains(response, "was last updated Jan 2020")
+        self.assertContains(response, "was last updated January 2020")
         loft = next(p for p in response.context["property_charts"] if p["name"] == "Loft")
         self.assertIn(201000.0, loft["equity_series"])
         self.assertEqual(response.context["total_property_equity"], 500000 - 298000 + 300000)
