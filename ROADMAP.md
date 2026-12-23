@@ -194,22 +194,6 @@ and after each item.
 
 **Day 1: Home and Buckets**
 
-- [ ] **FF-46 Home: categories that need you come first.** *(UI)* Medium. Home lists 31 expense categories with equal weight; 9 have
-  no spending and no limit, and the few over their limit sit among them. Under FF-42's card, replace the three columns in
-  `category_progress.html` with groups: **Over limit** ("$X over", hidden when empty), **Everyday spending** (bars; "no
-  limit" as text), **Homes** (one row per property: combined spent of combined limit, with mortgage interest and principal
-  counted together) and **Bills not in yet** (limit set, nothing spent). The rest folds into "8 more are paid or have
-  nothing to show. Show all". Income and buckets move into FF-42's tap-open lists.
-  *Bar colours:* red only when more than 1% over the limit, amber from 90%, green below. Today a payment exactly on budget
-  is red. Put the rule in one function; FF-53 uses it too.
-  *Needs:* a `group` on `Category` (Everyday, Home with a property, Bill, Other), a migration that fills in starting values
-  (names beginning with Arnprior or Foxview go to that property) and a plain dropdown in Settings, which FF-63 rebuilds.
-  *Watch out:* pinned categories must keep working. A profile with pins (Jenna's) sees only those, in the same groups.
-  *Done when:* tests cover each group, an empty group, exactly on budget, a category over its limit appearing once,
-  and pins. Builds on FF-42.
-  Idea 4 in the Dec 2026 UI review. *Design:* `docs/ui/ff-42-43-46-home-page.html` and `.png` for the whole
-  page; `docs/ui/ff-46-home-categories.html` and `.png` for the groups alone.
-
 **Day 2: Transactions and accounts**
 
 - [ ] **FF-54 One edit pop-up on every page.** *(UI)* Medium. Editing differs by page today: Activity, category, bucket and
@@ -468,6 +452,10 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-46** Home: categories that need you come first: Over limit, Everyday spending, Homes, Bills not in yet,
+  and the rest folded (UI Day 1). `home/category_groups.py` has the groups and `limit_state()`, the colour rule FF-53
+  reuses; `Category.group` and `home_property` (migration 0044, with starting values) are set on the Categories page
+  (`6bffd0b`).
 - 2026-12 **FF-43** Mark a category as done for the month: a checkmark in Home's Left to spend list moves its unspent
   limit to Left over (UI Day 1). `CategoryMonthDone` (migration 0043), per category and month, read-only once closed
   (`6713033`).
