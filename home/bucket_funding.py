@@ -133,14 +133,28 @@ def funding_date(month_start, today=None):
     return today
 
 
+def _funding_transfers():
+    """Transfers that put money into a bucket from an everyday (non-withholding) account."""
+    return (Transfer.objects
+            .filter(withholding_category__isnull=False, to_account__is_withholding_account=True,
+                    from_account__isnull=False, from_account__is_withholding_account=False,
+                    from_account__is_active=True)
+            .select_related("from_account"))
+
+
 def last_source_account():
-    """The account that money last came from into a bucket, to start the picker on."""
-    transfer = (Transfer.objects
-                .filter(withholding_category__isnull=False, to_account__is_withholding_account=True,
-                        from_account__isnull=False, from_account__is_withholding_account=False,
-                        from_account__is_active=True)
-                .select_related("from_account").order_by("-date", "-id").first())
+    """The account that money last came from into any bucket."""
+    transfer = _funding_transfers().order_by("-date", "-id").first()
     return transfer.from_account if transfer else None
+
+
+def last_sources(buckets):
+    """{bucket id: the account that last funded that bucket}, falling back to the last account used for any bucket."""
+    fallback = last_source_account()
+    found = {}
+    for transfer in _funding_transfers().filter(withholding_category__in=buckets).order_by("date", "id"):
+        found[transfer.withholding_category_id] = transfer.from_account  # later ones win
+    return {b.id: found.get(b.id, fallback) for b in buckets}
 
 
 def source_accounts():
@@ -165,14 +179,25 @@ def parse_amount(text):
     return amount
 
 
-def fund(from_account, items, day):
-    """Record one transfer per (bucket, amount), all or none. Returns the transfers."""
-    if from_account is None or from_account.is_withholding_account:
-        raise FundingError("Pick the account the money comes from.")
+def fund(items, day):
+    """Record one transfer per (bucket, amount, from_account), all or none. Returns the transfers."""
     if not items:
         raise FundingError("Tick at least one bucket.")
+    for bucket, _amount, from_account in items:
+        if from_account is None or from_account.is_withholding_account:
+            raise FundingError(f"Pick the account the money for {bucket.name} comes from.")
     with transaction.atomic():
         return [Transfer.objects.create(
             date=day, amount=amount, from_account=from_account, to_account=bucket.account,
             withholding_category=bucket, description=FUNDING_DESCRIPTION,
-        ) for bucket, amount in items]
+        ) for bucket, amount, from_account in items]
+
+
+def undo(transfer_ids):
+    """Delete a batch that fund() recorded (only bucket-funding transfers). Returns how many were removed."""
+    batch = Transfer.objects.filter(pk__in=transfer_ids, description=FUNDING_DESCRIPTION)
+    count = batch.count()
+    with transaction.atomic():
+        for transfer in batch:
+            transfer.delete()  # one by one, so account balances are put back by the signals
+    return count

@@ -30,26 +30,16 @@
         <div class="ui-fund-top">
           <h2 class="ui-section-title" id="fund-title">Still to fund in {{ month_name }}: {{ to_fund_total|money0 }}</h2>
           {% if not closed %}
-            <button type="submit" class="ui-btn ui-btn-go" data-fund-button>Fund these {{ to_fund|length }}, {{ to_fund_total|money0 }}</button>
+            <button type="button" class="ui-btn ui-btn-go" data-fund-button>Fund these {{ to_fund|length }}, {{ to_fund_total|money0 }}</button>
           {% endif %}
         </div>
         {% if closed %}
           <p class="ui-soft ui-small">{{ selected_month_display }} is closed, so nothing can be funded here.</p>
-        {% else %}
-          <div class="ui-fund-from">
-            <label for="fund-from">From</label>
-            <select name="from_account" id="fund-from" required>
-              {% if not source_account %}<option value="">Pick an account…</option>{% endif %}
-              {% for account in source_accounts %}
-                <option value="{{ account.pk }}"{% if account == source_account %} selected{% endif %}>{{ account.name }}</option>
-              {% endfor %}
-            </select>
-            <span class="ui-soft ui-small">dated {{ funding_date|day }}. This records the transfers here only: move the money at the bank too.</span>
-          </div>
         {% endif %}
         <div class="ui-fund-list">
           {% for r in to_fund %}
-            <div class="ui-row ui-fund-row">
+            <div class="ui-row ui-fund-row" data-bucket="{{ r.bucket.pk }}" data-name="{{ r.bucket.name }}"
+                 data-to="{{ r.bucket.account.name }}" data-from="{{ r.source.pk|default:'' }}">
               {% if not closed %}
                 <input type="checkbox" name="fund" value="{{ r.bucket.pk }}" id="fund-{{ r.bucket.pk }}" checked data-fund-tick>
               {% endif %}
@@ -67,6 +57,40 @@
             </div>
           {% endfor %}
         </div>
+
+        {% if not closed %}
+        <dialog class="ui-dialog ui-fund-confirm" id="fund-confirm" aria-labelledby="fund-confirm-title">
+          <h2 id="fund-confirm-title">Record these transfers?</h2>
+          <p class="ui-soft ui-small">Check where each one comes from. This records them in Finch only: move the money at
+            the bank too.</p>
+          <div class="ui-fund-confirm-top">
+            <label>Date <input type="date" name="date" value="{{ funding_date|date:'Y-m-d' }}" required></label>
+            <label>Set all from
+              <select data-fund-all>
+                <option value="">…</option>
+                {% for account in source_accounts %}<option value="{{ account.pk }}">{{ account.name }}</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+          <div class="ui-fund-confirm-head ui-soft ui-small"><span>Bucket</span><span>From</span><span>To</span><span>Amount</span></div>
+          <div data-fund-lines></div>
+          <template data-fund-line>
+            <div class="ui-fund-line">
+              <span class="ui-fund-line-name"></span>
+              <select required>
+                <option value="">Pick an account…</option>
+                {% for account in source_accounts %}<option value="{{ account.pk }}">{{ account.name }}</option>{% endfor %}
+              </select>
+              <span class="ui-fund-line-to ui-soft"></span>
+              <span class="ui-fund-line-amount ui-num"></span>
+            </div>
+          </template>
+          <div class="ui-btns">
+            <button type="submit" class="ui-btn ui-btn-go" data-fund-record>Record</button>
+            <button type="button" class="ui-btn" data-ui-close>Back</button>
+          </div>
+        </dialog>
+        {% endif %}
       </form>
     {% else %}
       <h2 class="ui-section-title" id="fund-title">Every bucket with a monthly amount is funded for {{ month_name }}.</h2>
@@ -129,6 +153,16 @@
     {% if withholding_accounts %}<button type="button" class="ui-btn" data-ui-open="new-bucket">New bucket</button>{% endif %}
     {% if all_buckets|length > 1 %}<button type="button" class="ui-btn" data-ui-open="move-money">Move money between buckets</button>{% endif %}
   </div>
+
+  {% if last_funding %}
+    <form method="post" class="ui-toast" role="status" data-fund-toast>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="undo_funding">
+      <input type="hidden" name="month" value="{{ selected_month }}">
+      {% for id in last_funding.ids %}<input type="hidden" name="undo_ids" value="{{ id }}">{% endfor %}
+      {{ last_funding.text }} <button type="submit">Undo</button>
+    </form>
+  {% endif %}
 
   {# ---------------- Pop-ups ---------------- #}
   <dialog class="ui-dialog" id="new-bucket" aria-labelledby="new-bucket-title">
@@ -196,20 +230,53 @@
   const form = document.getElementById("fund-form");
   const button = form && form.querySelector("[data-fund-button]");
   if (!button) return;
-  const money = n => "$" + Math.round(n).toLocaleString("en-CA");
+  const dialog = document.getElementById("fund-confirm"), record = dialog.querySelector("[data-fund-record]");
+  const lines = dialog.querySelector("[data-fund-lines]"), lineTemplate = dialog.querySelector("[data-fund-line]");
+  const amountOf = input => parseFloat(input.value.replace(/[$,\s]/g, "")) || 0;
+  const money = n => "$" + n.toLocaleString("en-CA", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const ticked = () => [...form.querySelectorAll(".ui-fund-row")].filter(row => row.querySelector("[data-fund-tick]").checked);
+  const label = (count, total) => `${count === 1 ? "this 1" : "these " + count}, $${Math.round(total).toLocaleString("en-CA")}`;
   const update = () => {
-    let count = 0, total = 0;
+    let total = 0;
     form.querySelectorAll(".ui-fund-row").forEach(row => {
-      const tick = row.querySelector("[data-fund-tick]"), amount = row.querySelector("[data-fund-amount]");
-      amount.disabled = !tick.checked;
-      if (tick.checked) { count += 1; total += parseFloat(amount.value.replace(/[$,\s]/g, "")) || 0; }
+      const on = row.querySelector("[data-fund-tick]").checked, amount = row.querySelector("[data-fund-amount]");
+      amount.disabled = !on;
+      if (on) total += amountOf(amount);
     });
-    button.textContent = count ? `Fund ${count === 1 ? "this 1" : "these " + count}, ${money(total)}` : "Tick a bucket to fund";
+    const count = ticked().length;
+    button.textContent = count ? "Fund " + label(count, total) : "Tick a bucket to fund";
     button.disabled = count === 0;
   };
-  form.addEventListener("input", update);
-  form.addEventListener("change", update);
-  form.addEventListener("submit", () => { setTimeout(() => { button.disabled = true; button.textContent = "Recording…"; }, 0); });
+  form.addEventListener("input", e => { if (!dialog.contains(e.target)) update(); });
+  form.addEventListener("change", e => { if (!dialog.contains(e.target)) update(); });
+
+  button.addEventListener("click", () => {
+    lines.innerHTML = "";
+    let total = 0;
+    ticked().forEach(row => {
+      const line = lineTemplate.content.firstElementChild.cloneNode(true), amount = amountOf(row.querySelector("[data-fund-amount]"));
+      total += amount;
+      line.querySelector(".ui-fund-line-name").textContent = row.dataset.name;
+      line.querySelector(".ui-fund-line-to").textContent = row.dataset.to;
+      line.querySelector(".ui-fund-line-amount").textContent = money(amount);
+      const from = line.querySelector("select");
+      from.name = "from_" + row.dataset.bucket;
+      from.value = row.dataset.from || "";
+      from.setAttribute("aria-label", "From, for " + row.dataset.name);
+      lines.appendChild(line);
+    });
+    record.textContent = `Record ${ticked().length === 1 ? "1 transfer" : ticked().length + " transfers"}, ${money(total)}`;
+    dialog.querySelector("[data-fund-all]").value = "";
+    dialog.showModal();
+  });
+  dialog.querySelector("[data-fund-all]").addEventListener("change", e => {
+    if (e.target.value) lines.querySelectorAll("select").forEach(select => { select.value = e.target.value; });
+  });
+  dialog.addEventListener("close", () => { lines.innerHTML = ""; });  // Back: nothing is sent
+  form.addEventListener("submit", e => {
+    if (!dialog.open) { e.preventDefault(); button.click(); return; }  // Enter in an amount: check the pop-up first
+    setTimeout(() => { record.disabled = true; record.textContent = "Recording…"; }, 0);
+  });
   update();
 })();
 </script>

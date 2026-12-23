@@ -109,13 +109,15 @@ class FundingTests(TestCase):
     def page(self):
         return self.client.get(self.url)
 
-    def fund(self, ticks, amounts=None, token=None, from_account=None):
+    def fund(self, ticks, amounts=None, sources=None, day=None):
         response = self.page()
-        data = {"action": "fund_buckets", "month": f"{self.month:%Y-%m}",
-                "fund_token": token or response.context["fund_token"],
-                "from_account": (from_account or self.chequing).pk, "fund": [b.pk for b in ticks]}
+        data = {"action": "fund_buckets", "month": f"{self.month:%Y-%m}", "fund_token": response.context["fund_token"],
+                "fund": [b.pk for b in ticks]}
+        if day:
+            data["date"] = day.isoformat()
         for bucket in (self.rrsp, self.vacation, self.dog):
             data[f"amount_{bucket.pk}"] = (amounts or {}).get(bucket, str(row(bucket, self.month, date.today()).to_fund))
+            data[f"from_{bucket.pk}"] = (sources or {}).get(bucket, self.chequing).pk
         return data, self.client.post(self.url, data, follow=True)
 
     def funding_transfers(self):
@@ -124,7 +126,8 @@ class FundingTests(TestCase):
     def test_page_shows_what_is_left(self):
         response = self.page()
         self.assertEqual(response.context["to_fund_total"], Decimal("1500.00"))  # 1000 + 350 + 150
-        self.assertEqual(response.context["source_account"], self.other)       # the last one used
+        sources = {r.bucket: r.source for r in response.context["to_fund"]}
+        self.assertEqual(sources[self.vacation], self.other)  # what last funded that bucket
         html = response.content.decode()
         self.assertIn("Fund these 3, $1,500", html)
         self.assertIn("$150 of $500 so far", html)
@@ -138,9 +141,37 @@ class FundingTests(TestCase):
         self.assertEqual(sorted(t.amount for t in transfers), [Decimal("150"), Decimal("350"), Decimal("1000")])
         self.assertTrue(all(t.from_account == self.chequing and t.to_account == self.savings
                             and t.date == date.today() for t in transfers))
-        self.assertContains(response, "move the money at the bank")
+        self.assertContains(response, "Move the money at the bank")
+        self.assertContains(response, 'name="undo_ids"')
         self.assertContains(response, "Every bucket with a monthly amount is funded")
         self.assertContains(response, "3 funded: Dog, RRSP, Vacation")
+
+    def test_each_bucket_from_its_own_account_and_date(self):
+        day = self.month.replace(day=2)
+        self.fund([self.rrsp, self.dog], sources={self.dog: self.other}, day=day)
+        got = {t.withholding_category_id: (t.from_account, t.date) for t in self.funding_transfers()}
+        self.assertEqual(got, {self.rrsp.pk: (self.chequing, day), self.dog.pk: (self.other, day)})
+
+    def test_a_missing_or_wrong_source_records_nothing(self):
+        _, response = self.fund([self.rrsp, self.dog], sources={self.dog: self.savings})  # a bucket account
+        self.assertEqual(self.funding_transfers().count(), 0)
+        self.assertContains(response, "Nothing was recorded")
+
+    def test_undo_removes_the_batch(self):
+        self.fund([self.rrsp, self.dog])
+        ids = list(self.funding_transfers().values_list("pk", flat=True))
+        response = self.client.post(self.url, {"action": "undo_funding", "undo_ids": ids}, follow=True)
+        self.assertEqual(self.funding_transfers().count(), 0)
+        self.assertContains(response, "Removed 2 transfers")
+        response = self.client.post(self.url, {"action": "undo_funding", "undo_ids": ids}, follow=True)
+        self.assertContains(response, "nothing to undo")
+
+    def test_undo_only_touches_its_own_batch(self):
+        other = make_transfer(10, self.chequing, self.savings, day=self.month, withholding_category=self.rrsp)
+        self.fund([self.dog])
+        self.client.post(self.url, {"action": "undo_funding", "undo_ids": [other.pk]})
+        self.assertTrue(Transfer.objects.filter(pk=other.pk).exists())
+        self.assertEqual(self.funding_transfers().count(), 1)
 
     def test_fund_some_with_an_edited_amount(self):
         self.fund([self.rrsp], amounts={self.rrsp: "600"})
@@ -158,6 +189,7 @@ class FundingTests(TestCase):
 
     def test_a_double_click_records_once(self):
         data, _ = self.fund([self.rrsp, self.dog])
+        self.page()  # the page after recording
         response = self.client.post(self.url, data, follow=True)  # the same form sent again
         self.assertEqual(self.funding_transfers().count(), 2)
         self.assertContains(response, "already funded")
@@ -171,7 +203,7 @@ class FundingTests(TestCase):
         self.assertNotContains(response, "data-fund-button>")
         self.assertContains(response, "is closed")
         self.client.post(url, {"action": "fund_buckets", "month": f"{last_month:%Y-%m}",
-                               "fund_token": response.context["fund_token"], "from_account": self.chequing.pk,
+                               "fund_token": response.context["fund_token"], f"from_{self.rrsp.pk}": self.chequing.pk,
                                "fund": [self.rrsp.pk], f"amount_{self.rrsp.pk}": "1000"})
         self.assertEqual(self.funding_transfers().count(), 0)
 

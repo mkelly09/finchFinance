@@ -961,3 +961,24 @@ a.ui-month-arrow:hover, .ui-month-name:hover { background: var(--ui-page); }
     .ui-buckets-head { flex-wrap: wrap; }
     .ui-fund-amount { width: 96px; }
 }
+/* Fund these: the pop-up that confirms each transfer */
+.ui-fund-confirm { width: 760px; }
+.ui-fund-confirm p { margin: 0 0 10px; }
+.ui-fund-confirm-top { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.ui-fund-confirm-top label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.ui-fund-confirm-head, .ui-fund-line {
+    display: grid; grid-template-columns: 1.3fr 1.5fr 1.1fr 110px; gap: 10px; align-items: center;
+}
+.ui-fund-confirm-head { font-weight: 600; padding-bottom: 6px; }
+.ui-fund-confirm-head span:last-child, .ui-fund-line-amount { text-align: right; }
+.ui-fund-line { border-top: 1px solid var(--ui-line); padding: 6px 0; }
+.ui-fund-line select { width: 100%; }
+.ui-fund-line-name { font-weight: 600; }
+.ui-fund-line-to::before { content: "→ "; }
+@media (max-width: 760px) {
+    .ui-fund-confirm-head { display: none; }
+    .ui-fund-line { grid-template-columns: 1fr auto; }
+    .ui-fund-line select { grid-column: 1 / -1; grid-row: 2; }
+    .ui-fund-line-to { grid-column: 1 / -1; grid-row: 3; }
+    .ui-fund-line-amount { grid-column: 2; grid-row: 1; }
+}

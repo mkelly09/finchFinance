@@ -4607,6 +4607,8 @@ def withholding_overview(request):
 
     if request.method == "POST" and request.POST.get("action") == "fund_buckets":
         return _fund_buckets(request, month_start, closed)
+    if request.method == "POST" and request.POST.get("action") == "undo_funding":
+        return _undo_funding(request, month_start)
 
     accounts = list(BankAccount.objects.filter(is_withholding_account=True, is_active=True).order_by("name"))
     all_buckets = list(
@@ -4626,7 +4628,13 @@ def withholding_overview(request):
     funded = [r for r in bucket_rows if r.month_met]
     with_goal = [r for r in bucket_rows if r.has_goal]
     without_goal = [r for r in bucket_rows if not r.has_goal]
-    source = bucket_funding.last_source_account()
+    sources = bucket_funding.last_sources([r.bucket for r in to_fund])
+    for r in to_fund:
+        r.source = sources.get(r.bucket.id)
+    # The "Saved, Undo" message after Fund these: shown once; Undo still works from it on this page.
+    last_funding = request.session.pop("bucket_last_funding", None)
+    if last_funding:
+        request.session["bucket_undo"] = last_funding
     fund_token = uuid.uuid4().hex
     request.session.setdefault("bucket_fund_tokens", [])
     request.session["bucket_fund_tokens"] = (request.session["bucket_fund_tokens"] + [fund_token])[-20:]
@@ -4647,7 +4655,7 @@ def withholding_overview(request):
             "with_goal": with_goal,
             "without_goal": without_goal,
             "source_accounts": bucket_funding.source_accounts(),
-            "source_account": source,
+            "last_funding": last_funding,
             "fund_token": fund_token,
             "funding_date": bucket_funding.funding_date(month_start, today),
             "withholding_accounts": accounts,
@@ -4658,7 +4666,7 @@ def withholding_overview(request):
 
 
 def _fund_buckets(request, month_start, closed):
-    """FF-44 "Fund these": one transfer per ticked bucket, all or none, once per page load."""
+    """FF-44 "Fund these": one transfer per ticked bucket, each from its own account, all or none, once per page."""
     back = reverse("withholding_overview") + f"?month={month_start:%Y-%m}"
     token = request.POST.get("fund_token", "")
     unused = request.session.get("bucket_fund_tokens", [])
@@ -4671,24 +4679,56 @@ def _fund_buckets(request, month_start, closed):
         return redirect(back)
 
     try:
-        from_account = BankAccount.objects.filter(
-            pk=request.POST.get("from_account") or 0, is_withholding_account=False).first()
+        day = bucket_funding.funding_date(month_start)
+        if request.POST.get("date"):
+            try:
+                day = datetime.strptime(request.POST["date"], "%Y-%m-%d").date()
+            except ValueError:
+                raise bucket_funding.FundingError("the date isn't a date.")
+        everyday = {a.pk: a for a in bucket_funding.source_accounts()}
         items = []
         for bucket in WithholdingCategory.objects.filter(
                 pk__in=request.POST.getlist("fund"), account__is_withholding_account=True).select_related("account"):
-            items.append((bucket, bucket_funding.parse_amount(request.POST.get(f"amount_{bucket.pk}", ""))))
+            amount = bucket_funding.parse_amount(request.POST.get(f"amount_{bucket.pk}", ""))
+            try:
+                from_account = everyday.get(int(request.POST.get(f"from_{bucket.pk}") or 0))
+            except ValueError:
+                from_account = None
+            items.append((bucket, amount, from_account))
         items.sort(key=lambda item: item[0].name)
-        transfers = bucket_funding.fund(from_account, items, bucket_funding.funding_date(month_start))
+        transfers = bucket_funding.fund(items, day)
     except (bucket_funding.FundingError, MonthLockedError) as error:
         request.session["bucket_fund_tokens"] = unused  # nothing was recorded: the same form may try again
         messages.error(request, f"Nothing was recorded: {error}")
         return redirect(back)
 
     total = sum((t.amount for t in transfers), Decimal("0.00"))
-    count = len(transfers)
-    messages.success(request, (
-        f"Recorded {count} transfer{'s' if count != 1 else ''}, {format_money(total)}, from {from_account.name}. "
-        f"This only records them in Finch: remember to move the money at the bank."))
+    sources = sorted({t.from_account.name for t in transfers})
+    request.session["bucket_last_funding"] = {
+        "ids": [t.pk for t in transfers],
+        "text": (f"Recorded {len(transfers)} transfer{'s' if len(transfers) != 1 else ''}, {format_money(total)}, "
+                 f"from {', '.join(sources)}. Move the money at the bank too."),
+    }
+    return redirect(back)
+
+
+def _undo_funding(request, month_start):
+    """The "Undo" in the message after Fund these: removes that batch of transfers."""
+    back = reverse("withholding_overview") + f"?month={month_start:%Y-%m}"
+    last = request.session.pop("bucket_last_funding", None) or request.session.pop("bucket_undo", None)
+    try:
+        ids = [int(i) for i in request.POST.getlist("undo_ids")]
+    except ValueError:
+        ids = []
+    if not last or sorted(ids) != sorted(last.get("ids", [])):
+        messages.info(request, "There's nothing to undo.")
+        return redirect(back)
+    try:
+        count = bucket_funding.undo(ids)
+    except MonthLockedError as error:
+        messages.error(request, f"Couldn't undo: {error}")
+        return redirect(back)
+    messages.success(request, f"Removed {count} transfer{'s' if count != 1 else ''}.")
     return redirect(back)
 
 
