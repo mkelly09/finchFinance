@@ -194,15 +194,6 @@ and after each item.
 
 **Day 1: Home and Buckets**
 
-- [ ] **FF-43 Mark a category as done for the month.** *(UI)* "Left over" assumes every limit gets spent in full. Add a
-  green checkmark beside each category in FF-42's "Left to spend" list, off by default. Ticked, the category's unspent
-  limit moves from "Left to spend" to "Left over"; unticking puts it back. Example: Arnprior Heat, limit $168, spent
-  $137, takes $989 to $1,020.
-  *Rules:* saved per category and month, so each month starts unticked. A later expense in a ticked category still
-  counts as spent and lowers "Left over". Categories at or over their limit need no checkmark. Read-only once the month
-  is closed. *Needs:* a small table (category + month, unique) and a migration; change only the remaining-budget part
-  of `category_progress`. *Done when:* tests cover tick, untick, a late expense and a new month. Builds on FF-42.
-  *Design:* same mock-ups as FF-42; tick a category to see the numbers move.
 - [ ] **FF-46 Home: categories that need you come first.** *(UI)* Medium. Home lists 31 expense categories with equal weight; 9 have
   no spending and no limit, and the few over their limit sit among them. Under FF-42's card, replace the three columns in
   `category_progress.html` with groups: **Over limit** ("$X over", hidden when empty), **Everyday spending** (bars; "no
@@ -477,6 +468,9 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-43** Mark a category as done for the month: a checkmark in Home's Left to spend list moves its unspent
+  limit to Left over (UI Day 1). `CategoryMonthDone` (migration 0043), per category and month, read-only once closed
+  (`6713033`).
 - 2026-12 **FF-42** Home leads with what's left: one "Left over" number, the five-part bar and Money in, each opening
   its list (UI Day 1). Totals unchanged; `home/home_card.py` builds the lists before pins (`70093fc`).
 - 2026-12 **Fix** Delete on Activity's edit pop-ups did nothing: the background send left out the Delete button, so
