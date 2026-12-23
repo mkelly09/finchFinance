@@ -569,7 +569,7 @@ and after each item.
 
 - 2026-12 **FF-10** (script half) `pull_prod.sh [vm-ip]`: the address is optional (default 192.168.1.73); keeps the
   local `db.sqlite3` as `db.sqlite3.local-backup-<date>-<time>` first; copies the prod DB with SQLite's backup so it's
-  whole while the site runs, and replaces the local one only after the download checks out (`HASH`).
+  whole while the site runs, and replaces the local one only after the download checks out (`e687170`).
 - 2026-12 **FF-40** Import rule: only Carleton Golf & Yacht Club comes in as Golf; any vet ("VETERINAR..." anywhere, or
   VET / VETS as a word) as Jazz Dog; other Carletons (`UPS CARLETON`) get no category (`3ac8520`).
 - 2026-12 **FF-09** Encrypted off-server backup of the database and receipts to Cloudflare R2 every two weeks
