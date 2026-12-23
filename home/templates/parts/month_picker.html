@@ -1,0 +1,46 @@
+{# FF-51: the shared month picker. Use {% load month_picker %}{% month_picker month %}; see templatetags/month_picker.py. #}
+<div class="ui ui-month" data-ui-month>
+  <a class="ui-month-arrow" href="{{ prev_href }}" aria-label="{{ prev_name }}" rel="prev">‹</a>
+  <button type="button" class="ui-month-name" aria-expanded="false" aria-controls="{{ picker_id }}"
+          aria-label="{{ label }}: {{ name }}. Choose another month">{{ name }} ▾</button>
+  <a class="ui-month-arrow" href="{{ next_href }}" aria-label="{{ next_name }}" rel="next">›</a>
+  <div class="ui-month-pick" id="{{ picker_id }}" hidden>
+    {% for y in years %}
+      <div class="ui-month-year" data-year="{{ y.year }}"{% if not y.shown %} hidden{% endif %}>
+        <div class="ui-month-yr">
+          <button type="button" data-step="-1" aria-label="{{ y.year|add:-1 }}"{% if forloop.first %} disabled{% endif %}>‹</button>
+          <span>{{ y.year }}</span>
+          <button type="button" data-step="1" aria-label="{{ y.year|add:1 }}"{% if forloop.last %} disabled{% endif %}>›</button>
+        </div>
+        <div class="ui-month-grid">
+          {% for m in y.months %}
+            <a href="{{ m.href }}" class="{% if m.selected %}on{% endif %}"
+               aria-label="{{ m.full }}{% if m.closed %}, closed{% endif %}"{% if m.selected %} aria-current="true"{% endif %}>{{ m.name }}{% if m.closed %} <span aria-hidden="true">✓</span>{% endif %}</a>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+    <div class="ui-month-foot"><span>✓ closed</span><a href="{{ this_month_href }}">This month</a></div>
+  </div>
+</div>
+<script>
+(function () {
+  const box = document.currentScript.previousElementSibling;
+  const button = box.querySelector(".ui-month-name"), pick = box.querySelector(".ui-month-pick");
+  const show = open => { pick.hidden = !open; button.setAttribute("aria-expanded", open); if (open) fit(); };
+  const fit = () => {  // open toward the side with room
+    pick.style.left = ""; pick.style.right = "";
+    if (pick.getBoundingClientRect().left < 8) { pick.style.left = "0"; pick.style.right = "auto"; }
+  };
+  button.addEventListener("click", () => {
+    show(pick.hidden);
+    if (!pick.hidden) (pick.querySelector(".ui-month-year:not([hidden]) a.on") || pick.querySelector("a")).focus();
+  });
+  pick.querySelectorAll("[data-step]").forEach(step => step.addEventListener("click", () => {
+    const year = step.closest(".ui-month-year"), next = Number(step.dataset.step) > 0 ? year.nextElementSibling : year.previousElementSibling;
+    if (next && next.matches(".ui-month-year")) { year.hidden = true; next.hidden = false; next.querySelector("[data-step='" + step.dataset.step + "']").focus(); }
+  }));
+  document.addEventListener("click", e => { if (!box.contains(e.target)) show(false); });
+  box.addEventListener("keydown", e => { if (e.key === "Escape" && !pick.hidden) { show(false); button.focus(); } });
+})();
+</script>

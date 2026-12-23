@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from . import buckets as bucket_money
 from . import month_totals
+from . import months
 from .templatetags.finance_filters import format_day, format_money
 from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -235,14 +236,9 @@ def build_income_rental_unit_map():
 
 def dashboard(request):
     today = date.today()
-    selected_month_str = request.GET.get("month", today.strftime("%Y-%m"))
-
-    try:
-        year, month = map(int, selected_month_str.split("-"))
-    except ValueError:
-        year, month = today.year, today.month
-
-    selected_date = date(year, month, 1)
+    selected_date = months.selected(request)
+    year, month = selected_date.year, selected_date.month
+    selected_month_str = selected_date.strftime("%Y-%m")
     first_day = date(year, month, 1)
     last_day = date(year, month, monthrange(year, month)[1])
     selected_month_display = first_day.strftime("%B %Y")
@@ -722,13 +718,9 @@ def dashboard(request):
 
 def category_progress(request):
     today = date.today()
-    selected_month_str = request.GET.get("month", today.strftime("%Y-%m"))
-    try:
-        year, month = map(int, selected_month_str.split("-"))
-    except ValueError:
-        year, month = today.year, today.month
-
-    first_day = date(year, month, 1)
+    first_day = months.selected(request)
+    year, month = first_day.year, first_day.month
+    selected_month_str = first_day.strftime("%Y-%m")
     last_day = date(year, month, monthrange(year, month)[1])
     selected_month_display = first_day.strftime("%B %Y")
 
@@ -1493,15 +1485,12 @@ def rental_properties(request):
 
 def rental_property_detail(request, property_id):
     # Allow POST to carry the same month/range as GET
-    selected_month_str = request.POST.get("month") or request.GET.get("month")
     range_key = request.POST.get("range") or request.GET.get("range", "6")
     today = date.today()
 
-    try:
-        year, month = map(int, (selected_month_str or "").split("-"))
-    except Exception:
-        year, month = today.year, today.month
-        selected_month_str = f"{year:04d}-{month:02d}"
+    selected_first = months.selected(request)
+    year, month = selected_first.year, selected_first.month
+    selected_month_str = selected_first.strftime("%Y-%m")
 
     prop = get_object_or_404(RentalProperty.objects.prefetch_related("mortgages"), pk=property_id)
 
@@ -3022,9 +3011,9 @@ def bank_account_detail(request, account_id):
     # --- Date range selection ---
     today = date.today()
 
-    # Default to last 12 months
-    default_start = date(today.year - 1, today.month, 1)
-    default_end = date(today.year, today.month, monthrange(today.year, today.month)[1])
+    # FF-51: From and To start on the month the other pages show
+    default_start = months.selected(request, remember=False)
+    default_end = months.last_day(default_start)
 
     # Allow override via query params
     start_date_str = request.GET.get("start_date")
@@ -4610,15 +4599,7 @@ def withholding_overview(request):
 
     # Determine selected month
     today = date.today()
-    month_param = (request.GET.get("month") or "").strip()
-    if month_param:
-        try:
-            year, month = map(int, month_param.split("-"))
-            month_start = date(year, month, 1)
-        except ValueError:
-            month_start = date(today.year, today.month, 1)
-    else:
-        month_start = date(today.year, today.month, 1)
+    month_start = months.selected(request)
 
     _, last_day = monthrange(month_start.year, month_start.month)
     month_end = date(month_start.year, month_start.month, last_day)
@@ -5626,14 +5607,9 @@ def month_forecast_worksheet(request):
     per month to ForecastWorksheet so it persists across daily visits.
     """
     today = date.today()
-    month_str = request.GET.get('month', today.strftime('%Y-%m'))
-    try:
-        year, month_num = map(int, month_str.split('-'))
-        month_first_day = date(year, month_num, 1)
-    except (ValueError, AttributeError):
-        year, month_num = today.year, today.month
-        month_str = today.strftime('%Y-%m')
-        month_first_day = date(year, month_num, 1)
+    month_first_day = months.selected(request)
+    year, month_num = month_first_day.year, month_first_day.month
+    month_str = month_first_day.strftime('%Y-%m')
 
     _, last_day_num = monthrange(year, month_num)
     month_last_day = date(year, month_num, last_day_num)

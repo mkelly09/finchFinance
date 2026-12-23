@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load month_picker %}
 {% load finance_filters %}
 {% load humanize %}
 
@@ -425,23 +426,18 @@
             Net for range: <strong>{{ range_net_total|money }}</strong>
           </div>
         </div>
-        <div class="mt-2 mt-md-0">
+        <div class="mt-2 mt-md-0 d-flex flex-wrap gap-2 align-items-end">
+          {% month_picker selected_month "Up to" %}
           <form method="get" class="row g-1 align-items-end">
             <div class="col-auto">
-              <label for="month" class="form-label mb-0 small">Anchor month</label>
-              <input type="month" name="month" id="month" class="form-control form-control-sm" value="{{ selected_month }}">
-            </div>
-            <div class="col-auto">
               <label for="range" class="form-label mb-0 small">Range</label>
-              <select name="range" id="range" class="form-select form-select-sm">
+              <select name="range" id="range" class="form-select form-select-sm" onchange="this.form.submit()">
                 {% for key,label in range_options %}
                   <option value="{{ key }}" {% if selected_range == key %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
               </select>
             </div>
-            <div class="col-auto">
-              <button type="submit" class="btn btn-primary btn-sm finch-btn-sm mt-3 mt-md-0">📊 Apply</button>
-            </div>
+            <noscript><div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Show</button></div></noscript>
           </form>
         </div>
       </div>

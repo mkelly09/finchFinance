@@ -1,0 +1,26 @@
+{# FF-51: the month picker's look for a year. {% load month_picker %}{% year_picker year year_options %} #}
+<div class="ui ui-month" data-ui-month>
+  {% if prev_href %}<a class="ui-month-arrow" href="{{ prev_href }}" aria-label="Year before">‹</a>{% else %}<span class="ui-month-arrow" aria-hidden="true"></span>{% endif %}
+  <button type="button" class="ui-month-name" aria-expanded="false" aria-controls="ui-year-pick"
+          aria-label="Tax year: {{ name }}. Choose another year">{{ name }} ▾</button>
+  {% if next_href %}<a class="ui-month-arrow" href="{{ next_href }}" aria-label="Year after">›</a>{% else %}<span class="ui-month-arrow" aria-hidden="true"></span>{% endif %}
+  <div class="ui-month-pick" id="ui-year-pick" hidden>
+    <div class="ui-month-grid">
+      {% for y in years %}<a href="{{ y.href }}" class="{% if y.selected %}on{% endif %}"{% if y.selected %} aria-current="true"{% endif %}>{{ y.year }}</a>{% endfor %}
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  const box = document.currentScript.previousElementSibling;
+  const button = box.querySelector(".ui-month-name"), pick = box.querySelector(".ui-month-pick");
+  const show = open => { pick.hidden = !open; button.setAttribute("aria-expanded", open); if (open) fit(); };
+  const fit = () => {  // open toward the side with room
+    pick.style.left = ""; pick.style.right = "";
+    if (pick.getBoundingClientRect().left < 8) { pick.style.left = "0"; pick.style.right = "auto"; }
+  };
+  button.addEventListener("click", () => show(pick.hidden));
+  document.addEventListener("click", e => { if (!box.contains(e.target)) show(false); });
+  box.addEventListener("keydown", e => { if (e.key === "Escape") { show(false); button.focus(); } });
+})();
+</script>

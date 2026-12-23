@@ -857,3 +857,44 @@ a.ui-row:hover, button.ui-row:hover { background: var(--ui-hover); }
 @media (prefers-reduced-motion: reduce) {
     .ui *, .ui *::after { transition: none !important; }
 }
+
+/* ----- Month picker (FF-51): {% month_picker month %}. Arrows either side of the month; the name opens a year. ----- */
+.ui-month {
+    position: relative; display: inline-flex; align-items: center;
+    background: var(--ui-card); border: 1px solid var(--ui-edge); border-radius: 9px;
+}
+.ui-month-arrow {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px;
+    font-size: 20px; color: var(--ui-ink) !important; text-decoration: none; border-radius: 9px;
+}
+.ui-month-name {
+    border: 0; background: none; height: 44px; min-width: 176px; padding: 0 10px;
+    font: 600 16px var(--ui-font); color: var(--ui-ink); cursor: pointer;
+}
+a.ui-month-arrow:hover, .ui-month-name:hover { background: var(--ui-page); }
+.ui-month-pick {
+    position: absolute; top: 52px; right: 0; z-index: 30; width: 320px; padding: 12px;
+    background: var(--ui-card); border: 1px solid var(--ui-edge); border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(29, 42, 47, .14);
+}
+.ui-month-pick[hidden], .ui-month-year[hidden] { display: none; }
+.ui-month-yr { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.ui-month-yr button {
+    border: 0; background: none; width: 44px; height: 40px; color: var(--ui-go); font-size: 18px; cursor: pointer;
+}
+.ui-month-yr button:disabled { color: var(--ui-edge); cursor: default; }
+.ui-month-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 8px; }
+.ui-month-grid a {
+    display: flex; align-items: center; justify-content: center; gap: 5px; height: 44px;
+    border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-card);
+    color: var(--ui-ink) !important; text-decoration: none; font-size: 15px;
+}
+.ui-month-grid a:hover { background: var(--ui-hover); }
+.ui-month-grid a.on { background: var(--ui-go-soft); border-color: var(--ui-go); color: #17503f !important; font-weight: 600; }
+.ui-month-foot { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--ui-soft); }
+.ui-month-foot a { color: var(--ui-go); text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; }
+@media (max-width: 600px) {
+    .ui-month { display: flex; width: 100%; }
+    .ui-month-name { flex: 1; }
+    .ui-month-pick { left: 0; right: auto; width: 100%; }
+}

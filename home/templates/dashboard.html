@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load month_picker %}
 {% load finance_filters %}
 {% load form_filters %}
 {% load humanize %}
@@ -536,18 +537,10 @@
   <div class="month-selector-card">
     <div class="row align-items-center">
       <div class="col-md-6">
-        <h2 class="mb-2">{{ selected_month_display }}</h2>
-        <form method="get" class="d-inline-block">
-          <input type="month" name="month" id="month" class="form-control d-inline-block"
-                 value="{{ selected_month }}" style="width: auto;">
-          <button type="submit" class="btn btn-primary ms-2">Go</button>
-        </form>
+        {% month_picker selected_month %}
       </div>
       <div class="col-md-6">
         <div class="month-nav-buttons">
-          <a href="?month={{ prev_month }}" class="month-nav-btn">← Previous</a>
-          <a href="?month={{ current_month }}" class="month-nav-btn today">Today</a>
-          <a href="?month={{ next_month }}" class="month-nav-btn">Next →</a>
           <a href="{% url 'month_end_wizard' %}" class="month-nav-btn" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none;">
             🔒 Close Month
           </a>

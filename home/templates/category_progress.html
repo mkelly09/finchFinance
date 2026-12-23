@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load month_picker %}
 {% load finance_filters %}
 {% load humanize %}
 
@@ -147,16 +148,8 @@
         Click a category or bucket to drill into detailed history.
       </p>
     </div>
-    <div class="col-lg-4 mt-3 mt-lg-0">
-      <form method="get" class="row g-2 align-items-end">
-        <div class="col-12">
-          <label for="month" class="form-label">Select Month:</label>
-          <input type="month" name="month" id="month" class="form-control" value="{{ selected_month }}">
-        </div>
-        <div class="col-12">
-          <button type="submit" class="btn btn-primary w-100">Go</button>
-        </div>
-      </form>
+    <div class="col-lg-4 mt-3 mt-lg-0 text-lg-end">
+      {% month_picker selected_month %}
     </div>
   </div>
 

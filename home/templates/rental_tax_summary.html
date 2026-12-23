@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load month_picker %}
 {% load finance_filters %}
 {% load static %}
 {% load humanize %}
@@ -47,20 +48,8 @@
     <h1 class="finch-page-header">📄 Tax Summary — {{ property.name }}</h1>
     <p class="finch-page-subtitle">CRA-style view for T776 (no short-term rentals)</p>
 
-    <div class="finch-card mb-4">
-        <form method="get" class="row g-3 align-items-end">
-            <div class="col-md-9">
-                <label for="year" class="finch-form-label">Tax year</label>
-                <select id="year" name="year" class="form-select">
-                    {% for y in year_options %}
-                        <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-md-3">
-                <button class="btn btn-primary finch-btn w-100" type="submit">📊 View Year</button>
-            </div>
-        </form>
+    <div class="mb-4">
+        {% year_picker year year_options %}
     </div>
 
 
