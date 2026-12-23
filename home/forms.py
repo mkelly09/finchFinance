@@ -46,11 +46,9 @@ class TransactionImportForm(forms.Form):
     - split_group_id: ID so multiple rows can represent parts of one original transaction
     - is_split_child: marker to indicate a row was created by splitting
 
-    NEW:
-    - apply_to_withholding: treat this expense as a contribution into a withholding bucket
-    - is_withholding_payout: treat this row as a payout from withholding ONLY
-                             (no Expense will be created)
-    - withholding_category: which withholding bucket to adjust
+    Buckets:
+    - apply_to_withholding: an expense row was paid from a bucket (the expense is tagged with it)
+    - withholding_category: which bucket; on a transfer row, the bucket the transfer moves money into or out of
     """
     ENTRY_TYPE_CHOICES = [
         ("expense", "E"),
@@ -172,16 +170,11 @@ class TransactionImportForm(forms.Form):
         }),
     )
 
-    # NEW withholding fields
+    # Bucket fields
     apply_to_withholding = forms.BooleanField(
         required=False,
-        label="Contribution",
-        help_text="Also add this amount into a withholding bucket.",
-    )
-    is_withholding_payout = forms.BooleanField(
-        required=False,
-        label="Payout (no expense)",
-        help_text="Treat this as using funds from a withholding bucket only.",
+        label="Paid from bucket",
+        help_text="This expense was paid with money set aside in a bucket.",
     )
     withholding_category = forms.ModelChoiceField(
         queryset=WithholdingCategory.objects.select_related("account")
@@ -210,23 +203,20 @@ class TransactionImportForm(forms.Form):
         income_source = cleaned.get("income_source")
 
         apply_to_withholding = cleaned.get("apply_to_withholding")
-        is_withholding_payout = cleaned.get("is_withholding_payout")
         withholding_category = cleaned.get("withholding_category")
 
         # Expense vs income validations
         if entry_type == "expense":
-            # For payout-only rows we do NOT require an expense_category
-            if not is_withholding_payout and not expense_category:
+            if not expense_category:
                 self.add_error("expense_category", "Please select an expense category.")
         elif entry_type == "income":
             if not income_source:
                 self.add_error("income_source", "Please select an income source.")
 
-            # For now we don't support withholding adjustments on income rows
-            if apply_to_withholding or is_withholding_payout:
+            if apply_to_withholding:
                 self.add_error(
                     "entry_type",
-                    "Withholding adjustments are only supported on expense rows.",
+                    "Only an expense can be paid from a bucket.",
                 )
 
         elif entry_type == "transfer":
@@ -241,17 +231,10 @@ class TransactionImportForm(forms.Form):
             if from_account and to_account and from_account == to_account:
                 self.add_error(None, "From and To accounts cannot be the same.")
 
-        # Withholding-specific validations
-        if (apply_to_withholding or is_withholding_payout) and not withholding_category:
+        if apply_to_withholding and not withholding_category:
             self.add_error(
                 "withholding_category",
-                "Select a withholding bucket when adjusting withholding.",
-            )
-
-        if apply_to_withholding and is_withholding_payout:
-            self.add_error(
-                "is_withholding_payout",
-                "Choose either a contribution OR a payout, not both.",
+                "Choose the bucket this expense was paid from.",
             )
 
         return cleaned

@@ -62,13 +62,18 @@ class BankAccountAdmin(admin.ModelAdmin):
 
 class WithholdingTransactionInline(admin.TabularInline):
     """
-    Allows you to edit transactions directly on the WithholdingCategory page.
+    The retired bucket ledger (FF-14), shown read-only as history. It no longer affects any balance.
     """
     model = WithholdingTransaction
-    extra = 1
+    extra = 0
     ordering = ("-date",)
     fields = ("date", "amount", "note")
-    # you can set 'show_change_link = True' if you want links to detail view
+    readonly_fields = fields
+    can_delete = False
+    verbose_name_plural = "Old bucket ledger (retired, history only)"
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(WithholdingCategory)
@@ -87,10 +92,20 @@ class WithholdingCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(WithholdingTransaction)
 class WithholdingTransactionAdmin(admin.ModelAdmin):
+    """The retired bucket ledger (FF-14): read-only history; it no longer affects any balance."""
     list_display = ("date", "category", "amount", "note", "created_at")
     list_filter = ("category", "date")
     search_fields = ("note",)
     ordering = ("-date", "-id")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 # ---------- PROPERTIES & MORTGAGES ----------

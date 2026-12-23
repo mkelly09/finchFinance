@@ -25,6 +25,7 @@ from django.urls import reverse
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from . import buckets as bucket_money
 from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
 from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
@@ -913,93 +914,8 @@ def category_progress(request):
 
     buckets = WithholdingCategory.objects.select_related("account").order_by("name")
 
-    # Track contributions and payouts separately for the selected month
-    month_contribs = defaultdict(Decimal)
-    month_payouts = defaultdict(Decimal)
-
-    # Transfers linked to a bucket
-    month_transfers = (
-        Transfer.objects.filter(
-            date__range=(first_day, last_day),
-            withholding_category__isnull=False,
-        )
-        .select_related("withholding_category", "from_account", "to_account")
-    )
-
-    for t in month_transfers:
-        bucket = t.withholding_category
-        if not bucket or not bucket.account:
-            continue
-
-        # Money going INTO the bucket's account = contribution
-        if t.to_account_id == bucket.account_id:
-            month_contribs[bucket.id] += t.amount
-        # Money leaving the bucket's account = payout
-        elif t.from_account_id == bucket.account_id:
-            month_payouts[bucket.id] += t.amount
-
-    # Expenses funded from a withholding bucket
-    month_bucket_expenses = (
-        Expense.objects.filter(
-            date__range=(first_day, last_day),
-            withholding_category__isnull=False,
-        ).select_related("withholding_category")
-    )
-
-    for e in month_bucket_expenses:
-        bucket = e.withholding_category
-        if not bucket:
-            continue
-        # Expense from a bucket always reduces it
-        month_payouts[bucket.id] += e.amount
-
-    SAVINGS_BUCKETS = []  # No longer used — all withholding contributions are treated uniformly
-
-    # All-time derived balance per bucket, matching the Withholdings page
-    # (home/views.py withholding_overview): transfers INTO the bucket's account
-    # minus transfers OUT minus bucket-funded expenses. The legacy
-    # WithholdingTransaction ledger (WithholdingCategory.balance) is intentionally
-    # NOT used here — it diverges from the transfer/expense source of truth.
-    bucket_ids = list(buckets.values_list("id", flat=True))
-
-    alltime_transfers = (
-        Transfer.objects
-        .filter(withholding_category_id__in=bucket_ids)
-        .values("withholding_category_id")
-        .annotate(
-            in_total=Sum(
-                Case(
-                    When(to_account_id=F("withholding_category__account_id"), then=F("amount")),
-                    default=Value(0),
-                    output_field=DecimalField(max_digits=12, decimal_places=2),
-                )
-            ),
-            out_total=Sum(
-                Case(
-                    When(from_account_id=F("withholding_category__account_id"), then=F("amount")),
-                    default=Value(0),
-                    output_field=DecimalField(max_digits=12, decimal_places=2),
-                )
-            ),
-        )
-    )
-    alltime_transfers_map = {row["withholding_category_id"]: row for row in alltime_transfers}
-
-    alltime_expenses = (
-        Expense.objects
-        .filter(withholding_category_id__in=bucket_ids)
-        .values("withholding_category_id")
-        .annotate(exp_total=Sum("amount", output_field=DecimalField(max_digits=12, decimal_places=2)))
-    )
-    alltime_expenses_map = {row["withholding_category_id"]: row["exp_total"] for row in alltime_expenses}
-
-    derived_balances = {}
-    for _bid in bucket_ids:
-        _tr = alltime_transfers_map.get(_bid, {})
-        _in = _tr.get("in_total") or Decimal("0.00")
-        _out = _tr.get("out_total") or Decimal("0.00")
-        _exp = alltime_expenses_map.get(_bid) or Decimal("0.00")
-        derived_balances[_bid] = _in - _out - _exp
+    # Balance today and this month's activity per bucket, from home/buckets.py (FF-14).
+    bucket_months = bucket_money.month_summary(buckets, first_day, last_day)
 
     # Build target overrides from snapshots for closed months
     _withholding_snaps = (
@@ -1029,19 +945,20 @@ def category_progress(request):
         if monthly_target <= 0:
             continue
 
-        contrib = month_contribs.get(bucket.id, Decimal("0.00"))
-        payout = month_payouts.get(bucket.id, Decimal("0.00"))
+        bucket_month = bucket_months[bucket.id]
+        contrib = bucket_month.deposited
+        payout = bucket_month.paid_out
         net = contrib - payout
 
-        balance = derived_balances.get(bucket.id, Decimal("0.00"))  # transfers/expenses-derived (matches Withholdings page)
+        balance = bucket_month.balance
         overall_target = bucket.target_amount   # yearly/overall target
-        remaining = overall_target - balance    # keep consistent with the derived balance above
+        remaining = bucket_month.remaining_to_target
 
         # Track realized contributions (money already set aside this month)
         total_withholding_actual += contrib
 
         # Calculate remaining planned contributions
-        remaining_contrib = (monthly_target - contrib) if contrib < monthly_target else Decimal("0.00")
+        remaining_contrib = bucket_month.to_fund(monthly_target)
         total_withholding_remaining += remaining_contrib
 
         # Progress bar is based on monthly contributions vs monthly_target
@@ -4232,7 +4149,6 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
             "income_rental_unit": (
                 income_source_obj.default_rental_unit_id if income_source_obj and income_source_obj.default_rental_unit_id else None),
             "apply_to_withholding": False,
-            "is_withholding_payout": False,
             "withholding_category": None,
             "expense_rental_unit": expense_rental_unit_id,
             # Not form fields: shown as badges in the review table.
@@ -4419,7 +4335,6 @@ def import_transactions(request):
         created_incomes = 0
         created_transfers = 0
         skipped_duplicates = 0
-        created_withholding_transactions = 0
 
         earliest_date = None
         latest_date = None
@@ -4429,7 +4344,6 @@ def import_transactions(request):
         expense_objs = []
         income_objs = []
         transfer_objs = []
-        withholding_txns = []
 
         # Identical rows in one import are all real (e.g. three $1,000 transfers on one day).
         # A row is a duplicate only while there are still unclaimed matching entries in the
@@ -4460,7 +4374,6 @@ def import_transactions(request):
             income_source = cd.get("income_source")
             income_rental_unit = cd.get("income_rental_unit")
             apply_to_withholding = cd.get("apply_to_withholding")
-            is_withholding_payout = cd.get("is_withholding_payout")
             withholding_category = cd.get("withholding_category")
             row_account = cd.get("bank_account") or bank_account
 
@@ -4473,18 +4386,6 @@ def import_transactions(request):
                 latest_date = date_val
 
             if entry_type == "expense":
-                if is_withholding_payout and withholding_category:
-                    payout_amount = -amount if amount > 0 else amount
-                    wt = WithholdingTransaction(
-                        category=withholding_category,
-                        date=date_val,
-                        amount=payout_amount,
-                        note=notes or vendor_name or "",
-                    )
-                    withholding_txns.append(wt)
-                    created_withholding_transactions += 1
-                    continue
-
                 if not (vendor_name and expense_category):
                     continue
 
@@ -4508,21 +4409,13 @@ def import_transactions(request):
                     notes=notes or "",
                     bank_account=row_account,
                     rental_unit=expense_rental_unit,
+                    # Paid from a bucket: the expense comes off the bucket's balance (home/buckets.py)
+                    withholding_category=withholding_category if apply_to_withholding else None,
                 )
                 exp._import_account = row_account
                 expense_objs.append(exp)
                 total_expense_amount += amount
                 created_expenses += 1
-
-                if apply_to_withholding and withholding_category:
-                    wt = WithholdingTransaction(
-                        category=withholding_category,
-                        date=date_val,
-                        amount=amount,
-                        note=notes or vendor_name or "",
-                    )
-                    withholding_txns.append(wt)
-                    created_withholding_transactions += 1
 
             elif entry_type == "income":
                 if not income_source:
@@ -4611,17 +4504,15 @@ def import_transactions(request):
             def _open(objs):
                 return [o for o in objs if lock_month_start(o.date) not in closed_months]
             kept_expenses, kept_incomes = _open(expense_objs), _open(income_objs)
-            kept_transfers, kept_withholding = _open(transfer_objs), _open(withholding_txns)
+            kept_transfers = _open(transfer_objs)
             skipped_closed = (
-                len(expense_objs) + len(income_objs) + len(transfer_objs) + len(withholding_txns)
-                - len(kept_expenses) - len(kept_incomes) - len(kept_transfers) - len(kept_withholding)
+                len(expense_objs) + len(income_objs) + len(transfer_objs)
+                - len(kept_expenses) - len(kept_incomes) - len(kept_transfers)
             )
             if skipped_closed:
-                expense_objs, income_objs = kept_expenses, kept_incomes
-                transfer_objs, withholding_txns = kept_transfers, kept_withholding
+                expense_objs, income_objs, transfer_objs = kept_expenses, kept_incomes, kept_transfers
                 created_expenses, created_incomes = len(expense_objs), len(income_objs)
                 created_transfers = len(transfer_objs)
-                created_withholding_transactions = len(withholding_txns)
                 total_expense_amount = sum((e.amount for e in expense_objs), Decimal("0.00"))
                 total_income_amount = sum((i.amount for i in income_objs), Decimal("0.00"))
                 kept_dates = [o.date for o in expense_objs + income_objs + transfer_objs]
@@ -4654,12 +4545,7 @@ def import_transactions(request):
                 obj.import_batch = batch
                 obj.save()
 
-        for wt in withholding_txns:
-            wt.save()
-
         msg = f"Imported {created_expenses} expense(s), {created_incomes} income, and {created_transfers} transfer transaction(s)."
-        if created_withholding_transactions:
-            msg += f" Applied {created_withholding_transactions} withholding bucket adjustment(s)."
         if skipped_duplicates:
             msg += f" Skipped {skipped_duplicates} duplicate(s)."
         messages.success(request, msg)
@@ -4782,111 +4668,9 @@ def withholding_overview(request):
             },
         )
 
-    # --- Aggregate all-time and monthly activity per bucket ---
-
-    # Transfers (all-time)
-    transfers_all = (
-        Transfer.objects
-        .filter(withholding_category_id__in=bucket_ids)
-        .values("withholding_category_id")
-        .annotate(
-            in_total=Sum(
-                Case(
-                    When(
-                        to_account_id=F("withholding_category__account_id"),
-                        then=F("amount"),
-                    ),
-                    default=Value(0),
-                    output_field=DecimalField(max_digits=12, decimal_places=2),
-                )
-            ),
-            out_total=Sum(
-                Case(
-                    When(
-                        from_account_id=F("withholding_category__account_id"),
-                        then=F("amount"),
-                    ),
-                    default=Value(0),
-                    output_field=DecimalField(max_digits=12, decimal_places=2),
-                )
-            ),
-        )
-    )
-    transfers_all_map = {
-        row["withholding_category_id"]: row for row in transfers_all
-    }
-
-    # Transfers (this month)
-    transfers_month = (
-        Transfer.objects
-        .filter(
-            withholding_category_id__in=bucket_ids,
-            date__gte=month_start,
-            date__lte=month_end,
-        )
-        .values("withholding_category_id")
-        .annotate(
-            in_total=Sum(
-                Case(
-                    When(
-                        to_account_id=F("withholding_category__account_id"),
-                        then=F("amount"),
-                    ),
-                    default=Value(0),
-                    output_field=DecimalField(max_digits=12, decimal_places=2),
-                )
-            ),
-            out_total=Sum(
-                Case(
-                    When(
-                        from_account_id=F("withholding_category__account_id"),
-                        then=F("amount"),
-                    ),
-                    default=Value(0),
-                    output_field=DecimalField(max_digits=12, decimal_places=2),
-                )
-            ),
-        )
-    )
-    transfers_month_map = {
-        row["withholding_category_id"]: row for row in transfers_month
-    }
-
-    # Expenses (all-time)
-    expenses_all = (
-        Expense.objects
-        .filter(withholding_category_id__in=bucket_ids)
-        .values("withholding_category_id")
-        .annotate(
-            exp_total=Sum(
-                "amount",
-                output_field=DecimalField(max_digits=12, decimal_places=2),
-            )
-        )
-    )
-    expenses_all_map = {
-        row["withholding_category_id"]: row for row in expenses_all
-    }
-
-    # Expenses (this month)
-    expenses_month = (
-        Expense.objects
-        .filter(
-            withholding_category_id__in=bucket_ids,
-            date__gte=month_start,
-            date__lte=month_end,
-        )
-        .values("withholding_category_id")
-        .annotate(
-            exp_total=Sum(
-                "amount",
-                output_field=DecimalField(max_digits=12, decimal_places=2),
-            )
-        )
-    )
-    expenses_month_map = {
-        row["withholding_category_id"]: row for row in expenses_month
-    }
+    # Balance today and this month's activity per bucket, from home/buckets.py (FF-14).
+    bucket_months = bucket_money.month_summary(
+        [b for account in accounts for b in account.withholding_categories.all()], month_start, month_end)
 
     # Build per-bucket summaries and attach them to bucket objects
     for account in accounts:
@@ -4895,37 +4679,18 @@ def withholding_overview(request):
         account_month_payout = Decimal("0.00")
 
         for bucket in account.withholding_categories.all():
-            all_tr = transfers_all_map.get(bucket.id, {})
-            month_tr = transfers_month_map.get(bucket.id, {})
-            all_exp = expenses_all_map.get(bucket.id, {})
-            month_exp = expenses_month_map.get(bucket.id, {})
-
-            in_total = all_tr.get("in_total") or Decimal("0.00")
-            out_total = all_tr.get("out_total") or Decimal("0.00")
-            exp_total = all_exp.get("exp_total") or Decimal("0.00")
-
-            # All-time derived balance for this bucket
-            balance = in_total - out_total - exp_total
-
-            month_in = month_tr.get("in_total") or Decimal("0.00")
-            month_out = month_tr.get("out_total") or Decimal("0.00")
-            month_exp_total = month_exp.get("exp_total") or Decimal("0.00")
-
-            month_contrib = month_in
-            month_payout = month_out + month_exp_total
-            month_net = month_contrib - month_payout
-
-            # Remaining to target (if target defined)
-            remaining_to_target = None
-            if getattr(bucket, "target_amount", None):
-                remaining_to_target = bucket.target_amount - balance
+            bucket_month = bucket_months[bucket.id]
+            balance = bucket_month.balance
+            month_contrib = bucket_month.deposited
+            month_payout = bucket_month.paid_out
 
             # Attach to bucket instance for template
             bucket.derived_balance = balance
             bucket.month_contrib = month_contrib
             bucket.month_payout = month_payout
-            bucket.month_net = month_net
-            bucket.remaining_to_target = remaining_to_target
+            bucket.month_net = month_contrib - month_payout
+            # Remaining to target, shown only when the bucket has one
+            bucket.remaining_to_target = bucket_month.remaining_to_target if bucket.target_amount else None
 
             # Accumulate per-account
             account_total_balance += balance
@@ -5224,22 +4989,8 @@ def withholding_category_detail(request, pk):
             row_data["expense_obj"] = ev["expense_obj"]
         derived_rows_chron.append(row_data)
 
-    # Calculate total balance (all-time, not just the selected range)
-    all_transfer_qs = Transfer.objects.filter(withholding_category=category).select_related("from_account", "to_account")
-    all_expense_qs = Expense.objects.filter(withholding_category=category)
-
-    derived_balance = Decimal("0.00")
-    bucket_account = category.account
-
-    for t in all_transfer_qs:
-        if bucket_account:
-            if t.to_account_id == bucket_account.id:
-                derived_balance += t.amount
-            elif t.from_account_id == bucket_account.id:
-                derived_balance -= t.amount
-
-    for e in all_expense_qs:
-        derived_balance -= e.amount
+    # Balance today (all-time, not just the selected range), from home/buckets.py (FF-14)
+    derived_balance = bucket_money.balance(category)
 
     # Calculate total for the selected range
     range_total = sum(ev["signed_amount"] for ev in derived_events)
@@ -5268,38 +5019,6 @@ def withholding_category_detail(request, pk):
         "income_categories": income_categories,
     }
     return render(request, "withholding_category_detail.html", context)
-
-
-@require_POST
-def update_withholding_transaction(request, pk):
-    tx = get_object_or_404(WithholdingTransaction, pk=pk)
-    category_pk = tx.category.pk
-
-    if request.POST.get("delete_withholding") == "1":
-        tx.delete()
-        return redirect("withholding_category_detail", pk=category_pk)
-
-    date_str = request.POST.get("date")
-    amount_str = request.POST.get("amount")
-    note = request.POST.get("note", "")
-
-    if date_str:
-        try:
-            tx.date = datetime.strptime(date_str, "%Y-%m-%d").date()
-        except ValueError:
-            pass
-
-    if amount_str:
-        cleaned = amount_str.replace("$", "").replace(",", "").strip()
-        try:
-            tx.amount = Decimal(cleaned)
-        except InvalidOperation:
-            pass
-
-    tx.note = note
-    tx.save()
-
-    return redirect("withholding_category_detail", pk=category_pk)
 
 
 @require_POST
