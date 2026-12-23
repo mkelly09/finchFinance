@@ -194,15 +194,6 @@ and after each item.
 
 **Day 1: Home and Buckets**
 
-- [ ] **FF-51 One month picker that remembers.** *(UI)* Medium. Each page has its own picker, with five different button labels
-  (Go, Update View, Apply, Update Ledger, View Year), and forgets the month when you leave. Make one shared include: arrows
-  either side of "December 2026", and a click on the name opens a year of months with a check on closed ones and a "This
-  month" link. It changes at once, with no button. *Where:* Home, Activity, Buckets, property detail; same look for the
-  year on the rental tax page. The account page keeps its From and To dates but starts on the selected month.
-  *Remembering:* keep the month in the session; `?month=` in a link still wins and updates it. A new login starts on
-  the current month. *Watch out:* one helper should replace the month parsing now repeated in each view, and a bad month
-  falls back to the current one. *Done when:* tests cover the carry-over between pages, a link with a month, a bad month
-  and a new login. Idea 9 in the Dec 2026 UI review. *Design:* `docs/ui/ff-51-month-picker.html` and `.png`.
 - [ ] **FF-44 Buckets page: what's still to fund, and progress to each goal.** *(UI)* Medium. Includes FF-17 (one-click funding).
   *Top card:* "Still to fund in December: $9,850", then each bucket short of its monthly target with the amount missing, a
   tick box and an editable amount. "Fund these 9" records one transfer per ticked bucket, all or none, dated today (or the
@@ -518,6 +509,10 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-51** One month picker that remembers (UI Day 1): `home/months.py` (session; `?month=` wins; bad month
+  and new login give this month) and `{% month_picker %}` / `{% year_picker %}` on Home, Activity, Buckets, property
+  detail and rental tax. The account page's From and To now start on the chosen month instead of the last 12 months
+  (`4bd50d9`).
 - 2026-12 **FF-52** One way to write money and dates (UI Day 1): `money`, `money0`, `day` and `month` filters in
   `finance_filters.py` used by every template (real minus before the `$`, plus on income in lists, blank for no value,
   `Dec 16` / `Nov 30, 2025` / `December 2026`); the Activity pop-up edit and table sorting follow suit. A crawl of 269
