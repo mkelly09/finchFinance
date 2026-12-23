@@ -1,11 +1,16 @@
 """
 Bucket balances, worked out in one place (FF-14).
 
-A bucket (WithholdingCategory) holds money inside its account. Its balance is worked out from what was recorded:
+A bucket (WithholdingCategory) is money set aside inside the savings accounts that hold buckets
+(BankAccount.is_withholding_account). Its balance is worked out from what was recorded:
 
-  + transfers tagged with the bucket that go INTO the bucket's account    (money set aside)
-  - transfers tagged with the bucket that come OUT of the bucket's account (money moved back out)
-  - expenses tagged as paid from the bucket                                (the bill it was saved for)
+  + transfers tagged with the bucket from any other account INTO a bucket account   (money set aside)
+  - transfers tagged with the bucket OUT of a bucket account to any other account   (money moved back out)
+  - expenses tagged as paid from the bucket                                         (the bill it was saved for)
+
+A tagged transfer from one bucket account to another is the bucket's money moving house: it doesn't change the
+balance (FF-13). So a bucket keeps its history when it moves to a new account, e.g. Wedding from Wealthsimple Cash to
+Wealthsimple TFSA Savings on 2026-12-10. The bucket's account says where its money is now (the "unallocated" column).
 
 The old WithholdingTransaction ledger is no longer read or written: it stopped being kept up to date in Feb 2026.
 Home, the Buckets page, each bucket's page and the Bank Accounts "unallocated" column all use the functions here.
@@ -13,7 +18,7 @@ Home, the Buckets page, each bucket's page and the Bank Accounts "unallocated" c
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.db.models import Case, DecimalField, F, Sum, Value, When
+from django.db.models import Case, DecimalField, F, Q, Sum, Value, When
 
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
@@ -58,11 +63,14 @@ def money_by_bucket(bucket_ids=None, start=None, end=None):
             qs = qs.filter(date__lte=end)
         return qs
 
+    to_bucket_account = Q(to_account__is_withholding_account=True)
+    from_bucket_account = Q(from_account__is_withholding_account=True)
+
     result = {}
     transfers = narrow(Transfer.objects.all()).values("withholding_category_id").annotate(
-        into=Sum(Case(When(to_account_id=F("withholding_category__account_id"), then=F("amount")),
+        into=Sum(Case(When(to_bucket_account & ~from_bucket_account, then=F("amount")),
                       default=Value(0), output_field=_MONEY)),
-        out_of=Sum(Case(When(from_account_id=F("withholding_category__account_id"), then=F("amount")),
+        out_of=Sum(Case(When(from_bucket_account & ~to_bucket_account, then=F("amount")),
                         default=Value(0), output_field=_MONEY)),
     )
     for row in transfers:
@@ -75,6 +83,18 @@ def money_by_bucket(bucket_ids=None, start=None, end=None):
     for row in expenses:
         result.setdefault(row["withholding_category_id"], BucketMoney()).expenses = _cents(row["total"])
     return result
+
+
+def transfer_effect(transfer):
+    """What one transfer tagged with a bucket does to it: +amount in, -amount out, 0 for a move between bucket
+    accounts (or a transfer that touches none). The same rule as money_by_bucket."""
+    into = bool(transfer.to_account and transfer.to_account.is_withholding_account)
+    out_of = bool(transfer.from_account and transfer.from_account.is_withholding_account)
+    if into and not out_of:
+        return transfer.amount
+    if out_of and not into:
+        return -transfer.amount
+    return ZERO
 
 
 def _cents(amount):
