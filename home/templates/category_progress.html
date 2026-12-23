@@ -60,38 +60,28 @@
               <span>{{ part.label }}</span><span class="ui-num{% if part.total < 0 %} ui-bad{% endif %}">{{ part.total|money }}</span>
             </h2>
             <p class="ui-soft ui-small">{{ part.note }}</p>
-            {% for line in part.lines %}
-              {% if line.category_id %}
-              <div class="ui-row ui-tick-row{% if line.done %} is-done{% endif %}">
-                <form method="post" class="ui-tick-form" data-tick-form>
-                  {% csrf_token %}
-                  <input type="hidden" name="action" value="category_done">
-                  <input type="hidden" name="month" value="{{ selected_month }}">
-                  <input type="hidden" name="category" value="{{ line.category_id }}">
-                  <input type="hidden" name="done" value="{% if line.done %}0{% else %}1{% endif %}">
-                  <button type="submit" class="ui-tick" data-tick="{{ line.category_id }}"
-                          aria-pressed="{% if line.done %}true{% else %}false{% endif %}"
-                          aria-label="Done with {{ line.name }} for {{ card_month_name }}"
-                          {% if card_closed %}disabled title="{{ card_month_name }} is closed"{% endif %}>
-                    <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6"
-                               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span>
-                  </button>
-                </form>
-                <a class="ui-row-main" href="{{ line.url }}">{{ line.name }}<span class="ui-row-detail">{{ line.detail }}</span></a>
-                <span class="ui-row-amount">
-                  {% if line.done %}<s>{{ line.freed|money }}</s><span class="ui-row-detail">moved to Left over</span>
-                  {% else %}{{ line.amount|money }}{% endif %}
-                </span>
-              </div>
-              {% else %}
-              {% if line.url %}<a class="ui-row" href="{{ line.url }}">{% else %}<div class="ui-row">{% endif %}
-                <span class="ui-row-main">{{ line.name }}{% if line.detail %}<span class="ui-row-detail">{{ line.detail }}</span>{% endif %}</span>
-                <span class="ui-row-amount{% if line.amount < 0 and not part.signed %} ui-bad{% endif %}">{{ line.amount|money }}</span>
-              {% if line.url %}</a>{% else %}</div>{% endif %}
-              {% endif %}
-            {% empty %}
-              <p class="ui-soft">Nothing here for {{ card_month_name }}.</p>
+            {% for line in part.first_lines %}{% include "parts/home_card_line.html" %}
+            {% empty %}{% if not part.done_lines %}<p class="ui-soft">Nothing here for {{ card_month_name }}.</p>{% endif %}
             {% endfor %}
+            {% if part.more_lines %}
+              <div class="ui-left-more" id="part-{{ part.key }}-more" data-more hidden>
+                {% for line in part.more_lines %}{% include "parts/home_card_line.html" %}{% endfor %}
+              </div>
+              <button type="button" class="ui-left-show" data-show="part-{{ part.key }}-more" aria-expanded="false"
+                      aria-controls="part-{{ part.key }}-more"
+                      data-closed-text="Show {{ part.more_lines|length }} more" data-open-text="Show fewer">Show {{ part.more_lines|length }} more</button>
+            {% endif %}
+            {% if part.done_lines %}
+              <button type="button" class="ui-left-fold" data-show="part-{{ part.key }}-done" aria-expanded="false"
+                      aria-controls="part-{{ part.key }}-done">
+                <span class="ui-left-fold-tick" aria-hidden="true">✓</span>
+                <span class="ui-row-main">{{ part.done_lines|length }} done<span class="ui-row-detail">Ticked this month. Open to untick one.</span></span>
+                <span class="ui-row-amount">{{ part.done_total|money }}<span class="ui-row-detail">moved to Left over</span></span>
+              </button>
+              <div class="ui-left-more" id="part-{{ part.key }}-done" data-more hidden>
+                {% for line in part.done_lines %}{% include "parts/home_card_line.html" %}{% endfor %}
+              </div>
+            {% endif %}
             {% if part.signed %}
               <div class="ui-row ui-left-total">
                 <span class="ui-row-main">Left over</span>
@@ -330,6 +320,14 @@
   const card = document.querySelector("[data-home-card]");
   if (!card) return;
   card.addEventListener("click", e => {
+    const show = e.target.closest("[data-show]");
+    if (show) {
+      const list = document.getElementById(show.dataset.show), open = list.hidden;
+      list.hidden = !open;
+      show.setAttribute("aria-expanded", open);
+      if (show.dataset.openText) show.textContent = open ? show.dataset.openText : show.dataset.closedText;
+      return;
+    }
     const button = e.target.closest("[data-part]");
     if (!button) return;
     const key = button.dataset.part;
@@ -351,7 +349,9 @@
                                                 headers: {"X-Requested-With": "XMLHttpRequest"}});
       if (!saved.ok) throw new Error((await saved.json()).error || "Couldn't save that.");
       const page = new DOMParser().parseFromString(await (await fetch(location.href)).text(), "text/html");
+      const wasOpen = [...card.querySelectorAll("[data-show][aria-expanded=true]")].map(b => b.dataset.show);
       card.innerHTML = page.querySelector("[data-home-card]").innerHTML;
+      wasOpen.forEach(id => { const b = card.querySelector(`[data-show="${id}"]`); if (b) b.click(); });
       const again = card.querySelector(`[data-tick="${id}"]`);
       if (again) again.focus({preventScroll: true});
     } catch (error) {

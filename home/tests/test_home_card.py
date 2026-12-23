@@ -187,3 +187,31 @@ class CategoryDoneTests(TestCase):
         response = self.tick(ajax=False)
         self.assertRedirects(response, f"/?month={self.month:%Y-%m}", fetch_redirect_response=False)
         self.assertTrue(CategoryMonthDone.objects.filter(category=self.heat, month=self.month).exists())
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class ShorterListTests(TestCase):
+    """The lists beside the card: six rows, "Show N more", and ticked categories folded into one row."""
+
+    def setUp(self):
+        log_in(self.client)
+        self.month = months.this_month()
+        self.categories = [make_category(f"Short list {i}", monthly_limit=100 + i) for i in range(9)]
+
+    def test_first_six_then_show_more(self):
+        response = self.client.get("/", {"month": f"{self.month:%Y-%m}"})
+        to_spend = next(p for p in response.context["card_parts"] if p.key == "to-spend")
+        self.assertEqual(len(to_spend.first_lines), 6)
+        self.assertEqual(len(to_spend.first_lines) + len(to_spend.more_lines), len(to_spend.lines))
+        self.assertContains(response, f"Show {len(to_spend.more_lines)} more")
+
+    def test_ticked_categories_fold_into_one_row(self):
+        for category in self.categories[:3]:
+            CategoryMonthDone.objects.create(category=category, month=self.month)
+        response = self.client.get("/", {"month": f"{self.month:%Y-%m}"})
+        to_spend = next(p for p in response.context["card_parts"] if p.key == "to-spend")
+        self.assertEqual(len(to_spend.done_lines), 3)
+        self.assertNotIn(True, [l.done for l in to_spend.first_lines + to_spend.more_lines])
+        self.assertEqual(to_spend.done_total, Decimal("303.00"))  # 100 + 101 + 102
+        self.assertContains(response, "3 done")
+        self.assertEqual(response.context["card_freed"], to_spend.done_total)

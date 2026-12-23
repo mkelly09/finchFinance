@@ -1033,3 +1033,23 @@ a.ui-month-arrow:hover, .ui-month-name:hover { background: var(--ui-page); }
 .ui-tick-row a.ui-row-main:hover { text-decoration: underline; }
 .ui-tick-row.is-done a.ui-row-main { color: var(--ui-soft); }
 .ui-tick-row.is-done s { color: var(--ui-soft); font-weight: 400; }
+/* Home: shorter lists beside the card (FF-42/43 follow-up) */
+.ui-left-list .ui-row { min-height: 46px; padding: 6px 0; }
+.ui-left-list .ui-tick { width: 40px; height: 40px; padding: 6px; }
+.ui-left-show {
+    font: inherit; font-weight: 600; color: var(--ui-go); background: none; border: 0; border-top: 1px solid var(--ui-line);
+    width: 100%; text-align: left; padding: 10px 0 2px; cursor: pointer;
+}
+.ui-left-show:hover { text-decoration: underline; }
+.ui-left-fold {
+    font: inherit; color: inherit; background: var(--ui-go-soft); border: 0; border-radius: 9px; width: 100%;
+    display: flex; align-items: center; gap: 12px; text-align: left; padding: 8px 10px; margin-top: 10px; cursor: pointer;
+}
+.ui-left-fold:hover { background: var(--ui-hover); }
+.ui-left-fold-tick {
+    display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; flex: none;
+    background: var(--ui-go); color: var(--ui-card); font-weight: 700;
+}
+.ui-left-fold .ui-row-amount { font-weight: 600; }
+.ui-left-fold[aria-expanded="true"] { border-radius: 9px 9px 0 0; }
+.ui-left-fold + .ui-left-more .ui-row:first-child { border-top: 0; }

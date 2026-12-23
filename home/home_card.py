@@ -13,6 +13,7 @@ from django.urls import reverse
 from home.templatetags.finance_filters import format_money
 
 ZERO = Decimal("0.00")
+FIRST = 6  # rows shown before "Show N more", so a list is about as tall as the card
 
 
 @dataclass
@@ -34,6 +35,28 @@ class Part:
     note: str
     lines: list = field(default_factory=list)
     signed: bool = False  # Left over: lines are added and taken away
+
+    # How the list is shown: the biggest open rows first, the rest behind "Show N more", and the
+    # categories ticked as done (FF-43) folded into one row at the bottom. `lines` stays the whole list.
+    @property
+    def open_lines(self):
+        return [l for l in self.lines if not l.done]
+
+    @property
+    def first_lines(self):
+        return self.open_lines[:FIRST]
+
+    @property
+    def more_lines(self):
+        return self.open_lines[FIRST:]
+
+    @property
+    def done_lines(self):
+        return [l for l in self.lines if l.done]
+
+    @property
+    def done_total(self):
+        return sum((l.freed for l in self.done_lines), ZERO)
 
 
 class Collector:
@@ -87,7 +110,7 @@ class Collector:
 
     def parts(self, money_in, spent, to_spend, set_aside, to_set_aside, left_over):
         """The six parts, each with its list. The totals are the view's own, unchanged."""
-        biggest = lambda lines: sorted(lines, key=lambda l: (-(l.amount + l.freed), l.name.lower()))
+        biggest = lambda lines: sorted(lines, key=lambda l: (l.done, -(l.amount + l.freed), l.name.lower()))
         return [
             Part("spent", "Spent", spent,
                  "Spending this month in categories with a limit, biggest first. Business Expense and bills paid "
