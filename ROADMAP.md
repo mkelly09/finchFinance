@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-58).
+> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-59).
 
 ---
 
@@ -121,6 +121,7 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
   Bank Accounts "unallocated" column and `WithholdingCategory.balance`, which still read it.
 - [ ] **FF-15 Vendor aliases (fix vendor spellings).** *(Feature)* Vendor table with aliases so "NOTION LABS",
   "NOTION AWTTHJW" and "Notion" are one vendor; normalise on import and add; one-time merge of existing names (Notion).
+  *Do it before FF-59,* the category page by vendor.
 - [ ] **FF-16 Learn category rules from edits.** *(Feature)* When a category is changed during import review, save a
   vendor→category rule; replace the hardcoded `EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES` and rent bands with
   that table (Notion). Builds on FF-15.
@@ -336,7 +337,7 @@ of the time, so get that right, then make sure the phone works.
   pages so the bar covers nothing. *Done when:* every page is reachable by keyboard and phone, and the current tab is
   marked. Idea 5 in the Dec 2026 UI review. *Design:* `docs/ui/ff-47-navigation.html` and `.png`.
 
-**Day 3: net worth and graphs**
+**Day 3: graphs, net worth and categories**
 
 - [ ] **FF-57 One theme for every graph.** *(UI)* Small. The app has 9 graphs across four templates, each set up by hand with its own
   colours and pop-ups. Put the theme in one file, `home/static/js/finch-charts.js`, that sets the Chart.js defaults and
@@ -363,6 +364,24 @@ of the time, so get that right, then make sure the phone works.
   *Every month in numbers:* today's history table, folded away. *Goes away:* the trend cards and coloured header bars.
   *Done when:* tests cover the lines adding up to the change, bars matching each snapshot, one closed month only, and no
   properties. Idea 14 in the Dec 2026 UI review. *Design:* `docs/ui/ff-58-net-worth.html` and `.png`.
+
+- [ ] **FF-59 Category page: which vendors the money went to.** *(UI)* Medium. **Needs FF-15 first**, for one name per vendor, and
+  FF-57 for the graph. `category_expense_list.html` charts the total but doesn't say what it was spent on. Rebuild it for
+  every expense category:
+  *Top:* the total for the period, the average of the full months, and the limit or "Set a limit". Switch between This
+  year, Last 12 months and earlier years at once, with no Apply button.
+  *Each month:* one bar per month with a dashed average line (and the limit, when there is one). The current month is left
+  out of the average. Clicking a month shows only that month below; clicking it again goes back.
+  *Where it went:* vendors, biggest first, with a bar, the amount and the number of items. The top 8 show and the rest
+  fold into "9 more vendors, $2,240". Clicking a vendor opens its transactions, and a click on one opens FF-54's pop-up.
+  An e-transfer is listed by its note ("E-transfer: hedge trimming"), since the name says nothing.
+  *Names:* an open vendor shows the spellings it includes and "Same as another vendor?", which saves an FF-15 alias. Each
+  saved spelling can be separated again. Bank entries keep their original text.
+  *No AI and no made-up groups:* Mike decided this on 2026-12-23. In Miscellaneous, vendor names already explain most of
+  the money. Something worth tracking every month becomes a real category instead (FF-28).
+  *Goes away:* the date card and the stack of monthly tables. *Done when:* tests cover vendors adding up to the total, two
+  spellings as one vendor, separating them again, e-transfers with and without a note, a single month and an empty year.
+  Idea 15 in the Dec 2026 UI review. *Design:* `docs/ui/ff-59-category-page.html` (click a month or a vendor) and `.png`.
 
 ### Later: insight
 
