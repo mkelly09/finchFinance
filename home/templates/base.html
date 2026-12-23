@@ -20,7 +20,7 @@
   <!-- Finch Finance UI Design System -->
   <link rel="stylesheet" href="{% static 'css/finch-ui.css' %}">
 </head>
-<body>
+<body{% block body_attrs %}{% endblock %}>
 
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
   <div class="container-fluid">
