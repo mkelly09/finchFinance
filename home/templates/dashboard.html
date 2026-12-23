@@ -2238,6 +2238,15 @@
 
   const csrftoken = getCookie('csrftoken');
 
+  // The button that sent the form (Delete adds delete_*=1). new FormData(form) alone leaves it out, so a Delete
+  // click used to arrive as a plain save and nothing was deleted.
+  function formWithButton(form, event) {
+    const data = new FormData(form);
+    const button = event.submitter;
+    if (button && button.name && !data.has(button.name)) data.append(button.name, button.value);
+    return data;
+  }
+
   // ============================================
   // EXPENSE AJAX HANDLER
   // ============================================
@@ -2248,7 +2257,7 @@
       expenseForm.addEventListener('submit', function(e) {
         e.preventDefault();
 
-        const formData = new FormData(expenseForm);
+        const formData = formWithButton(expenseForm, e);
 
         fetch(window.location.href, {
           method: 'POST',
@@ -2355,7 +2364,7 @@
       incomeForm.addEventListener('submit', function(e) {
         e.preventDefault();
 
-        const formData = new FormData(incomeForm);
+        const formData = formWithButton(incomeForm, e);
 
         fetch(window.location.href, {
           method: 'POST',
@@ -2460,7 +2469,7 @@
       transferForm.addEventListener('submit', function(e) {
         e.preventDefault();
 
-        const formData = new FormData(transferForm);
+        const formData = formWithButton(transferForm, e);
 
         fetch(window.location.href, {
           method: 'POST',
