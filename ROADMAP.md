@@ -194,17 +194,6 @@ and after each item.
 
 **Day 1: Home and Buckets**
 
-- [ ] **FF-64 The shared look, and a check that figures don't move.** *(UI)* Small. Do it first: every other item uses it.
-  *Look:* add the colours from `docs/ui/STYLE.md` to `finch-ui.css`, with one style each for the parts nearly every mock-up
-  repeats: page title, card, list row, bar, main and plain buttons, switch, "⋯" menu, pop-up and the "saved, Undo" message.
-  Keep Inter in `static/` instead of loading it from Google. Nothing on screen changes yet; the old styles stay until FF-65.
-  *Figures check:* a management command that prints the main figures for every month in the local database (Home's totals,
-  bucket balances, close totals, account balances, net worth, rental tax totals) to a file, so the files from before and
-  after can be compared. Read-only, and the files hold real figures, so git must ignore them.
-  *Screenshots:* a small script that saves any page at 1440px and 390px wide, to put beside the mock-up. Keep its tool
-  (Playwright) out of the server's `requirements.txt`, and its pictures out of git.
-  *Done when:* the check run twice gives identical files, and tests cover it on made-up data. First half of idea 20 in the
-  Dec 2026 UI review; FF-65 is the second. *Design:* `docs/ui/STYLE.md`.
 - [ ] **FF-52 One way to write money and dates.** *(UI)* Small. Do it before the other screens. Today negatives are
   written three ways (`$-18,742.36`, `-$6,909.34`, `−$293.12`) and dates change style between pages. Replace the
   `floatformat` + `intcomma` pairs and date formats in all templates with shared filters in `finance_filters.py`:
@@ -540,6 +529,11 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-64** The shared look (UI Day 1): colour tokens and `ui-` parts (title, card, row, bar, buttons,
+  switch, "⋯" menu, pop-up, "Saved, Undo") in `finch-ui.css`, Inter served from `static/`, and `/ui-parts/` showing each
+  part (not in the menu). `manage.py figures_check` (read-only; `--compare` two files) and `manage.py screenshots`
+  (Playwright, `requirements-dev.txt` only); `figures/` and `screenshots/` are ignored. How to use them: `docs/ui/STYLE.md`,
+  "Tools". No screen changed (`5ec5575`).
 - 2026-12 **FF-41** One month-totals function, `home/month_totals.py`: income (without Business Reimbursement),
   Jenna's share, spent, Business Expense, paid from buckets and transfers, each separately (a split transfer counts
   once). The close's summary and saved record use it, so the saved net savings matches the summary. Jenna's share is
