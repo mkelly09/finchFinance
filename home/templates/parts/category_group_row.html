@@ -1,0 +1,6 @@
+{% load finance_filters %}{# One category or property on Home (FF-46): name, bar, "$310 of $900" or "$420, no limit". #}
+<a class="ui-row ui-group-row" href="{{ row.url }}">
+  <span class="ui-row-main">{{ row.name }}</span>
+  {% if row.has_limit %}<span class="ui-group-bar" aria-hidden="true"><span class="is-{{ row.state }}" style="width: {{ row.percent }}%"></span></span>{% endif %}
+  <span class="ui-row-amount{% if row.state == 'over' %} ui-bad{% endif %}">{{ row.text }}</span>
+</a>

@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import bucket_funding, home_card
+from . import bucket_funding, category_groups, home_card
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -787,7 +787,7 @@ def category_progress(request):
     total_expenses_remaining = Decimal("0.00")
 
     _expense_snaps = (
-        month_close_record.expense_snapshots.select_related('category').all()
+        month_close_record.expense_snapshots.select_related('category__home_property').all()
         if month_close_record else None
     )
     if _expense_snaps and _expense_snaps.exists():
@@ -808,6 +808,7 @@ def category_progress(request):
                         total_expenses_remaining += (monthly_limit - cash_flow_spent)
                 card.category(snap.category, monthly_limit, cash_flow_spent, wf_funded, done=snap.category_id in done_ids)
             expense_summaries.append({
+                "category": snap.category,
                 "name": snap.category.name,
                 "target": monthly_limit,
                 "actual": total_spent,
@@ -816,7 +817,7 @@ def category_progress(request):
             })
     else:
         # Open/current month: use live model values
-        for category in Category.objects.filter(is_archived=False).exclude(monthly_limit__isnull=True):
+        for category in Category.objects.filter(is_archived=False).exclude(monthly_limit__isnull=True).select_related("home_property"):
             total_spent = (
                 Expense.objects.filter(category=category, date__range=(first_day, last_day))
                 .aggregate(total=Sum("amount"))["total"]
@@ -845,6 +846,7 @@ def category_progress(request):
                     pass  # Don't add to total_expenses_remaining
 
             expense_summaries.append({
+                "category": category,
                 "name": category.name,
                 "target": category.monthly_limit,
                 "actual": total_spent,
@@ -1052,6 +1054,7 @@ def category_progress(request):
             withholding_summaries = [s for s in withholding_summaries if s["name"] in pinned_withholding_names]
 
     context = {
+        "category_groups": category_groups.build(expense_summaries, first_day),  # FF-46, after pins
         "income_summaries": income_summaries,
         "expense_summaries": expense_summaries,
         "withholding_summaries": withholding_summaries,
@@ -2858,12 +2861,22 @@ def rental_tax_category_detail(request, property_id, cra_category_id):
 class CategoryForm(ModelForm):
     class Meta:
         model = Category
-        fields = ["name", "monthly_limit"]
+        fields = ["name", "monthly_limit", "group", "home_property"]
+        labels = {"group": "On Home", "home_property": "Property"}
 
-class CategoryForm(ModelForm):
-    class Meta:
-        model = Category
-        fields = ["name", "monthly_limit"]
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["group"].widget.attrs["class"] = "form-select"
+        self.fields["home_property"].widget.attrs["class"] = "form-select"
+        self.fields["home_property"].empty_label = "None"
+
+    def clean(self):
+        data = super().clean()
+        if data.get("group") == Category.HOME and not data.get("home_property"):
+            self.add_error("home_property", "Pick the property for a Home category.")
+        if data.get("group") != Category.HOME:
+            data["home_property"] = None
+        return data
 
 class IncomeCategoryForm(ModelForm):
     class Meta:
@@ -2903,7 +2916,7 @@ def _delete_or_explain(request, obj, alternative):
 
 
 def category_list(request):
-    expense_categories = Category.objects.filter(is_archived=False).order_by("name")
+    expense_categories = Category.objects.filter(is_archived=False).select_related("home_property").order_by("name")
     archived_categories = Category.objects.filter(is_archived=True).order_by("name")
     income_categories = IncomeCategory.objects.filter(is_archived=False).order_by("name")
     archived_income_categories = IncomeCategory.objects.filter(is_archived=True).order_by("name")
@@ -2955,7 +2968,8 @@ def category_list(request):
                 except IntegrityError:
                     messages.error(request, "An expense category with that name already exists.")
             else:
-                messages.error(request, "Please correct the errors in the expense category form.")
+                problems = "; ".join(e for errors in form.errors.values() for e in errors)
+                messages.error(request, f"Please correct the expense category form: {problems}")
 
         if action == "income_delete":
             inc = get_object_or_404(IncomeCategory, pk=request.POST.get("id"))
@@ -3011,6 +3025,8 @@ def category_list(request):
         "income_form": income_form,
         "withholding_form": withholding_form,
         "withholding_accounts": withholding_accounts,
+        "category_groups": Category.GROUPS,
+        "properties": RentalProperty.objects.order_by("name"),
     })
 
 class BankAccountForm(ModelForm):
