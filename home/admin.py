@@ -445,6 +445,7 @@ class MonthEndCloseAdmin(admin.ModelAdmin):
         ("Financial Summary", {
             "fields": (
                 "total_income",
+                "jenna_total",
                 "total_expenses",
                 "net_savings",
                 "total_transfers",

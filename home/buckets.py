@@ -67,7 +67,8 @@ def money_by_bucket(bucket_ids=None, start=None, end=None):
     from_bucket_account = Q(from_account__is_withholding_account=True)
 
     result = {}
-    transfers = narrow(Transfer.objects.all()).values("withholding_category_id").annotate(
+    # A split transfer counts once: its parts carry the amounts.
+    transfers = narrow(Transfer.objects.filter(is_split_parent=False)).values("withholding_category_id").annotate(
         into=Sum(Case(When(to_bucket_account & ~from_bucket_account, then=F("amount")),
                       default=Value(0), output_field=_MONEY)),
         out_of=Sum(Case(When(from_bucket_account & ~to_bucket_account, then=F("amount")),

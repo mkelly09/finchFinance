@@ -97,15 +97,6 @@ Why each one comes first:
   about +$47K once Foxview counts from Jan 30). Count Foxview from Jan 30 and rebuild the January snapshot (TFSA/RRSP
   also need moving from Liquid to Investments there). Also fix the Mar, Apr, Jun and Jul snapshots, whose property
   totals are about $1,150 too high (e.g. $1,626,151.81 instead of $1,625,000).
-- [ ] **FF-41 Saved month-end close leaves out Jenna's transfers.** *(Bug)* Step 2 of the close (the summary) counts
-  transfers from "Jenna (EXT)" as income, like the Dashboard, but step 5 recomputes the totals without them, so the
-  saved `MonthEndClose` income and net savings are lower than what the summary showed. Compute the totals once and use
-  them in both steps; decide whether to correct past closes. Found while writing FF-06's month-end tests.
-  *Shared function:* put it in its own file (e.g. `home/month_totals.py`), because FF-42, FF-53 and FF-21 need it. Home,
-  Activity and the close each work out the month themselves today, and differ: Home leaves out Business Expense and
-  bucket-paid spending, the close counts all of it, and Activity leaves out Jenna's transfers. Return each part separately
-  (money in, Jenna's transfers, spent, Business Expense, paid from buckets) so each page can say what it includes. Keep
-  Home's and Activity's figures as they are. Also check split transfers aren't counted twice (parent and parts).
 
 ### Next: correct numbers, less typing
 
@@ -549,6 +540,13 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-41** One month-totals function, `home/month_totals.py`: income (without Business Reimbursement),
+  Jenna's share, spent, Business Expense, paid from buckets and transfers, each separately (a split transfer counts
+  once). The close's summary and saved record use it, so the saved net savings matches the summary. Jenna's share is
+  not income: it's saved on its own (`MonthEndClose.jenna_total`) and counted in net savings (income + Jenna's share
+  − spending), since it pays for shared bills counted in spending. Migration 0042 filled it in on the Feb–Nov 2026
+  closes ($67,500 in all) and corrected their net savings; saved income unchanged. Home and Activity figures
+  unchanged (`52447b5`).
 - 2026-12 **FF-13** Buckets follow their money: a tagged transfer between two bucket accounts is a move and doesn't
   change the bucket, so a bucket keeps its history when it changes account (every existing balance unchanged). The
   Buckets page's move-between-buckets no longer moves the money twice when the buckets are in different accounts.
