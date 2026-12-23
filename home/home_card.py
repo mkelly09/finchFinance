@@ -21,6 +21,9 @@ class Line:
     detail: str
     amount: Decimal
     url: str = ""
+    category_id: int = 0   # Left to spend: the category that can be ticked as done (FF-43)
+    done: bool = False     # ticked: amount is 0 and `freed` moved to Left over
+    freed: Decimal = ZERO
 
 
 @dataclass
@@ -42,7 +45,7 @@ class Collector:
     def _url(self, name, *args):
         return reverse(name, args=args) + f"?month={self.month}"
 
-    def category(self, category, limit, spent, from_buckets=ZERO):
+    def category(self, category, limit, spent, from_buckets=ZERO, done=False):
         """A spending category as the totals count it: Business Expense and bucket-paid spending left out."""
         limit = limit or ZERO
         url = self._url("category_expense_list", category.name)
@@ -53,7 +56,11 @@ class Collector:
             self.spent.append(Line(category.name, detail, spent, url))
         if spent < limit:
             detail = f"{format_money(spent)} spent of {format_money(limit)}" if spent else f"Nothing spent of {format_money(limit)}"
-            self.to_spend.append(Line(category.name, detail, limit - spent, url))
+            room = limit - spent
+            if done:
+                self.to_spend.append(Line(category.name, detail, ZERO, url, category.id, True, room))
+            else:
+                self.to_spend.append(Line(category.name, detail, room, url, category.id))
 
     def income(self, income_category, target, received):
         url = self._url("income_category_income_list", income_category.id)
@@ -80,13 +87,14 @@ class Collector:
 
     def parts(self, money_in, spent, to_spend, set_aside, to_set_aside, left_over):
         """The six parts, each with its list. The totals are the view's own, unchanged."""
-        biggest = lambda lines: sorted(lines, key=lambda l: (-l.amount, l.name.lower()))
+        biggest = lambda lines: sorted(lines, key=lambda l: (-(l.amount + l.freed), l.name.lower()))
         return [
             Part("spent", "Spent", spent,
                  "Spending this month in categories with a limit, biggest first. Business Expense and bills paid "
                  "from a bucket are left out.", biggest(self.spent)),
             Part("to-spend", "Left to spend", to_spend,
-                 "What each category's limit still allows this month.", biggest(self.to_spend)),
+                 "What each category's limit still allows this month. Tick a category when you're done with it "
+                 "this month: its unspent money moves to Left over.", biggest(self.to_spend)),
             Part("set-aside", "Set aside", set_aside,
                  "Money already moved into buckets this month.", sorted(self.set_aside, key=lambda l: l.name.lower())),
             Part("to-set-aside", "Still to set aside", to_set_aside,

@@ -23,9 +23,13 @@
         </p>
         <div class="ui-left-top">
           <div class="ui-big{% if cash_flow_balance < 0 %} ui-bad{% endif %}" data-left-over>{{ cash_flow_balance|money0 }}</div>
-          {% if cash_flow_balance > 0 %}<span class="ui-tag">✓ On track</span>
-          {% elif cash_flow_balance < 0 %}<span class="ui-tag ui-tag-bad">Short by {{ cash_flow_balance|abs|money0 }}</span>
-          {% else %}<span class="ui-tag">Even</span>{% endif %}
+          <div class="ui-left-tags">
+            {% if card_freed %}<span class="ui-tag" data-freed>{{ card_freed|money }} freed from {{ card_freed_count }} categor{{ card_freed_count|pluralize:"y,ies" }}</span>{% endif %}
+            {% if cash_flow_balance < 0 %}<span class="ui-tag ui-tag-bad">Short by {{ cash_flow_balance|abs|money0 }}</span>
+            {% elif card_freed %}
+            {% elif cash_flow_balance > 0 %}<span class="ui-tag">✓ On track</span>
+            {% else %}<span class="ui-tag">Even</span>{% endif %}
+          </div>
         </div>
 
         <div class="ui-left-bar" role="group" aria-label="Where the month’s money goes">
@@ -57,10 +61,34 @@
             </h2>
             <p class="ui-soft ui-small">{{ part.note }}</p>
             {% for line in part.lines %}
+              {% if line.category_id %}
+              <div class="ui-row ui-tick-row{% if line.done %} is-done{% endif %}">
+                <form method="post" class="ui-tick-form" data-tick-form>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="category_done">
+                  <input type="hidden" name="month" value="{{ selected_month }}">
+                  <input type="hidden" name="category" value="{{ line.category_id }}">
+                  <input type="hidden" name="done" value="{% if line.done %}0{% else %}1{% endif %}">
+                  <button type="submit" class="ui-tick" data-tick="{{ line.category_id }}"
+                          aria-pressed="{% if line.done %}true{% else %}false{% endif %}"
+                          aria-label="Done with {{ line.name }} for {{ card_month_name }}"
+                          {% if card_closed %}disabled title="{{ card_month_name }} is closed"{% endif %}>
+                    <span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6"
+                               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg></span>
+                  </button>
+                </form>
+                <a class="ui-row-main" href="{{ line.url }}">{{ line.name }}<span class="ui-row-detail">{{ line.detail }}</span></a>
+                <span class="ui-row-amount">
+                  {% if line.done %}<s>{{ line.freed|money }}</s><span class="ui-row-detail">moved to Left over</span>
+                  {% else %}{{ line.amount|money }}{% endif %}
+                </span>
+              </div>
+              {% else %}
               {% if line.url %}<a class="ui-row" href="{{ line.url }}">{% else %}<div class="ui-row">{% endif %}
                 <span class="ui-row-main">{{ line.name }}{% if line.detail %}<span class="ui-row-detail">{{ line.detail }}</span>{% endif %}</span>
                 <span class="ui-row-amount{% if line.amount < 0 and not part.signed %} ui-bad{% endif %}">{{ line.amount|money }}</span>
               {% if line.url %}</a>{% else %}</div>{% endif %}
+              {% endif %}
             {% empty %}
               <p class="ui-soft">Nothing here for {{ card_month_name }}.</p>
             {% endfor %}
@@ -309,6 +337,27 @@
     card.querySelectorAll("[data-part-list]").forEach(list => { list.hidden = list.dataset.partList !== key; });
     const list = document.getElementById("part-" + key);
     if (window.matchMedia("(max-width: 900px)").matches) list.scrollIntoView({behavior: "smooth", block: "nearest"});
+  });
+
+  // FF-43: tick a category as done. Saved in the background, then the card is redrawn with the new numbers.
+  card.addEventListener("submit", async e => {
+    const form = e.target.closest("[data-tick-form]");
+    if (!form) return;
+    e.preventDefault();
+    const button = form.querySelector("[data-tick]"), id = button.dataset.tick;
+    button.disabled = true;
+    try {
+      const saved = await fetch(location.href, {method: "POST", body: new FormData(form),
+                                                headers: {"X-Requested-With": "XMLHttpRequest"}});
+      if (!saved.ok) throw new Error((await saved.json()).error || "Couldn't save that.");
+      const page = new DOMParser().parseFromString(await (await fetch(location.href)).text(), "text/html");
+      card.innerHTML = page.querySelector("[data-home-card]").innerHTML;
+      const again = card.querySelector(`[data-tick="${id}"]`);
+      if (again) again.focus({preventScroll: true});
+    } catch (error) {
+      button.disabled = false;
+      alert(error.message);
+    }
   });
 })();
 </script>

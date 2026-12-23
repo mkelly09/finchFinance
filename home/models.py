@@ -1738,3 +1738,18 @@ class OffsiteBackup(models.Model):
 
     def __str__(self):
         return f"{self.started_at:%Y-%m-%d %H:%M} {'ok' if self.ok else 'failed'}"
+
+
+class CategoryMonthDone(models.Model):
+    """FF-43: a spending category ticked as done for one month on Home. Its unspent limit then counts as Left over
+    instead of Left to spend. Each month starts unticked."""
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="months_done")
+    month = models.DateField(help_text="First day of the month.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["category", "month"], name="unique_category_month_done")]
+        ordering = ["-month", "category__name"]
+
+    def __str__(self):
+        return f"{self.category.name} done for {self.month:%Y-%m}"

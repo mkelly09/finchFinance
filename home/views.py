@@ -36,6 +36,7 @@ from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screen
 from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
 from .forms import TransactionForm, CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
+    CategoryMonthDone,
     Expense,
     ExpenseAttachment,
     Income,
@@ -726,6 +727,9 @@ def category_progress(request):
     last_day = date(year, month, monthrange(year, month)[1])
     selected_month_display = first_day.strftime("%B %Y")
 
+    if request.method == "POST" and request.POST.get("action") == "category_done":
+        return _mark_category_done(request, first_day)
+
     def get_progress_color(percent):
         """Get a granular color based on percentage (0-100+)"""
         if percent >= 100:
@@ -772,6 +776,10 @@ def category_progress(request):
 
     # The lists behind each part of the top card (home/home_card.py, FF-42), gathered with the totals.
     card = home_card.Collector(first_day)
+    # Categories ticked as done this month (FF-43): their unspent limit counts as Left over, not Left to spend.
+    done_ids = set(CategoryMonthDone.objects.filter(month=first_day).values_list("category_id", flat=True))
+    total_freed = Decimal("0.00")
+    freed_count = 0
 
     # ========= EXPENSE PROGRESS =========
     expense_summaries = []
@@ -793,8 +801,12 @@ def category_progress(request):
                 cash_flow_spent = total_spent - wf_funded
                 total_expenses_actual += cash_flow_spent
                 if cash_flow_spent < monthly_limit:
-                    total_expenses_remaining += (monthly_limit - cash_flow_spent)
-                card.category(snap.category, monthly_limit, cash_flow_spent, wf_funded)
+                    if snap.category_id in done_ids:
+                        total_freed += (monthly_limit - cash_flow_spent)
+                        freed_count += 1
+                    else:
+                        total_expenses_remaining += (monthly_limit - cash_flow_spent)
+                card.category(snap.category, monthly_limit, cash_flow_spent, wf_funded, done=snap.category_id in done_ids)
             expense_summaries.append({
                 "name": snap.category.name,
                 "target": monthly_limit,
@@ -822,8 +834,12 @@ def category_progress(request):
                 cash_flow_spent = total_spent - wf_funded
                 total_expenses_actual += cash_flow_spent
                 if cash_flow_spent < category.monthly_limit:
-                    total_expenses_remaining += (category.monthly_limit - cash_flow_spent)
-                card.category(category, category.monthly_limit, cash_flow_spent, wf_funded)
+                    if category.id in done_ids:
+                        total_freed += (category.monthly_limit - cash_flow_spent)
+                        freed_count += 1
+                    else:
+                        total_expenses_remaining += (category.monthly_limit - cash_flow_spent)
+                card.category(category, category.monthly_limit, cash_flow_spent, wf_funded, done=category.id in done_ids)
             else:
                 if total_spent < category.monthly_limit:
                     pass  # Don't add to total_expenses_remaining
@@ -1063,8 +1079,33 @@ def category_progress(request):
         "card_open": "to-spend",
         "card_past": last_day < today,
         "card_month_name": MONTHS_FULL[month - 1],
+        "card_freed": total_freed,
+        "card_freed_count": freed_count,
+        "card_closed": month_close_record is not None,
     }
     return render(request, "category_progress.html", context)
+
+def _mark_category_done(request, first_day):
+    """FF-43: tick or untick a category as done for the month on Home. Not in a closed month."""
+    ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    back = reverse("category_progress") + f"?month={first_day:%Y-%m}"
+    close = locked_close_for(first_day)
+    if close:
+        error = f"{close.month_display} is closed, so its categories can't be ticked or unticked."
+        if ajax:
+            return JsonResponse({"error": error}, status=400)
+        messages.error(request, error)
+        return redirect(back)
+    category = get_object_or_404(Category, pk=request.POST.get("category"))
+    done = request.POST.get("done") == "1"
+    if done:
+        CategoryMonthDone.objects.get_or_create(category=category, month=first_day)
+    else:
+        CategoryMonthDone.objects.filter(category=category, month=first_day).delete()
+    if ajax:
+        return JsonResponse({"done": done})
+    return redirect(back)
+
 
 def category_expense_list(request, category_name):
     today = date.today()

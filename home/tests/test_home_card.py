@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.test import TestCase, override_settings
 
 from home import months
-from home.models import UserProfile
+from home.models import CategoryMonthDone, MonthEndClose, UserProfile
 from home.tests.factories import (
     PLAIN_STORAGES, log_in, make_account, make_bucket, make_category, make_expense, make_income,
     make_income_category, make_transfer,
@@ -106,3 +106,84 @@ class HomeCardTests(TestCase):
     def test_a_past_month(self):
         response = self.client.get("/", {"month": "2024-03"})
         self.assertContains(response, "March’s plan left you with")
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class CategoryDoneTests(TestCase):
+    """FF-43: ticking a category as done moves its unspent limit from Left to spend to Left over."""
+
+    def setUp(self):
+        log_in(self.client)
+        self.month = months.this_month()
+        self.heat = make_category("Test Heat", monthly_limit=168)
+        make_expense(137, self.heat, self.month)
+
+    def card(self, month=None):
+        response = self.client.get("/", {"month": f"{month or self.month:%Y-%m}"})
+        return response.context
+
+    def tick(self, done=True, month=None, ajax=True):
+        headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"} if ajax else {}
+        return self.client.post("/", {"action": "category_done", "month": f"{month or self.month:%Y-%m}",
+                                      "category": self.heat.pk, "done": "1" if done else "0"}, **headers)
+
+    def heat_line(self, context):
+        to_spend = next(p for p in context["card_parts"] if p.key == "to-spend")
+        return next(l for l in to_spend.lines if l.name == "Test Heat")
+
+    def test_tick_moves_the_unspent_limit_to_left_over(self):
+        before = self.card()
+        self.assertEqual(self.tick().json(), {"done": True})
+        after = self.card()
+        self.assertEqual(after["cash_flow_balance"] - before["cash_flow_balance"], Decimal("31.00"))
+        self.assertEqual(before["total_expenses_remaining"] - after["total_expenses_remaining"], Decimal("31.00"))
+        self.assertEqual(after["card_freed"], Decimal("31.00"))
+        line = self.heat_line(after)
+        self.assertTrue(line.done)
+        self.assertEqual((line.amount, line.freed), (0, Decimal("31.00")))
+        to_spend = next(p for p in after["card_parts"] if p.key == "to-spend")
+        self.assertEqual(sum(l.amount for l in to_spend.lines), to_spend.total)  # still adds up
+
+    def test_untick_puts_it_back(self):
+        before = self.card()
+        self.tick()
+        self.tick(done=False)
+        after = self.card()
+        self.assertEqual(after["cash_flow_balance"], before["cash_flow_balance"])
+        self.assertFalse(self.heat_line(after).done)
+        self.assertFalse(CategoryMonthDone.objects.exists())
+
+    def test_a_later_expense_still_counts(self):
+        self.tick()
+        ticked = self.card()["cash_flow_balance"]
+        make_expense(20, self.heat, self.month)
+        after = self.card()
+        self.assertEqual(ticked - after["cash_flow_balance"], Decimal("20.00"))
+        self.assertEqual(self.heat_line(after).freed, Decimal("11.00"))
+
+    def test_each_month_starts_unticked(self):
+        self.tick()
+        next_month = months.shift(self.month, 1)
+        make_expense(137, self.heat, next_month)
+        context = self.card(next_month)
+        self.assertFalse(self.heat_line(context).done)
+        self.assertEqual(context["card_freed"], 0)
+
+    def test_a_closed_month_cannot_change(self):
+        last = months.shift(self.month, -1)
+        MonthEndClose.objects.create(month=last, total_income=0, total_expenses=0, net_savings=0)
+        response = self.tick(month=last)
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(CategoryMonthDone.objects.exists())
+        page = self.client.get("/", {"month": f"{last:%Y-%m}"})
+        self.assertContains(page, "is closed")  # the tick buttons are disabled
+
+    def test_each_row_shows_once(self):
+        html = self.client.get("/", {"month": f"{self.month:%Y-%m}"}).content.decode()
+        start = html.index('data-part-list="to-spend"'); end = html.index('data-part-list="set-aside"')
+        self.assertEqual(html[start:end].count(">Test Heat<"), 1)
+
+    def test_without_javascript(self):
+        response = self.tick(ajax=False)
+        self.assertRedirects(response, f"/?month={self.month:%Y-%m}", fetch_redirect_response=False)
+        self.assertTrue(CategoryMonthDone.objects.filter(category=self.heat, month=self.month).exists())
