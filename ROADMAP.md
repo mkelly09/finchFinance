@@ -36,7 +36,7 @@ and a few management commands.
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
 | Accounts | Bank/credit accounts, balance history, manual balance adjustments | `/bank-accounts/`, `/accounts/<id>/` |
 | Import | TD chequing / TD Aeroplan Visa CSV import, or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
-| Withholdings | Bucket balances derived from transfers and bucket-funded expenses, bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
+| Withholdings | Bucket balances derived from transfers and bucket-funded expenses (one function, `home/buckets.py`), bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
 | Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
 | Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate | `/month-forecast/` |
 | Net worth | Live net worth, history from close snapshots, 1M/3M/6M/YTD/1Y trend tiles, per-property mortgage paydown and equity charts | `/net-worth/` |
@@ -149,10 +149,6 @@ Why each one comes first:
   between two withholding accounts as a move, not a contribution or payout) or close out the old account's buckets
   with tagged transfers. *Done when:* every bucket shows the same balance as before the move, and the two new
   accounts' bucket totals match their real balances.
-- [ ] **FF-14 One shared bucket-balance function.** *(Bug)* Retire the legacy WithholdingTransaction ledger; fix the
-  Bank Accounts "unallocated" column and `WithholdingCategory.balance`, which still read it. Home, the Buckets page and the
-  bucket page each repeat the same sum today; put it in its own file (e.g. `home/buckets.py`) and use it in all of them,
-  with this month's deposits and what's still to fund, which FF-44, FF-42 and FF-53 need.
 - [ ] **FF-15 Vendor aliases (fix vendor spellings).** *(Feature)* Vendor table with aliases so "NOTION LABS",
   "NOTION AWTTHJW" and "Notion" are one vendor; normalise on import and add; one-time merge of existing names (Notion).
   *Do it before FF-59 and FF-60,* which group by vendor, and if possible before FF-49 and FF-48, which look up a vendor's
@@ -562,6 +558,13 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-14** One shared bucket-balance function, `home/buckets.py`: balance (transfers in − transfers out − bills
+  paid from the bucket) and the month's deposits, payouts and still-to-fund (`month_summary`). Home, the Buckets page,
+  each bucket's page, `WithholdingCategory.balance` and the Bank Accounts "unallocated" column all use it; bucket
+  numbers on the three pages are unchanged. The old `WithholdingTransaction` ledger is retired: nothing reads or
+  writes it, the admin shows its 57 rows read-only. The import's "Contribution" / "Payout (no expense)" boxes became
+  one "Paid from bucket" box that tags the expense, as the Add form does. "Unallocated" now matches the Buckets page
+  (Dec 23: WS Cash $990 instead of $76,718) (`170f383`).
 - 2026-12 **FF-56** Editing an income (the pencil on an income row, e.g. on `/accounts/<id>/`) no longer gives a
   server error: `income_edit` no longer asks `select_related` for the text field `Income.category`. Tests open and save
   the expense, income and transfer edit pages (`5a031ac`).
