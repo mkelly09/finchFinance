@@ -650,3 +650,210 @@
 .border-start-cyan {
     border-left: 4px solid #0dcaf0 !important;
 }
+
+
+/* ============================================================================================================
+   SHARED LOOK (FF-64): tokens and ui- parts from docs/ui/STYLE.md, for the new screens of the UI days.
+   Nothing uses these yet; each screen switches over with its own roadmap item, and FF-65 removes the old styles
+   above. Colours live here only: never in templates or views. Copy sizes from the mock-ups in docs/ui/.
+   ============================================================================================================ */
+
+@font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../fonts/inter/inter-latin-wght.woff2") format("woff2"); /* SIL Open Font License: fonts/inter/OFL.txt */
+}
+
+:root {
+    /* One job each */
+    --ui-ink: #1d2a2f;      /* text and numbers */
+    --ui-soft: #54646a;     /* labels, dates, secondary text */
+    --ui-page: #eef2f0;     /* page background */
+    --ui-card: #fdfefe;     /* cards */
+    --ui-line: #dde4e1;     /* borders and dividers */
+    --ui-go: #1f6f5c;       /* buttons, links, progress, done */
+    --ui-go-soft: #dcebe5;  /* selected item, small status label */
+    --ui-new: #6cc7ac;      /* the part of a bar added this month */
+    --ui-warn: #8a5a00;     /* not done yet, or close to a limit */
+    --ui-bad: #b3372b;      /* over a limit or past due, nothing else */
+
+    /* Helpers taken from the mock-ups */
+    --ui-edge: #b9c6c0;     /* border of plain buttons, pop-ups and inputs */
+    --ui-track: #e4eae7;    /* empty part of a bar */
+    --ui-hover: #e9f2ee;    /* row under the pointer */
+
+    /* Home bar only */
+    --ui-home-spent: #1f6f5c;
+    --ui-home-to-spend: #a9cbbf;
+    --ui-home-set-aside: #37566b;
+    --ui-home-to-set-aside: #b7c7d3;
+    --ui-home-left-over: #e5b53a;
+
+    /* Graphs (FF-57 uses these) */
+    --ui-graph-total: #1d2a2f;
+    --ui-graph-homes: #3a6fb0;
+    --ui-graph-investments: #1f8a68;
+    --ui-graph-cash: #d99a1c;
+    --ui-graph-debt: #54646a;
+
+    --ui-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --ui-radius: 14px;
+}
+
+/* A page or part of a page in the new look: put class="ui" on its outer element. */
+.ui {
+    font: 16px/1.45 var(--ui-font);
+    color: var(--ui-ink);
+}
+.ui *, .ui *::before, .ui *::after { box-sizing: border-box; }
+body.ui-body { background: var(--ui-page); }
+
+.ui a { color: var(--ui-go); }
+.ui a:focus-visible, .ui button:focus-visible, .ui [tabindex]:focus-visible,
+.ui input:focus-visible, .ui select:focus-visible {
+    outline: 3px solid var(--ui-go);
+    outline-offset: 2px;
+}
+
+/* ----- Words ----- */
+.ui-page-title { font-size: 24px; font-weight: 700; margin: 0 0 14px; line-height: 1.25; }
+.ui-section-title { font-size: 18px; font-weight: 700; margin: 0 0 6px; line-height: 1.3; }
+.ui-small { font-size: 14px; }
+.ui-soft { color: var(--ui-soft); }
+.ui-warn { color: var(--ui-warn); }
+.ui-bad { color: var(--ui-bad); }
+.ui-good { color: var(--ui-go); font-weight: 600; }
+.ui-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ui-big {
+    font-size: 52px; font-weight: 700; letter-spacing: -1.5px; line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+.ui-tag {   /* small status label, e.g. "Paid" */
+    display: inline-block; background: var(--ui-go-soft); color: var(--ui-ink);
+    border-radius: 20px; padding: 3px 11px; font-size: 13px; font-weight: 600;
+}
+
+/* ----- Card ----- */
+.ui-card {
+    background: var(--ui-card);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    padding: 20px;
+}
+
+/* ----- List row: name with grey detail under it on the left, amount on the right ----- */
+.ui-row {
+    display: flex; align-items: center; gap: 12px;
+    min-height: 52px; padding: 9px 0;
+    border-top: 1px solid var(--ui-line);
+}
+.ui-row:first-child { border-top: 0; }
+.ui-row-main { flex: 1; min-width: 0; }
+.ui-row-detail { display: block; color: var(--ui-soft); font-size: 13px; font-weight: 400; }
+.ui-row-amount {
+    margin-left: auto; text-align: right; font-weight: 600;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+a.ui-row, button.ui-row {
+    width: 100%; color: inherit; text-decoration: none; background: none;
+    border-left: 0; border-right: 0; border-bottom: 0; font: inherit; text-align: left; cursor: pointer;
+}
+a.ui-row:hover, button.ui-row:hover { background: var(--ui-hover); }
+
+/* ----- Bar: progress toward a goal or a limit ----- */
+.ui-bar {
+    display: flex; gap: 2px; height: 10px; border-radius: 5px;
+    background: var(--ui-track); overflow: hidden;
+}
+.ui-bar > span { display: block; height: 100%; background: var(--ui-go); }
+.ui-bar > .ui-bar-new { background: var(--ui-new); }    /* added this month */
+.ui-bar > .ui-bar-warn { background: var(--ui-warn); }
+.ui-bar > .ui-bar-bad { background: var(--ui-bad); }
+
+/* ----- Buttons: main (one per screen) and plain ----- */
+.ui-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 44px; padding: 0 18px; border-radius: 9px;
+    font: 600 15px var(--ui-font); color: var(--ui-ink); text-decoration: none; cursor: pointer;
+    border: 1px solid var(--ui-edge); background: var(--ui-card);
+}
+.ui-btn:hover { background: var(--ui-hover); }
+.ui-btn-go { border-color: var(--ui-go); background: var(--ui-go); color: var(--ui-card); }
+.ui-btn-go:hover { background: #185a4a; }
+.ui-btn:disabled, .ui-btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.ui-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ----- Switch: <button class="ui-switch" role="switch" aria-checked="false"><span class="ui-switch-track"></span>
+         Label</button>. Script flips aria-checked. ----- */
+.ui-switch {
+    display: inline-flex; align-items: center; gap: 10px; min-height: 44px;
+    border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.ui-switch-track {
+    position: relative; flex: none; width: 44px; height: 26px; border-radius: 13px;
+    background: var(--ui-edge); transition: background .2s;
+}
+.ui-switch-track::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--ui-card); transition: left .2s;
+}
+.ui-switch[aria-checked="true"] .ui-switch-track { background: var(--ui-go); }
+.ui-switch[aria-checked="true"] .ui-switch-track::after { left: 21px; }
+
+/* ----- "⋯" menu: <div class="ui-menu-wrap"><button class="ui-menu-btn" aria-label="More for …" aria-expanded>⋯</button>
+         <div class="ui-menu" hidden><button>…</button></div></div> ----- */
+.ui-menu-wrap { position: relative; }
+.ui-menu-btn {
+    border: 0; background: none; min-width: 44px; min-height: 44px; border-radius: 9px;
+    font-size: 18px; color: var(--ui-soft); cursor: pointer;
+}
+.ui-menu-btn:hover, .ui-menu-btn[aria-expanded="true"] { background: var(--ui-page); }
+.ui-menu {
+    position: absolute; right: 0; top: 44px; z-index: 20; width: 210px; padding: 6px;
+    background: var(--ui-card); border: 1px solid #c5d0cb; border-radius: 12px;
+    box-shadow: 0 6px 18px rgba(29, 42, 47, .17);
+}
+.ui-menu[hidden] { display: none; }
+.ui-menu > button, .ui-menu > a {
+    display: block; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px;
+    background: none; text-align: left; font: 500 15px var(--ui-font); color: var(--ui-ink);
+    line-height: 44px; text-decoration: none; cursor: pointer;
+}
+.ui-menu > button:hover, .ui-menu > a:hover { background: var(--ui-page); }
+.ui-menu > .ui-bad { color: var(--ui-bad); }
+
+/* ----- Pop-up: <dialog class="ui-dialog"> ----- */
+.ui-dialog {
+    width: 560px; max-width: calc(100vw - 24px); padding: 20px;
+    border: 1px solid var(--ui-edge); border-radius: var(--ui-radius);
+    background: var(--ui-card); color: var(--ui-ink); font: 16px/1.45 var(--ui-font);
+}
+.ui-dialog::backdrop { background: rgba(29, 42, 47, .4); }
+.ui-dialog h2 { font-size: 18px; margin: 0 0 14px; }
+.ui-dialog .ui-btns { margin-top: 16px; }
+@media (max-width: 600px) {
+    .ui-dialog .ui-btns { width: 100%; }
+    .ui-dialog .ui-btns > * { flex: 1; }
+}
+
+/* ----- "Saved, Undo" message: <div class="ui-toast" role="status">Saved <button>Undo</button></div> ----- */
+.ui-toast {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1100;
+    max-width: calc(100vw - 24px); width: max-content;
+    background: var(--ui-ink); color: var(--ui-card);
+    border-radius: 10px; padding: 11px 16px; font: 15px var(--ui-font);
+}
+.ui-toast[hidden] { display: none; }
+.ui-toast button, .ui-toast a {
+    margin-left: 12px; border: 0; background: none; padding: 0; cursor: pointer;
+    font: 600 15px var(--ui-font); color: var(--ui-home-to-spend); text-decoration: underline;
+}
+
+@media (max-width: 560px) {
+    .ui-big { font-size: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ui *, .ui *::after { transition: none !important; }
+}

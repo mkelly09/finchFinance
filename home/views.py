@@ -6984,3 +6984,7 @@ def profile(request):
     credentials = WebAuthnCredential.objects.filter(user=user).order_by("-created_at")
     return render(request, "profile.html", {"user": user, "credentials": credentials})
 
+
+def ui_parts(request):
+    """FF-64: the shared parts of the new look, once each, with made-up figures (not in the menu)."""
+    return render(request, "ui_parts.html")

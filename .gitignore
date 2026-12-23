@@ -33,3 +33,7 @@ staticfiles/
 *.iml
 .DS_Store
 Thumbs.db
+
+# FF-64: figures check output and screenshots hold real figures
+figures/
+screenshots/
