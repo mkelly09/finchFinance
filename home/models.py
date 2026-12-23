@@ -123,12 +123,11 @@ class BankAccount(models.Model):
     @property
     def withholding_total(self) -> Decimal:
         """
-        Total of all withholding bucket balances inside this account.
+        Total of all withholding bucket balances inside this account (home/buckets.py).
         If there are no withholding categories, returns 0.
         """
-        return self.withholding_categories.aggregate(
-            total=Coalesce(Sum("transactions__amount"), Decimal("0"))
-        )["total"]
+        from home.buckets import account_total
+        return account_total(self)
 
     @property
     def unallocated_balance(self) -> Decimal:
@@ -189,13 +188,11 @@ class WithholdingCategory(models.Model):
     @property
     def balance(self) -> Decimal:
         """
-        Current balance for this bucket, using a clear sign convention:
-        - Positive transaction = contribution into the bucket.
-        - Negative transaction = money taken out to pay the real bill.
+        Current balance for this bucket, worked out from its transfers and the expenses paid from it
+        (home/buckets.py).
         """
-        return self.transactions.aggregate(
-            total=Coalesce(Sum("amount"), Decimal("0"))
-        )["total"]
+        from home.buckets import balance
+        return balance(self)
 
     def remaining_to_target(self) -> Decimal:
         """
@@ -208,6 +205,9 @@ class WithholdingCategory(models.Model):
 
 class WithholdingTransaction(models.Model):
     """
+    RETIRED (FF-14): the old bucket ledger. Nothing reads or writes it any more; bucket balances come from transfers
+    and bucket-funded expenses (home/buckets.py). The rows are kept as history and can be seen in the admin.
+
     One movement into or out of a withholding bucket.
 
     SIGN CONVENTION:
