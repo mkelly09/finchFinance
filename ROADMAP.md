@@ -92,9 +92,6 @@ Why each one comes first:
   "Ending Balance" on the same page is also wrong: `bank_account_detail` stops at the first tracked entry, not the last
   (TD Chequings on Dec 16: live balance $35,099.06, newest ledger row $40,114.41, Ending Balance $13,245.90). The list
   runs oldest first, so take the last entry with a balance.
-- [ ] **FF-56 Editing income from an account page crashes.** *(Bug)* Small. The pencil on any income row on `/accounts/<id>/`
-  gives a server error, because `income_edit` asks for `select_related("category", ...)` and `Income.category` is a text
-  field. Remove it from the list. *Done when:* tests open and save the edit page for an expense, an income and a transfer.
 - [ ] **FF-36 January close leaves out Foxview.** *(Bug)* Foxview's mortgage started Jan 30 but the app treats it as owned
   from Feb 1, so the Jan 2026 net worth snapshot skips it and the history shows a +$348,537 jump into February (really
   about +$47K once Foxview counts from Jan 30). Count Foxview from Jan 30 and rebuild the January snapshot (TFSA/RRSP
@@ -565,6 +562,9 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-56** Editing an income (the pencil on an income row, e.g. on `/accounts/<id>/`) no longer gives a
+  server error: `income_edit` no longer asks `select_related` for the text field `Income.category`. Tests open and save
+  the expense, income and transfer edit pages (`5a031ac`).
 - 2026-12 **FF-10** `pull_prod.sh [vm-ip]`: the address is optional (default 192.168.1.72); keeps the local
   `db.sqlite3` as `db.sqlite3.local-backup-<date>-<time>` first; copies the prod DB with SQLite's backup so it's whole
   while the site runs, and replaces the local one only after the download checks out (`e687170`, `49ce081`).
