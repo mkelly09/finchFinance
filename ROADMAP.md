@@ -86,8 +86,6 @@ Why each one comes first:
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-10 Dev/ops quality of life.** *(Ops)* The script half is done (see Recently done). Left: a DHCP reservation for
-  the VM on the Starlink router, or a fixed address set on the VM, so it is always 192.168.1.72 (outside the repo).
 - [ ] **FF-35 Account ledger disagrees with the live balance.** *(Bug)* The running balance on `/accounts/<id>/` starts from the
   Feb 2026 snapshot and counts recorded transactions only, so it misses balances typed in by hand before FF-03. It also
   lists both a split transfer and its parts. Re-base it on a bank-verified balance per account.
@@ -567,9 +565,12 @@ and after each item.
 
 ## 4. Recently done
 
-- 2026-12 **FF-10** (script half) `pull_prod.sh [vm-ip]`: the address is optional (default 192.168.1.72); keeps the
-  local `db.sqlite3` as `db.sqlite3.local-backup-<date>-<time>` first; copies the prod DB with SQLite's backup so it's
-  whole while the site runs, and replaces the local one only after the download checks out (`e687170`).
+- 2026-12 **FF-10** `pull_prod.sh [vm-ip]`: the address is optional (default 192.168.1.72); keeps the local
+  `db.sqlite3` as `db.sqlite3.local-backup-<date>-<time>` first; copies the prod DB with SQLite's backup so it's whole
+  while the site runs, and replaces the local one only after the download checks out (`e687170`, `49ce081`).
+  The VM now has a fixed address, 192.168.1.72 (the Starlink router can't reserve one): netplan
+  `/etc/netplan/01-finchfinance.yaml` (any `en*` card), cloud-init network config disabled, and the old
+  `network-fix.service` (dhclient on `enp0s4`) disabled; the old netplan file is in `/root/50-cloud-init.yaml.old`.
 - 2026-12 **FF-40** Import rule: only Carleton Golf & Yacht Club comes in as Golf; any vet ("VETERINAR..." anywhere, or
   VET / VETS as a word) as Jazz Dog; other Carletons (`UPS CARLETON`) get no category (`3ac8520`).
 - 2026-12 **FF-09** Encrypted off-server backup of the database and receipts to Cloudflare R2 every two weeks
