@@ -194,25 +194,6 @@ and after each item.
 
 **Day 1: Home and Buckets**
 
-- [ ] **FF-44 Buckets page: what's still to fund, and progress to each goal.** *(UI)* Medium. Includes FF-17 (one-click funding).
-  *Top card:* "Still to fund in December: $9,850", then each bucket short of its monthly target with the amount missing, a
-  tick box and an editable amount. "Fund these 9" records one transfer per ticked bucket, all or none, dated today (or the
-  last day of a past month). Pick the account the money comes from once; it starts on the last one used. It records the
-  transfers in the app only, so remind Mike to move the money at the bank. Below: "4 funded:" and their names. With nothing
-  left to fund the card says so in one line. A closed month shows no button.
-  *Goal bars:* on the Buckets page (`withholding_overview.html`) any deposit this month fills the bar and turns it red: the
-  `widthratio` arguments are in the wrong order and it returns text, so every comparison falls through. Work the percentages
-  out in the view instead. The bar is `derived_balance` / `target_amount`, capped at 100%, with a lighter tip for this
-  month's deposits (no tip once the goal is reached). Under it: "$3,091 of $6,360" and "49%, $3,269 to go", or "Goal
-  reached, $600 extra". *This month, beside the bar:* green check and amount when the monthly target is met, amber "$0 of
-  $475" when not, "No monthly amount" when none is set. *No total goal* (12 of 19 buckets today): group below, show the
-  balance, no bar. *Red* only when `next_due_date` has passed and the bucket is empty or short of its goal (e.g. Foxview
-  Winter Utils). *Keep:* adding and editing buckets, and the link to each bucket's page.
-  *Home's bars* get their colour rule in FF-46, which rebuilds them. *Done when:* tests cover no goal, part-way, goal passed,
-  a withdrawal in the same month, past due, funding some and all buckets, an edited amount, a double
-  click (no second set of transfers) and a closed month. **Needs FF-14 and FF-13 first.** Ideas 1 and 11
-  in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-44-bucket-bars.html` and `.png`.
 - [ ] **FF-42 Home leads with what's left.** *(UI)* Replace the purple Cash Flow Health card at the top of Home with one
   large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
   "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
@@ -509,6 +490,9 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-44** Buckets page: what's still to fund and progress to each goal, with one-click funding (includes
+  FF-17) (UI Day 1). `home/bucket_funding.py` works out the rows and records the transfers (all or none, once per form,
+  not in a closed month). Figures check unchanged (`607ca9c`).
 - 2026-12 **FF-51** One month picker that remembers (UI Day 1): `home/months.py` (session; `?month=` wins; bad month
   and new login give this month) and `{% month_picker %}` / `{% year_picker %}` on Home, Activity, Buckets, property
   detail and rental tax. The account page's From and To now start on the chosen month instead of the last 12 months
