@@ -26,6 +26,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import buckets as bucket_money
+from . import month_totals
 from .month_lock import MonthLockedError, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
 from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
@@ -626,12 +627,10 @@ def dashboard(request):
         .prefetch_related("splits")  # Eager load children for display
     )
 
-    # Exclude Business Reimbursement from totals
-    total_income = sum(
-        i.amount for i in income_entries
-        if not i.income_category or i.income_category.name != 'Business Reimbursement'
-    )
-    total_expenses = sum(e.amount for e in expense_entries)
+    # Income (without Business Reimbursement) and all spending; Activity leaves out Jenna's share (home/month_totals.py)
+    _totals = month_totals.for_dates(first_day, last_day)
+    total_income = _totals.income
+    total_expenses = _totals.spent
     net_savings = total_income - total_expenses
     total_transfers = sum(t.amount for t in transfer_entries)
 
@@ -894,16 +893,9 @@ def category_progress(request):
     jenna_transfers = Decimal("0.00")
     jenna_remaining = Decimal("0.00")
     try:
-        jenna_account = BankAccount.objects.get(name="Jenna (EXT)")
-        # Outflows from Jenna's account = money she's sending
-        jenna_transfers = (
-            Transfer.objects.filter(
-                date__range=(first_day, last_day),
-                from_account=jenna_account
-            )
-            .aggregate(total=Sum("amount"))["total"]
-            or Decimal("0.00")
-        )
+        BankAccount.objects.get(name=month_totals.JENNA_ACCOUNT)
+        # Money Jenna sends: her share of the shared bills (home/month_totals.py)
+        jenna_transfers = month_totals.jenna_total(first_day, last_day)
         # Fixed expected monthly Jenna transfer amount
         jenna_monthly_expected = Decimal("4000.00")
         jenna_remaining = max(Decimal("0.00"), jenna_monthly_expected - jenna_transfers)
@@ -5959,28 +5951,15 @@ def month_end_wizard(request):
     expense_entries = Expense.objects.filter(date__range=(month_first_day, month_last_day))
     transfer_entries = Transfer.objects.filter(date__range=(month_first_day, month_last_day))
 
-    # Exclude Business Reimbursement from income totals (similar to excluding Business Expense)
-    total_income = sum(
-        i.amount for i in income_entries
-        if not i.income_category or i.income_category.name != 'Business Reimbursement'
-    )
-    total_expenses = sum(e.amount for e in expense_entries)
-    total_transfers = sum(t.amount for t in transfer_entries)
-
-    # Jenna transfers count as income (same as category_progress dashboard)
-    _jenna_close_total = Decimal('0.00')
-    try:
-        _jenna_close_account = BankAccount.objects.get(name='Jenna (EXT)')
-        _jenna_close_total = Transfer.objects.filter(
-            date__range=(month_first_day, month_last_day),
-            from_account=_jenna_close_account,
-        ).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
-        total_income += _jenna_close_total
-    except BankAccount.DoesNotExist:
-        pass
-
-    net_savings = total_income - total_expenses
-    transaction_count = income_entries.count() + expense_entries.count() + transfer_entries.count()
+    # The month's totals, worked out once for the summary and the saved close (home/month_totals.py, FF-41).
+    # total_income here is the money in: income plus Jenna's share, which pays for shared bills counted in spending.
+    totals = month_totals.for_dates(month_first_day, month_last_day)
+    _jenna_close_total = totals.jenna
+    total_income = totals.money_in
+    total_expenses = totals.spent
+    total_transfers = totals.transfers
+    net_savings = totals.net_savings
+    transaction_count = totals.transaction_count
 
     # Step 2: Review Enhanced Financial Summary
     # (A surplus is reported for information only — the wizard does not move money.)
@@ -6003,10 +5982,10 @@ def month_end_wizard(request):
                         'amount': amount
                     })
 
-        # Jenna transfers shown as a separate income line
+        # Jenna's share shown as its own line: not income, but money in
         if _jenna_close_total > 0:
             income_breakdown.append({
-                'name': 'Jenna Transfers',
+                'name': "Jenna's share",
                 'amount': _jenna_close_total,
             })
 
@@ -6298,21 +6277,7 @@ def month_end_wizard(request):
         print(f"[MONTH-END] Starting month-end close for {month_str}")
         print(f"{'='*60}\n")
         try:
-            # Get all transactions for the month
-            print(f"[MONTH-END] Loading transaction data...")
-            income_entries = Income.objects.filter(date__range=(month_first_day, month_last_day))
-            expense_entries = Expense.objects.filter(date__range=(month_first_day, month_last_day))
-            transfer_entries = Transfer.objects.filter(date__range=(month_first_day, month_last_day))
-
-            # Calculate totals (excluding Business Reimbursement from income)
-            total_income = sum(
-                i.amount for i in income_entries
-                if not i.income_category or i.income_category.name != 'Business Reimbursement'
-            )
-            total_expenses = sum(e.amount for e in expense_entries)
-            net_savings = total_income - total_expenses
-            transaction_count = len(income_entries) + len(expense_entries) + len(transfer_entries)
-            total_transfers = sum(t.amount for t in transfer_entries)
+            # The totals are the ones the summary (step 2) showed: worked out above with home/month_totals.py.
             print(f"[MONTH-END] Processed {transaction_count} transactions")
 
             # Recalculate enhanced summary data for storage
@@ -6395,7 +6360,8 @@ def month_end_wizard(request):
                     month=month_first_day,
                     closed_by=request.user.username if request.user.is_authenticated else 'System',
                     backup_file=backup_filename,
-                    total_income=total_income,
+                    total_income=totals.income,
+                    jenna_total=totals.jenna,
                     total_expenses=total_expenses,
                     net_savings=net_savings,
                     total_transfers=total_transfers,
@@ -6544,7 +6510,8 @@ def month_end_wizard(request):
             'step': 5,
             'month': month_str,
             'month_display': month_display,
-            'total_income': total_income,
+            'total_income': totals.income,
+            'jenna_total': totals.jenna,
             'total_expenses': total_expenses,
             'net_savings': net_savings,
             'transaction_count': transaction_count,

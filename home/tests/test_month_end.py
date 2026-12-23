@@ -10,10 +10,12 @@ from unittest import mock
 
 from django.test import TestCase, override_settings
 
-from home.models import MonthEndClose
+from home import month_totals
+from home.models import MonthEndClose, Transfer
 from home.views import create_comprehensive_backup
 from home.tests.factories import (
-    PLAIN_STORAGES, log_in, make_account, make_expense, make_income, make_income_category, make_transfer,
+    PLAIN_STORAGES, log_in, make_account, make_bucket, make_category, make_expense, make_income,
+    make_income_category, make_transfer,
 )
 
 JUNE = date(2026, 6, 10)
@@ -46,17 +48,87 @@ class MonthEndTotalsTests(TestCase):
         make_transfer(800, jenna, make_account("Joint"), day=JUNE)
         self.assertEqual(self.summary()["total_income"], Decimal("3800"))
 
-    @mock.patch("home.views.create_comprehensive_backup",
-                return_value=("backup.zip", {"zip_size": 0, "components": []}))
-    def test_closing_saves_the_totals(self, _backup):
-        with redirect_stdout(io.StringIO()):  # the close prints its progress
+    def close_june(self):
+        with mock.patch("home.views.create_comprehensive_backup",
+                        return_value=("backup.zip", {"zip_size": 0, "components": []})), \
+                redirect_stdout(io.StringIO()):  # the close prints its progress
             self.client.post("/month-end-close/?step=5&month=2026-06")
-        close = MonthEndClose.objects.get(month=date(2026, 6, 1))
+        return MonthEndClose.objects.get(month=date(2026, 6, 1))
+
+    def test_closing_saves_the_totals(self):
+        close = self.close_june()
         self.assertTrue(close.is_locked)
         self.assertEqual(close.total_income, Decimal("3000"))
+        self.assertEqual(close.jenna_total, Decimal("0"))
         self.assertEqual(close.total_expenses, Decimal("1500.50"))
         self.assertEqual(close.net_savings, Decimal("1499.50"))
         self.assertEqual(close.transaction_count, 4)
+
+    def test_saved_close_matches_the_summary_with_jenna(self):
+        # FF-41: the summary counted Jenna's share, the saved close didn't.
+        jenna = make_account("Jenna (EXT)")
+        make_transfer(800, jenna, make_account("Joint"), day=JUNE)
+        summary = self.summary()
+        close = self.close_june()
+        self.assertEqual(close.total_income, Decimal("3000"))  # income stays income
+        self.assertEqual(close.jenna_total, Decimal("800"))
+        self.assertEqual(close.net_savings, summary["net_savings"])
+        self.assertEqual(close.net_savings, Decimal("2299.50"))
+
+    def test_confirm_page_shows_jenna_separately(self):
+        jenna = make_account("Jenna (EXT)")
+        make_transfer(800, jenna, make_account("Joint"), day=JUNE)
+        context = self.client.get("/month-end-close/?step=5&month=2026-06").context
+        self.assertEqual(context["total_income"], Decimal("3000"))
+        self.assertEqual(context["jenna_total"], Decimal("800"))
+        self.assertEqual(context["net_savings"], Decimal("2299.50"))
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class MonthTotalsFunctionTests(TestCase):
+    """home/month_totals.py returns each part separately."""
+
+    def setUp(self):
+        log_in(self.client)
+        self.jenna = make_account("Jenna (EXT)")
+        self.joint = make_account("Joint")
+        make_income(3000, JUNE, income_category=make_income_category("Employment Income"))
+        make_income(400, JUNE, income_category=make_income_category("Business Reimbursement"))
+        make_transfer(4000, self.jenna, self.joint, day=JUNE)
+        make_expense(100, category=make_category("Business Expense"), day=JUNE)
+        make_expense(250, day=JUNE, withholding_category=make_bucket())
+        make_expense(50, day=JUNE)
+
+    def test_parts(self):
+        totals = month_totals.for_month(JUNE)
+        self.assertEqual(totals.income, Decimal("3000.00"))
+        self.assertEqual(totals.business_reimbursement, Decimal("400.00"))
+        self.assertEqual(totals.jenna, Decimal("4000.00"))
+        self.assertEqual(totals.money_in, Decimal("7000.00"))
+        self.assertEqual(totals.spent, Decimal("400.00"))
+        self.assertEqual(totals.business_expense, Decimal("100.00"))
+        self.assertEqual(totals.paid_from_buckets, Decimal("250.00"))
+        self.assertEqual(totals.net_savings, Decimal("6600.00"))
+        self.assertEqual(totals.transfers, Decimal("4000.00"))
+        self.assertEqual(totals.transaction_count, 6)
+
+    def test_split_transfer_counts_once(self):
+        parent = Transfer.objects.get(from_account=self.jenna)
+        parent.is_split_parent = True
+        parent.save()
+        for part in (2500, 1500):
+            make_transfer(part, self.jenna, self.joint, day=JUNE, parent_transfer=parent)
+        totals = month_totals.for_month(JUNE)
+        self.assertEqual(totals.jenna, Decimal("4000.00"))
+        self.assertEqual(totals.transfers, Decimal("4000.00"))
+
+    def test_home_and_activity_keep_their_figures(self):
+        home = self.client.get("/?month=2026-06").context
+        self.assertEqual(home["jenna_transfers"], Decimal("4000.00"))
+        activity = self.client.get("/activity/?month=2026-06").context
+        self.assertEqual(activity["total_income"], Decimal("3000.00"))  # Activity leaves out Jenna's share
+        self.assertEqual(activity["total_expenses"], Decimal("400.00"))
+        self.assertEqual(activity["net_savings"], Decimal("2600.00"))
 
 
 class BackupFolderTests(TestCase):

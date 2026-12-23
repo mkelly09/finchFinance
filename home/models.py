@@ -1394,8 +1394,13 @@ class MonthEndClose(models.Model):
 
     # Financial summary at time of close
     total_income = models.DecimalField(max_digits=12, decimal_places=2)
+    jenna_total = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0,
+        help_text="Jenna's share: transfers from her account. Not income, but counted in net savings (FF-41).")
     total_expenses = models.DecimalField(max_digits=12, decimal_places=2)
-    net_savings = models.DecimalField(max_digits=12, decimal_places=2)
+    net_savings = models.DecimalField(
+        max_digits=12, decimal_places=2,
+        help_text="Income + Jenna's share - all expenses (home/month_totals.py).")
     total_transfers = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     transaction_count = models.IntegerField(default=0)
 

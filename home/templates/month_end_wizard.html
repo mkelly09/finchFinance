@@ -295,7 +295,7 @@
           </tbody>
           <tfoot>
             <tr style="border-top: 4px solid #000;">
-              <td><strong>Total Income</strong></td>
+              <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
               <td class="text-end"><strong class="text-success">${{ total_income|floatformat:2|intcomma }}</strong></td>
             </tr>
           </tfoot>
@@ -521,7 +521,7 @@
           <table class="table table-sm table-bordered mb-0">
             <tbody>
               <tr>
-                <td><strong>Total Income</strong></td>
+                <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
                 <td class="text-end text-success"><strong>+${{ total_income|floatformat:2|intcomma }}</strong></td>
               </tr>
               <tr>
@@ -570,7 +570,7 @@
         <table class="table table-sm table-bordered mb-0">
           <tbody>
             <tr>
-              <td><strong>Total Income</strong></td>
+              <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
               <td class="text-end text-success"><strong>+${{ total_income|floatformat:2|intcomma }}</strong></td>
             </tr>
             <tr>
@@ -791,6 +791,7 @@
         <div class="row mt-3">
           <div class="col-md-6">
             <p><strong>Income:</strong> ${{ total_income|floatformat:2|intcomma }}</p>
+            <p><strong>Jenna's share:</strong> ${{ jenna_total|floatformat:2|intcomma }}</p>
             <p><strong>Expenses:</strong> ${{ total_expenses|floatformat:2|intcomma }}</p>
           </div>
           <div class="col-md-6">
