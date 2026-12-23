@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-53).
+> Last updated: 2026-12-22 (FF-06 to FF-09 and FF-40 done; added FF-39, FF-41 to FF-56).
 
 ---
 
@@ -61,6 +61,12 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
 - [ ] **FF-35 Account ledger disagrees with the live balance.** *(Bug)* The running balance on `/accounts/<id>/` starts from the
   Feb 2026 snapshot and counts recorded transactions only, so it misses balances typed in by hand before FF-03. It also
   lists both a split transfer and its parts. Re-base it on a bank-verified balance per account.
+  "Ending Balance" on the same page is also wrong: `bank_account_detail` stops at the first tracked entry, not the last
+  (TD Chequings on Dec 16: live balance $35,099.06, newest ledger row $40,114.41, Ending Balance $13,245.90). The list
+  runs oldest first, so take the last entry with a balance.
+- [ ] **FF-56 Editing income from an account page crashes.** *(Bug)* Small. The pencil on any income row on `/accounts/<id>/`
+  gives a server error, because `income_edit` asks for `select_related("category", ...)` and `Income.category` is a text
+  field. Remove it from the list. *Done when:* tests open and save the edit page for an expense, an income and a transfer.
 - [ ] **FF-36 January close leaves out Foxview.** *(Bug)* Foxview's mortgage started Jan 30 but the app treats it as owned
   from Feb 1, so the Jan 2026 net worth snapshot skips it and the history shows a +$348,537 jump into February (really
   about +$47K once Foxview counts from Jan 30). Count Foxview from Jan 30 and rebuild the January snapshot (TFSA/RRSP
@@ -135,7 +141,7 @@ review doc (2026-12-20) linked from the Claude project. **UI days** are separate
      one-click "send to bucket" for the surplus.
   Lines tick off as matching transactions arrive, like the spreadsheet's "x" and green cells. Reuse the
   `ForecastWorksheet` table for saved state; delete the old worksheet UI. *Works best after:* FF-12 (card balance),
-  FF-17 (bucket funding), FF-25 (expected items); a first version can use typed amounts for those.
+  FF-44 (bucket funding), FF-25 (expected items); a first version can use typed amounts for those.
 - [ ] **FF-37 Net worth page says the same thing everywhere.** *(Bug)* The live section counts the TFSA as Liquid, the history
   table counts it as Investments (same label, $103K apart); pick one meaning. Show a "valued <date>" label next to each
   property's market value (Mike revalues roughly every 5 years) and remove the FF-11 "over a year old" revaluation
@@ -237,14 +243,31 @@ of the time, so get that right, then make sure the phone works.
 
 **Day 2: transactions, import, close and menu**
 
+- [ ] **FF-54 One edit pop-up on every page.** *(UI)* Medium. Editing differs by page today: Activity, category, bucket and
+  rental tax pages each carry their own copy of the pop-up, with different fields, and account pages send you to a
+  separate page. Make one shared pop-up with a version for expense, income and transfer, used everywhere a transaction is
+  listed. Hovering highlights the row and shows "Edit"; a click anywhere on the row, or Enter, opens it.
+  *Fields:* everything the separate edit pages have, so expenses get receipts and bucket too, and transfers keep Split.
+  CRA category shows once a rental unit is chosen. Balance adjustments open in the same style.
+  *How:* load the form from the server when it opens, rather than passing every value through `onclick`, and save through
+  the existing edit forms so checks stay in one place. After saving, stay on the same page, filters and scroll position,
+  and update the row and totals. The old edit addresses keep working as plain pages.
+  *Watch out:* in a closed month only the note and receipt can change; the pop-up says so and locks the rest. Delete asks
+  first. *Done when:* the copied pop-ups are gone, and tests cover each type from each page, an error shown inside the
+  pop-up, a split transfer and a closed month. Mike's request, with idea 13. *Do it before FF-50.*
+  *Design:* `docs/ui/ff-54-edit-popup.html` and `.png`.
 - [ ] **FF-50 One transaction list with search and filters.** *(UI)* Large; the biggest item here. Includes FF-31. Expenses, income
   and transfers sit in three separate tables on Activity (`dashboard.html`), and there is no search. Replace them with one
-  list grouped by day, newest first: name, category, account, amount. Clicking a row opens the same edit pop-up as today.
+  list grouped by day, newest first: name, category, account, amount. Clicking a row opens FF-54's
+  pop-up. Build the list as a shared template with its filtering in one place, because FF-55 reuses it.
   *Search:* vendor, note, category and amount, as you type.
   *Filters, all of which combine:* type (all, spending, income, transfers); dates (selected month, last 3 months, this
   year, all time, custom range); category (several at once, or "leave these out instead"); account (several); amount (at
   least, at most); property and unit; bucket; has a receipt or not; imported or typed in; taxable income; no category.
   Each active filter shows as a tag you can remove, with "Clear all".
+  *Phone* (FF-45): the amount sits off the right edge today. Below 576px, each row is name and amount, with the category
+  under the name, as in `docs/ui/ff-45-phone-list.html`. Expenses `−$37.48`, income `+$4,000.00` in green, transfers no
+  sign, and "from bucket" when a bucket paid.
   *Results line:* number of transactions, total spent and total money in for what's showing. Transfers are left out of both
   totals, and Business Reimbursement stays out of money in, as today. Sort by newest, oldest, largest or name.
   "Download CSV" exports exactly what's showing. "Save this view" keeps a named set of filters per profile (small table).
@@ -253,8 +276,22 @@ of the time, so get that right, then make sure the phone works.
   *Watch out:* split transfers stay one row that opens to its parts; closed months stay read-only; keep the "just added"
   highlight. *Suggested commits:* the merged list, then search and filters, then CSV and saved views.
   *Done when:* tests cover each filter alone, several together, leaving a category out, totals and the CSV; at 390px
-  nothing scrolls sideways. Idea 8 in the Dec 2026 UI review.
+  nothing scrolls sideways. Ideas 2 and 8 in the Dec 2026 UI review.
   *Design:* `docs/ui/ff-50-activity-list.html` (search and filters work) and `.png`.
+- [ ] **FF-55 Account page: one balance, the transactions, and Reconcile.** *(UI)* Medium. **Needs FF-35 first**, which fixes the
+  running balance. `bank_account_detail.html` shows three different balances today (see FF-35).
+  *Top:* the account's name and one large balance, with "Matched the bank on Dec 9, 5 transactions since", then Import and
+  Reconcile. The account details, period and inflow cards go away, and the adjustment form moves into Reconcile.
+  *Reconcile:* type what the bank shows now and see the difference. If it's zero, save the date and balance as the last
+  match. If not, offer "Look for it in the list" first, and otherwise "Add an adjustment" for the difference, with a reason
+  and note, saved as today. An adjustment counts as a match too. *Needs:* last matched date and balance on `BankAccount`,
+  with a migration. FF-53's "accounts that don't match the bank" check reads them.
+  *List:* FF-50's list, search, filters and sorting, locked to this account, plus a Balance column. Show that column only
+  when sorted by date with no filter on, since a running balance means nothing otherwise. FF-54's pop-up edits any row.
+  *Phone:* two-line rows with the running balance under the amount. *Accounts without balance tracking* (TD Visa until
+  FF-12) show the list with no balance and no Reconcile. *Done when:* tests cover a match, a difference, an adjustment, an
+  untracked account, and the newest row's balance equal to the one at the top. Idea 13 in the Dec 2026 UI review.
+  *Design:* `docs/ui/ff-55-account-page.html` and `.png`.
 - [ ] **FF-49 A shorter form for adding transactions.** *(UI)* Small. *Desktop:* one line, Amount, Vendor, Category, Date, Account,
   Save, with the cursor starting in Amount and Enter saving. Note, receipt, rental unit (and CRA category), bucket and
   location fold under one link, which opens by itself when one is filled in. *Phone:* same fields stacked, large amount.
@@ -288,16 +325,7 @@ of the time, so get that right, then make sure the phone works.
   *Watch out:* the snapshot saved at closing must not change, nor picking and reopening a month. *Done when:* tests cover
   each check found and not found, and a close before and after this change saves the same figures.
   Idea 12 in the Dec 2026 UI review. *Design:* `docs/ui/ff-53-month-close.html` and `.png`.
-- [ ] **FF-45 Show the amount on the phone.** *(UI)* On a 390px screen the Activity and account tables are wider than the
-  page, so the Amount column starts off the right edge and no expense shows what it cost without sliding sideways.
-  Below 576px, replace the tables with a list grouped by day: name and amount on the first line, category or account
-  under the name. Desktop keeps its tables. *Activity* (`dashboard.html`): expenses, income and transfers in one list,
-  newest first; tapping a row opens the same edit pop-up as today. Expenses `−$37.48`, income `+$4,000.00` in green,
-  transfers with no sign. Add "from bucket" when a bucket paid. *Account page* (`bank_account_detail.html`): same rows,
-  with the running balance under each amount. *Order:* FF-50 builds the
-  Activity half, so what's left here is the account page. The bottom tab bar comes with FF-47, the month arrows with FF-51.
-  *Done when:* at 390px nothing scrolls sideways, every row shows its full amount, and editing each of the three types
-  works. Idea 2 in the Dec 2026 UI review. *Design:* `docs/ui/ff-45-phone-list.html` and `.png`.
+- **FF-45 Show the amount on the phone:** merged into FF-50 (Activity) and FF-55 (account pages).
 - [ ] **FF-47 Cut the menu from nine tabs to four.** *(UI)* Medium. Do it last: `base.html` touches every page. *Desktop:* a top bar with
   Home, Activity, Buckets and a More menu, plus an Add button that opens FF-49's form. *Phone:* the same four in a bar
   fixed at the bottom with a large + in the middle; More is its own page. *Under More:* Net worth, Properties, Accounts,
