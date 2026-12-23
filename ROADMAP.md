@@ -194,19 +194,6 @@ and after each item.
 
 **Day 1: Home and Buckets**
 
-- [ ] **FF-42 Home leads with what's left.** *(UI)* Replace the purple Cash Flow Health card at the top of Home with one
-  large "Left over" number, a bar split into Spent / Left to spend / Set aside / Still to set aside / Left over, and
-  "Money in this month". Tapping any part opens its list underneath: spent by category (each opens its transactions),
-  unspent limit by category, buckets funded, buckets still to fund, money received and expected, or the sum behind
-  "Left over". Display only: every total keeps today's calculation in `category_progress` (`home/views.py`), read through
-  FF-41's shared function. On desktop the open list sits beside the card, not under it.
-  *Watch out:* pinned categories hide rows from the summaries after the totals are worked out, so build the lists from
-  the full set. Business Expense stays out and bucket-paid spending is left out, as in the totals. Use the same card
-  for a negative result, in red (today's card is always purple because the view sends `success`/`danger` but the CSS
-  is named `positive`/`negative`).
-  *Done when:* tests show each list adds up to its total, with and without pins. Idea 3 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-42-43-46-home-page.html` and `.png` for the whole page on desktop and phone;
-  `docs/ui/ff-42-43-home-card.html` (tap the parts to see each list) and `.png` for the card with a category ticked.
 - [ ] **FF-43 Mark a category as done for the month.** *(UI)* "Left over" assumes every limit gets spent in full. Add a
   green checkmark beside each category in FF-42's "Left to spend" list, off by default. Ticked, the category's unspent
   limit moves from "Left to spend" to "Left over"; unticking puts it back. Example: Arnprior Heat, limit $168, spent
@@ -490,6 +477,10 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-42** Home leads with what's left: one "Left over" number, the five-part bar and Money in, each opening
+  its list (UI Day 1). Totals unchanged; `home/home_card.py` builds the lists before pins (`70093fc`).
+- 2026-12 **Fix** Delete on Activity's edit pop-ups did nothing: the background send left out the Delete button, so
+  the server saved instead, and the row came back on reload. Transfers, expenses and income (`415b79b`).
 - 2026-12 **FF-44** Buckets page: what's still to fund and progress to each goal, with one-click funding (includes
   FF-17) (UI Day 1). `home/bucket_funding.py` works out the rows and records the transfers (all or none, once per form,
   not in a closed month). Figures check unchanged (`607ca9c`).
