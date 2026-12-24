@@ -167,11 +167,11 @@
                 <tr>
                     <th>CRA expense category</th>
                     <th style="width: 160px;">Total expenses</th>
-                    {% if has_allocation_rules %}
+                    {% if shows_split %}
                         <th style="width: 180px;">Jenna's business portion</th>
                     {% endif %}
                     <th style="width: 180px;">Personal portion of total expenses</th>
-                    <th style="width: 200px;">Rental portion {% if has_allocation_rules %}(deductible){% endif %}</th>
+                    <th style="width: 200px;">Rental portion {% if shows_split %}(deductible){% endif %}</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -192,7 +192,7 @@
                             {% endif %}
                         </td>
                         <td>{{ r.total_raw|money }}</td>
-                        {% if has_allocation_rules %}
+                        {% if shows_split %}
                             <td>{{ r.total_jenna|money }}</td>
                         {% endif %}
                         <td>{{ r.total_personal|money }}</td>
@@ -201,13 +201,13 @@
                     {% for sub in r.subrows %}
                         <tr class="collapse alloc-sub-{{ r.cat.id }} alloc-subrow">
                             <td class="ps-4">
-                                ↳ {{ sub.budget_category.name }}
+                                ↳ {{ sub.label }}
                                 <span class="cra-subtle">
                                     ({{ sub.rule.jenna_pct|floatformat:0 }}/{{ sub.rule.personal_pct|floatformat:0 }}/{{ sub.rule.rental_pct|floatformat:0 }})
                                 </span>
                             </td>
                             <td>{{ sub.raw|money }}</td>
-                            {% if has_allocation_rules %}
+                            {% if shows_split %}
                                 <td>{{ sub.jenna|money }}</td>
                             {% endif %}
                             <td>{{ sub.personal|money }}</td>
@@ -219,7 +219,7 @@
                 <tr class="cra-total-row">
                     <td>Total expenses</td>
                     <td>{{ total_expenses_raw|money }}</td>
-                    {% if has_allocation_rules %}
+                    {% if shows_split %}
                         <td>{{ total_expenses_jenna|money }}</td>
                     {% endif %}
                     <td>{{ total_expenses_personal|money }}</td>
@@ -251,7 +251,7 @@
                 <div class="card card-body mt-2">
                     <div class="cra-subtle mb-2">
                         Each expense uses the finest matching rule:
-                        <strong>budget category → CRA category → property default</strong>.
+                        <strong>split set by hand on the expense → budget category → CRA category → property default</strong>.
                         Jenna's business share comes off the top; what's left splits personal/rental.
                         <br>
                         <code>personal% = (100 − jenna%) × (1 − rental-share%)</code> ·
@@ -294,8 +294,8 @@
             <div class="mt-2 cra-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                     This property has no allocation rules, so expenses are treated as
-                    <strong>100% rental</strong> unless an expense sets its own
-                    <code>rental_business_use_pct</code>.
+                    <strong>100% rental</strong> unless an expense has its own split, set by hand
+                    under CRA split when you edit it.
                 </div>
                 <a class="btn btn-sm btn-outline-primary"
                    href="{% url 'rental_tax_allocation_rules' property.id %}?year={{ year }}">

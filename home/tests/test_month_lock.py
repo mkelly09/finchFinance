@@ -48,9 +48,10 @@ class MonthLockTests(TestCase):
         expense = self.reload(self.expense)
         expense.notes = "Business lunch"
         expense.vendor_name = "Farm Boy"
-        expense.rental_business_use_pct = Decimal("50")
+        expense.split_business_pct, expense.split_rental_pct = Decimal("0"), Decimal("50")  # FF-39
         expense.save()
         self.assertEqual(self.reload(self.expense).notes, "Business lunch")
+        self.assertEqual(self.reload(self.expense).split_rental_pct, Decimal("50.00"))
 
     def test_cannot_move_into_add_to_or_delete_from_a_closed_month(self):
         self.april.date = date(2026, 3, 31)

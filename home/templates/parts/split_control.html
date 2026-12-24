@@ -1,0 +1,27 @@
+{% comment %}
+  The "CRA split" control (FF-39, SplitMixin in home/edit_popup.py, static/js/split-control.js): use the property's
+  rule, or set this expense's business / personal / rental split by hand. Shown once a rental unit and a CRA category
+  are picked. Needs `form`.
+{% endcomment %}
+<div class="ui-pop-field ui-pop-wide ui-split" data-split-control data-split-rules="{{ form.split_rules }}" role="group"
+     aria-label="CRA split">
+  <span>CRA split</span>
+  <div class="ui-split-modes">
+    {% with mode=form.split_mode.value|default:"rule" %}
+    <label class="ui-split-mode"><input type="radio" name="{{ form.split_mode.html_name }}" value="rule"{% if mode != "hand" %} checked{% endif %}>
+      Use rule <span class="ui-soft" data-split-rule></span></label>
+    <label class="ui-split-mode"><input type="radio" name="{{ form.split_mode.html_name }}" value="hand"{% if mode == "hand" %} checked{% endif %}>
+      Set by hand</label>
+    {% endwith %}
+  </div>
+  <div class="ui-split-hand" data-split-hand>
+    {% for name, part in form.split_parts %}
+    <label class="ui-split-part">{{ part.label }}
+      <span class="ui-split-pct">{{ part }}<span aria-hidden="true">%</span></span>
+      <span class="ui-soft ui-small" data-split-dollars="{{ name }}"></span>
+    </label>
+    {% endfor %}
+  </div>
+  <span class="ui-soft ui-small" data-split-left aria-live="polite"></span>
+  {% for e in form.split_mode.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}
+</div>

@@ -67,6 +67,7 @@
   function showRental(set) {
     var unit = field(set, 'rental_unit');
     set.querySelectorAll('.ui-pop-rental').forEach(function (el) { el.hidden = !(unit && unit.value); });
+    if (window.finchSplit) window.finchSplit.refresh(set);
   }
 
   function chooseUnit(set, unit, value) {

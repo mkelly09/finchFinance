@@ -88,12 +88,13 @@
   function wire(form) {
     if (!form) return;
 
-    // CRA category and business use % only matter once a rental unit is chosen
+    // CRA category and its split only matter once a rental unit is chosen (the split: static/js/split-control.js)
     const unit = form.querySelector('select[name=rental_unit]');
     function rental() {
       form.querySelectorAll('.ui-pop-rental').forEach(function (el) { el.hidden = !(unit && unit.value); });
     }
     if (unit) { unit.addEventListener('change', rental); rental(); }
+    if (window.finchSplit) window.finchSplit.refresh(form);
 
     form.addEventListener('submit', function (e) { e.preventDefault(); send(form); });
     form.querySelector('[data-edit-cancel]').addEventListener('click', close);

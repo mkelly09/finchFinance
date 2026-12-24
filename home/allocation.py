@@ -5,11 +5,11 @@ One engine, used by the tax summary, the CRA category drilldown, the ZIP/Excel e
 and the properties overview, so all four report the same numbers.
 
 Resolution order for a single expense:
-    1. rule keyed to its budget Category      (e.g. "Foxview Hydro")
-    2. rule keyed to its CRA category         (e.g. "Insurance")
-    3. the property's default rule            (cra + budget both blank)
-    4. no rule at all -> legacy behaviour: Expense.rental_business_use_pct, defaulting
-       to 100% rental. This keeps properties without rules (Arnprior) unchanged.
+    1. its own split, set by hand (FF-39)     (Expense.split_business_pct / split_rental_pct)
+    2. rule keyed to its budget Category      (e.g. "Foxview Hydro")
+    3. rule keyed to its CRA category         (e.g. "Insurance")
+    4. the property's default rule            (cra + budget both blank)
+    5. no rule at all -> 100% rental. This keeps properties without rules (Arnprior) unchanged.
 """
 from decimal import Decimal
 
@@ -24,30 +24,57 @@ ZERO = Decimal("0.00")
 
 
 class FallbackAllocationRule(AllocationPercentages):
-    """
-    Stand-in rule for properties with no allocation rules configured.
+    """Stand-in rule for properties with no allocation rules configured: all of it is rental."""
+    pk = None
+    is_active = True
+    is_property_default = False
+    is_hand_split = False
+    note = "No allocation rule: 100% rental."
+    scope_label = "No rule (100% rental)"
 
-    Mirrors the pre-existing two-way split: no business share, and the rental
-    portion comes from the expense's own rental_business_use_pct (default 100%).
+    def __init__(self):
+        self.jenna_business_pct = ZERO
+        self.rental_pct_of_remainder = Decimal("100.00")
+
+    def __str__(self):
+        return self.scope_label
+
+
+class HandSplit(AllocationPercentages):
+    """
+    One expense's own split, set by hand (FF-39). Its percentages are of the whole expense, not "of the remainder"
+    like the rules, so it gives the three shares directly.
     """
     pk = None
     is_active = True
     is_property_default = False
-    note = "No allocation rule — rental % from the expense itself (default 100% rental)."
+    is_hand_split = True
+    scope_label = "Set by hand"
+    note = "Set on this expense; beats every rule."
 
-    def __init__(self, rental_use_pct=None):
-        self.jenna_business_pct = ZERO
-        self.rental_pct_of_remainder = (
-            Decimal("100.00") if rental_use_pct is None else Decimal(rental_use_pct)
-        )
+    def __init__(self, business_pct, rental_pct):
+        self.jenna_business_pct = Decimal(business_pct)
+        self._rental = Decimal(rental_pct)
+        remainder = Decimal("100") - self.jenna_business_pct
+        self.rental_pct_of_remainder = (self._rental * Decimal("100") / remainder) if remainder else ZERO
 
     @property
-    def scope_label(self):
-        return "No rule (100% rental)" if self.rental_pct_of_remainder == Decimal("100.00") \
-            else f"No rule ({self.rental_pct_of_remainder:.0f}% rental)"
+    def rental_pct(self):
+        return self._rental
+
+    @property
+    def personal_pct(self):
+        return Decimal("100") - self.jenna_business_pct - self._rental
 
     def __str__(self):
-        return self.scope_label
+        return f"Set by hand ({self.jenna_pct:.0f}/{self.personal_pct:.0f}/{self.rental_pct:.0f})"
+
+
+def hand_split(expense):
+    """The expense's own split, or None when it uses the rules."""
+    if expense.split_business_pct is not None and expense.split_rental_pct is not None:
+        return HandSplit(expense.split_business_pct, expense.split_rental_pct)
+    return None
 
 
 class RuleLookup:
@@ -68,15 +95,17 @@ class RuleLookup:
         }
         self.default = next((r for r in rules if r.is_property_default), None)
         self.has_rules = bool(rules)
-        self._fallbacks = {}
+        self._fallback = FallbackAllocationRule()
 
-    def _fallback(self, rental_use_pct):
-        key = None if rental_use_pct is None else Decimal(rental_use_pct)
-        if key not in self._fallbacks:
-            self._fallbacks[key] = FallbackAllocationRule(key)
-        return self._fallbacks[key]
+    def rule_for(self, category_id, cra_category_id):
+        """The rule an expense in these categories gets when it has no split of its own."""
+        return (self.by_budget.get(category_id) or self.by_cra.get(cra_category_id) or self.default
+                or self._fallback)
 
     def resolve(self, expense):
+        own = hand_split(expense)
+        if own:
+            return own
         rule = self.by_budget.get(expense.category_id)
         if rule:
             return rule
@@ -85,14 +114,14 @@ class RuleLookup:
             return rule
         if self.default:
             return self.default
-        return self._fallback(expense.rental_business_use_pct)
+        return self._fallback
 
     def for_cra_category(self, cra_category):
         """The rule that a CRA-category row displays when it has no sub-breakdown."""
         return (
             self.by_cra.get(cra_category.id)
             or self.default
-            or self._fallback(None)
+            or self._fallback
         )
 
     def ordered_rules(self):
@@ -130,6 +159,8 @@ def allocate_amount(amount, rule):
 
 def _rule_key(rule):
     """Identity for "did these expenses all use the same rule?" comparisons."""
+    if getattr(rule, "is_hand_split", False):
+        return ("hand", str(rule.jenna_pct), str(rule.rental_pct))
     return (rule.pk, str(rule.jenna_business_pct), str(rule.rental_pct_of_remainder))
 
 
@@ -156,12 +187,15 @@ def compute_property_allocation(prop, date_start, date_end):
           "totals":     {raw, jenna, personal, rental},
           "rules":      the property's active rules, ordered for display,
           "has_rules":  False for properties left on legacy 100%-rental behaviour,
+          "shows_split": True when the business / personal columns mean something: the property has rules, or an
+                        expense in the range has its own split,
           "lookup":     the RuleLookup, for callers that need per-expense splits,
         }
 
     Subrows break a CRA category out by budget category, but only when the
     expenses inside it don't all resolve to the same rule (i.e. only when the
-    breakdown actually explains something — Utilities on Foxview).
+    breakdown actually explains something — Utilities on Foxview). An expense with
+    its own split gets a line of its own.
     """
     lookup = RuleLookup(prop)
 
@@ -176,6 +210,7 @@ def compute_property_allocation(prop, date_start, date_end):
     )
 
     buckets = {}
+    any_hand = False
     for exp in expenses:
         rule = lookup.resolve(exp)
         jenna, personal, rental = allocate_amount(exp.amount, rule)
@@ -187,9 +222,16 @@ def compute_property_allocation(prop, date_start, date_end):
         _add(bucket, exp.amount, jenna, personal, rental)
         bucket["rule_keys"].add(_rule_key(rule))
 
+        if getattr(rule, "is_hand_split", False):
+            any_hand = True
+            label = f"{exp.vendor_name or 'Expense'}, {exp.date:%b} {exp.date.day} (set by hand)"
+            sub_key = ("hand", exp.pk)
+        else:
+            label = exp.category.name if exp.category else "No category"
+            sub_key = exp.category_id
         sub = bucket["subs"].setdefault(
-            exp.category_id,
-            {**_blank_bucket(), "budget_category": exp.category, "rule": rule},
+            sub_key,
+            {**_blank_bucket(), "budget_category": exp.category, "rule": rule, "label": label},
         )
         _add(sub, exp.amount, jenna, personal, rental)
 
@@ -219,7 +261,7 @@ def compute_property_allocation(prop, date_start, date_end):
         if len(bucket["rule_keys"]) > 1:
             subrows = sorted(
                 bucket["subs"].values(),
-                key=lambda s: s["budget_category"].name,
+                key=lambda s: (getattr(s["rule"], "is_hand_split", False), s["label"]),
             )
 
         rows.append({
@@ -237,6 +279,7 @@ def compute_property_allocation(prop, date_start, date_end):
         "totals": totals,
         "rules": lookup.ordered_rules(),
         "has_rules": lookup.has_rules,
+        "shows_split": lookup.has_rules or any_hand,
         "lookup": lookup,
     }
 

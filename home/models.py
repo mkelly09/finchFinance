@@ -370,16 +370,15 @@ class Expense(models.Model):
         help_text="If this expense is funded from a withholding bucket, select it here.",
     )
 
-    rental_business_use_pct = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        help_text=(
-            "Optional: percent (0–100) of this expense that relates to rental use "
-            "(useful for mixed-use properties like Foxview)."
-        ),
-    )
+    # FF-39: this expense's own business / personal / rental split, beating every allocation rule
+    # (home/allocation.py). Both are percent of the whole expense; personal is what's left. Both blank = use the rules.
+    # 0 is a real value here, so test with "is not None".
+    split_business_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    split_rental_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+
+    @property
+    def has_hand_split(self):
+        return self.split_business_pct is not None and self.split_rental_pct is not None
 
     def __str__(self):
         return f"{self.date} | {self.vendor_name} | {self.amount}"
@@ -1337,8 +1336,8 @@ class PropertyExpenseAllocationRule(AllocationPercentages, models.Model):
     budget Category (for utility sub-splits like Heat vs Hydro vs Internet). The
     finer grain wins. A rule with both keys blank is the property default.
 
-    Properties with no rules keep the old behaviour (100% rental, or whatever
-    Expense.rental_business_use_pct says).
+    Properties with no rules keep the old behaviour (100% rental). One expense can set its own split by hand
+    (Expense.split_business_pct / split_rental_pct, FF-39), which beats every rule.
     """
     property = models.ForeignKey(
         RentalProperty,

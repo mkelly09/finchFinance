@@ -28,14 +28,13 @@ MAIN = {
     "transfer": ["amount", "from_account", "to_account", "date", "withholding_category"],
 }
 MORE = {
-    "expense": ["notes", "receipts", "rental_unit", "cra_category", "rental_business_use_pct", "withholding_category",
-                "location"],
+    "expense": ["notes", "receipts", "rental_unit", "cra_category", "split_mode", "withholding_category", "location"],
     "income": ["rental_unit", "taxable", "notes"],
     "transfer": ["notes", "description"],
 }
 MORE_LINK = "More"   # the fold's link, for every type
 # Values that don't count as "filled in" when deciding whether the fold opens by itself
-QUIET = {"location": "Ottawa", "taxable": ""}
+QUIET = {"location": "Ottawa", "taxable": "", "split_mode": "rule"}
 
 
 class _AddMixin:
@@ -66,7 +65,8 @@ class _AddMixin:
         """Is something under the fold filled in (or wrong)? Then it starts open."""
         if not self.is_bound:
             return False
-        for name in MORE[self.kind]:
+        split = [n for n in getattr(self, "split_fields", ()) if n not in MORE[self.kind]]
+        for name in MORE[self.kind] + split:
             if self[name].errors:
                 return True
             value = self.data.get(self.add_prefix(name)) if name != "receipts" else None

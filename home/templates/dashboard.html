@@ -65,10 +65,14 @@
           <summary class="ui-tx-link">{{ link }}</summary>
           <div class="ui-add-extra">
             {% for field in form.more %}
+            {% if field.name == "split_mode" %}
+            {% include "parts/split_control.html" %}
+            {% else %}
             <label class="ui-pop-field ui-add-{{ field.name }}{% if field.name in form.rental_only %} ui-pop-rental{% endif %}">{{ field.label }}
               {{ field }}
               {% for e in field.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}
             </label>
+            {% endif %}
             {% endfor %}
           </div>
         </details>
