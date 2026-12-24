@@ -1,0 +1,90 @@
+{% extends 'base.html' %}
+{% load finance_filters %}
+{% comment %}
+  Vendors page (FF-15): one name per business, however the bank spells it. Logic: home/vendors.py.
+{% endcomment %}
+{% block body_attrs %} class="ui-body"{% endblock %}
+{% block content %}
+<div class="ui ui-vendors">
+  <h1 class="ui-page-title">Vendors</h1>
+  <p class="ui-soft">
+    {{ vendors|length }} vendors from {{ spelling_count }} spellings. When two are the same business, use
+    <strong>Same as</strong> to join them; their spellings and expenses move over, and later imports go there too.
+  </p>
+
+  <div class="ui-card">
+    <label for="vendor-search" class="ui-section-title">Find a vendor</label>
+    <input type="text" id="vendor-search" class="ui-vendor-search" value="{{ q }}"
+           placeholder="Name or spelling, e.g. amazon" autocomplete="off">
+    <p class="ui-soft ui-small" id="vendor-count" aria-live="polite"></p>
+
+    <datalist id="vendor-names">
+      {% for v in vendors %}<option value="{{ v.name }}">{% endfor %}
+    </datalist>
+
+    <div class="ui-vendor-list">
+      {% for v in vendors %}
+      <div class="ui-row ui-vendor-row" data-search="{{ v.name|lower }} {% for s in v.spellings %}{{ s|lower }} {% endfor %}">
+        <div class="ui-row-main">
+          <strong>{{ v.name }}</strong>
+          <span class="ui-row-detail">
+            {{ v.count }} expense{{ v.count|pluralize }}{% if v.spellings|length > 1 %} · {{ v.spellings|length }} spellings: {{ v.spellings|join:", "|truncatechars:140 }}{% elif v.spellings and v.spellings.0 != v.name %} · {{ v.spellings.0 }}{% endif %}
+          </span>
+        </div>
+        <span class="ui-row-amount">{{ v.total|default:0|money0 }}</span>
+        <details class="ui-vendor-edit">
+          <summary class="ui-btn">Change</summary>
+          <form method="post" class="ui-vendor-form">
+            {% csrf_token %}
+            <input type="hidden" name="vendor_id" value="{{ v.pk }}">
+            <input type="hidden" name="q" class="ui-vendor-q">
+            <label for="into-{{ v.pk }}">Same as</label>
+            <input type="text" id="into-{{ v.pk }}" name="into" list="vendor-names" placeholder="Another vendor">
+            <button type="submit" name="action" value="merge" class="ui-btn ui-btn-go">Join</button>
+          </form>
+          <form method="post" class="ui-vendor-form">
+            {% csrf_token %}
+            <input type="hidden" name="vendor_id" value="{{ v.pk }}">
+            <input type="hidden" name="q" class="ui-vendor-q">
+            <label for="name-{{ v.pk }}">Rename</label>
+            <input type="text" id="name-{{ v.pk }}" name="name" value="{{ v.name }}" maxlength="100">
+            <button type="submit" name="action" value="rename" class="ui-btn">Save</button>
+          </form>
+        </details>
+      </div>
+      {% empty %}
+      <p class="ui-soft">No vendors yet. They appear as expenses are added or imported.</p>
+      {% endfor %}
+    </div>
+    {% if vendors|length > 50 %}
+    <button type="button" class="ui-btn" id="vendor-show-all">Show all {{ vendors|length }}</button>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  (function () {
+    const search = document.getElementById('vendor-search');
+    const rows = Array.from(document.querySelectorAll('.ui-vendor-row'));
+    const count = document.getElementById('vendor-count');
+    const showAll = document.getElementById('vendor-show-all');
+    const FIRST = 50;  // the most used; the rest wait for a search or "Show all"
+    let all = false;
+    function filter() {
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      rows.forEach(function (row, i) {
+        const match = words.every(function (w) { return row.dataset.search.includes(w); });
+        row.hidden = !match || (!words.length && !all && i >= FIRST);
+        if (match) shown += 1;
+      });
+      if (showAll) showAll.hidden = all || words.length > 0;
+      count.textContent = words.length ? shown + ' of ' + rows.length + ' vendors' : '';
+      document.querySelectorAll('.ui-vendor-q').forEach(function (input) { input.value = search.value; });
+    }
+    search.addEventListener('input', filter);
+    if (showAll) showAll.addEventListener('click', function () { all = true; filter(); });
+    filter();
+  })();
+</script>
+{% endblock %}

@@ -17,6 +17,14 @@ from django.contrib.auth.models import User
 from .models import Income, Expense, Transfer, BalanceAdjustment, BankAccount, UserProfile
 
 
+@receiver(pre_save, sender=Expense)
+def set_vendor(sender, instance, raw=False, **kwargs):
+    """Every expense points at the one vendor its spelling belongs to (FF-15, home/vendors.py)."""
+    if not raw:
+        from .vendors import vendor_for
+        instance.vendor = vendor_for(instance.vendor_name)
+
+
 @receiver(post_save, sender=User)
 def create_user_profile(sender, instance, created, **kwargs):
     if created:

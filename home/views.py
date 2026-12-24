@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import account_ledger, bucket_funding, card_payments, category_groups, home_card, net_worth
+from . import account_ledger, bucket_funding, card_payments, category_groups, home_card, net_worth, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -3343,6 +3343,40 @@ def bank_account_detail(request, account_id):
     }
 
     return render(request, "bank_account_detail.html", context)
+
+
+@require_http_methods(["GET", "POST"])
+def vendor_list(request):
+    """Vendors page (FF-15): one name per business; join two that are the same, or rename one."""
+    from .models import Vendor
+
+    if request.method == "POST":
+        vendor = get_object_or_404(Vendor, pk=request.POST.get("vendor_id"))
+        if request.POST.get("action") == "merge":
+            into = " ".join((request.POST.get("into") or "").split())
+            target = Vendor.objects.filter(name__iexact=into).first()
+            if target is None:
+                messages.error(request, f"There's no vendor called {into or 'that'}. Pick one from the list.")
+            elif target.pk == vendor.pk:
+                messages.error(request, "Pick a different vendor to join it to.")
+            else:
+                name = vendor.name
+                vendors.merge(vendor, target)
+                messages.success(request, f"{name} is now part of {target.name}. Later imports of its spellings go there too.")
+        elif request.POST.get("action") == "rename":
+            problem = vendors.rename(vendor, request.POST.get("name"))
+            if problem:
+                messages.error(request, problem)
+            else:
+                messages.success(request, f"Renamed to {vendor.name}.")
+        return redirect(f"{reverse('vendor_list')}?q={request.POST.get('q', '')}")
+
+    rows = vendors.overview()
+    return render(request, "vendors.html", {
+        "vendors": rows,
+        "spelling_count": sum(len(v.spellings) for v in rows),
+        "q": request.GET.get("q", ""),
+    })
 
 
 @require_POST
