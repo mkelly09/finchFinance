@@ -251,13 +251,14 @@
                         <td>{{ form.date }}</td>
                         <td class="vendor-col">
                             {{ form.vendor_name }}
-                            {% if skipped or form.initial.pending or form.initial.check_amount or form.initial.paired_to %}
+                            {% if skipped or form.initial.pending or form.initial.check_amount or form.initial.paired_to or form.initial.card_payment_from %}
                                 <div class="row-badges small mt-1">
                                     {% if form.initial.pending %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}
                                     {% if form.initial.already_entered %}<span class="badge bg-secondary already-badge" title="Matches {{ form.initial.already_entered_as }}">Already entered</span><span class="text-muted already-badge">matches {{ form.initial.already_entered_as }}</span>
                                     {% elif form.initial.paired_with %}<span class="badge bg-secondary already-badge">Other side of a transfer</span><span class="text-muted already-badge">imported as the transfer from {{ form.initial.paired_with }}</span>
                                     {% elif skipped %}<span class="badge bg-secondary already-badge">Skipped</span>{% endif %}
                                     {% if form.initial.paired_to %}<span class="badge bg-info text-dark">Transfer to {{ form.initial.paired_to }}</span>{% endif %}
+                                    {% if form.initial.card_payment_from and not skipped %}<span class="badge bg-info text-dark">Card payment from {{ form.initial.card_payment_from }}</span>{% endif %}
                                     {% if form.initial.check_amount %}<div class="text-danger fw-semibold">⚠ Check this amount: the running balance doesn't add up next to this row.</div>{% endif %}
                                 </div>
                             {% endif %}
