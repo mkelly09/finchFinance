@@ -32,7 +32,7 @@ and a few management commands.
 | Area | What exists | Main views/URLs |
 |---|---|---|
 | Budget dashboard | Category targets vs spending, progress bars, withholding bucket balances, monthly health card | `/` (`category_progress`) |
-| Activity | Add/edit/delete expenses, income, transfers, balance adjustments; receipt uploads; redirect back with prefilled form + highlighted row | `/activity/` (`dashboard`) and `*/edit/` routes |
+| Activity | One list of expenses, income and transfers with search, filters, sorting, CSV and saved views; add form behind Add; receipt uploads; highlighted new row | `/activity/` (`dashboard`), `home/transaction_list.py`, `/activity/csv/` |
 | Edit pop-up | One pop-up edits or deletes any expense, income, transfer (with split) or balance adjustment from any list | `/edit/<kind>/<id>/` (`home/edit_popup.py`) |
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
 | Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename | `/vendors/` |
@@ -65,7 +65,7 @@ builds on wrong or missing data. The others save rework but can slip.
 | Step | Do these first, one PR each, in this order | Then the UI day, in this order |
 |---|---|---|
 | 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
-| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, FF-50, FF-55, FF-49, FF-62 |
+| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, FF-55, FF-49, FF-62 |
 | 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
@@ -177,28 +177,6 @@ and after each item.
 
 **Day 2: Transactions and accounts**
 
-- [ ] **FF-50 One transaction list with search and filters.** *(UI)* Large; the biggest item here. Includes FF-31. Expenses, income
-  and transfers sit in three separate tables on Activity (`dashboard.html`), and there is no search. Replace them with one
-  list grouped by day, newest first: name, category, account, amount. Clicking a row opens FF-54's
-  pop-up. Build the list as a shared template with its filtering in one place, because FF-55 reuses it.
-  *Search:* vendor, note, category and amount, as you type.
-  *Filters, all of which combine:* type (all, spending, income, transfers); dates (selected month, last 3 months, this
-  year, all time, custom range); category (several at once, or "leave these out instead"); account (several); amount (at
-  least, at most); property and unit; bucket; has a receipt or not; imported or typed in; taxable income; no category.
-  Each active filter shows as a tag you can remove, with "Clear all".
-  *Phone* (FF-45): the amount sits off the right edge today. Below 576px, each row is name and amount, with the category
-  under the name, as in `docs/ui/ff-45-phone-list.html`. Expenses `−$37.48`, income `+$4,000.00` in green, transfers no
-  sign, and "from bucket" when a bucket paid.
-  *Results line:* number of transactions, total spent and total money in for what's showing. Transfers are left out of both
-  totals, and Business Reimbursement stays out of money in, as today. Sort by newest, oldest, largest or name.
-  "Download CSV" exports exactly what's showing. "Save this view" keeps a named set of filters per profile (small table).
-  *How:* filter in the database, not the browser, so it works over all years. Keep the filters in the address so Back,
-  refresh and bookmarks work. Load 100 rows at a time once a range is longer than a month.
-  *Watch out:* split transfers stay one row that opens to its parts; closed months stay read-only; keep the "just added"
-  highlight. *Suggested commits:* the merged list, then search and filters, then CSV and saved views.
-  *Done when:* tests cover each filter alone, several together, leaving a category out, totals and the CSV; at 390px
-  nothing scrolls sideways. Ideas 2 and 8 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-50-activity-list.html` (search and filters work) and `.png`.
 - [ ] **FF-55 Account page: one balance, the transactions, and Reconcile.** *(UI)* Medium. FF-35 (done) fixed the
   running balance. `bank_account_detail.html` still shows several balance cards, which this item replaces.
   *Top:* the account's name and one large balance, with "Matched the bank on Dec 9, 5 transactions since", then Import and
@@ -420,6 +398,11 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-50** One transaction list with search and filters: Activity's three tables are one list by day
+  (`home/transaction_list.py`, `parts/transaction_list.html`, `static/js/transaction-list.js`), with search as you type,
+  filters that combine and live in the address, a results line, sorting, 100 rows at a time on long ranges, Download
+  CSV and saved views per profile (`SavedView`, migration 0046). Includes FF-31 and FF-45's phone rows. Not done: a
+  "no category" filter, as every expense needs a category and every income has a source today (`df82e48`, `9d9447a`).
 - 2026-12 **FF-54** One edit pop-up on every page: rows on Activity, category, income source, bucket, rental tax and
   account pages open the same pop-up (`home/edit_popup.py`, `static/js/edit-popup.js`, at `/edit/<kind>/<id>/`).
   Expenses get bucket and receipts, transfers keep Split (`home/transfer_splits.py`), closed months lock the money
