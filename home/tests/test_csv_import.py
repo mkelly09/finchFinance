@@ -109,3 +109,28 @@ class CarletonRuleTests(TestCase):
         ):
             with self.subTest(description=description):
                 self.assertEqual(self.category(description), expected)
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class EncodingTests(TestCase):
+    """The file's text is read before the rows (FF-19)."""
+
+    def setUp(self):
+        log_in(self.client)
+        self.account = make_account("TD Chequing")
+
+    def rows(self, data):
+        csv_file = SimpleUploadedFile("accountactivity.csv", data, content_type="text/csv")
+        response = self.client.post("/import-transactions/", {"step": "upload", "csv_file": csv_file,
+                                                             "bank_account": self.account.pk})
+        return response.context["formset"].initial
+
+    def test_a_byte_order_mark_keeps_the_first_row(self):
+        rows = self.rows("12/03/2026,FIRST ROW,2.50,,100.00\n12/04/2026,SECOND,1.00,,99.00\n".encode("utf-8-sig"))
+        self.assertEqual([r["vendor_name"] for r in rows], ["FIRST ROW", "SECOND"])
+
+    def test_windows_accents(self):
+        text = "12/03/2026,CAF\u00c9 D\u00c9PANNEUR,4.00,,100.00\n12/04/2026,SECOND,1.00,,99.00\n"
+        rows = self.rows(text.encode("cp1252"))
+        self.assertEqual(rows[0]["vendor_name"], "CAF\u00c9 D\u00c9PANNEUR")
+        self.assertEqual(len(rows), 2)

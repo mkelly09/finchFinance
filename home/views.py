@@ -3,6 +3,7 @@ import io
 import re
 import json
 import calendar
+import logging
 import uuid
 from calendar import monthrange
 from collections import defaultdict
@@ -10,7 +11,6 @@ from datetime import datetime, date, timedelta
 from decimal import Decimal, InvalidOperation
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError, Q
-
 
 from django.contrib import messages
 from django.db.models import Sum, F, Value, DecimalField, Case, When, Count
@@ -70,6 +70,8 @@ from .allocation import (
     allocate_queryset,
     compute_property_allocation,
 )
+
+logger = logging.getLogger(__name__)
 
 
 TransactionImportFormSet = formset_factory(TransactionImportForm, extra=0)
@@ -3417,15 +3419,23 @@ def _announce_already_entered(request, rows):
         )
 
 
+def _decode_csv(data):
+    """
+    A bank file's text (FF-19). Banks send UTF-8, sometimes with a byte-order mark that would hide the first row's
+    date, or Windows-1252 (accented vendor names). Read the whole file first, so a bad byte can't stop it halfway.
+    """
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("latin-1")  # never fails
+
+
 def _read_csv_rows(csv_file):
     """A bank CSV (date, description, withdrawal, deposit) as plain rows."""
-    try:
-        decoded = io.TextIOWrapper(csv_file.file, encoding="utf-8")
-    except Exception:
-        decoded = io.TextIOWrapper(csv_file.file, encoding="latin-1")
-
     rows = []
-    for row in csv.reader(decoded):
+    for row in csv.reader(io.StringIO(_decode_csv(csv_file.read()))):
         if not row or all(not cell.strip() for cell in row):
             continue
 
@@ -3937,21 +3947,29 @@ def import_transactions(request):
                                               {"expenses": [], "incomes": [], "transfers": []})
                 group[kind].append(obj)
 
-        for account, group in by_account.items():
-            objs = group["expenses"] + group["incomes"] + group["transfers"]
-            dates = [o.date for o in objs]
-            batch = ImportBatch.objects.create(
-                bank_account=account,
-                earliest_date=min(dates),
-                latest_date=max(dates),
-                total_transactions=len(objs),
-                total_income_amount=sum((i.amount for i in group["incomes"]), Decimal("0.00")),
-                total_expense_amount=sum((e.amount for e in group["expenses"]), Decimal("0.00")),
-                filename=uploaded_filename or "",
-            )
-            for obj in objs:
-                obj.import_batch = batch
-                obj.save()
+        # All or nothing (FF-19): a row that fails to save leaves no half-imported file behind.
+        try:
+            with transaction.atomic():
+                for account, group in by_account.items():
+                    objs = group["expenses"] + group["incomes"] + group["transfers"]
+                    dates = [o.date for o in objs]
+                    batch = ImportBatch.objects.create(
+                        bank_account=account,
+                        earliest_date=min(dates),
+                        latest_date=max(dates),
+                        total_transactions=len(objs),
+                        total_income_amount=sum((i.amount for i in group["incomes"]), Decimal("0.00")),
+                        total_expense_amount=sum((e.amount for e in group["expenses"]), Decimal("0.00")),
+                        filename=uploaded_filename or "",
+                    )
+                    for obj in objs:
+                        obj.import_batch = batch
+                        obj.save()
+        except Exception as error:
+            logger.exception("Import failed; nothing was saved")
+            problem = str(error) if isinstance(error, MonthLockedError) else "a row couldn't be saved"
+            messages.error(request, f"Nothing was imported: {problem}. Fix it and upload the file again.")
+            return _render_import_upload(request)
 
         msg = f"Imported {created_expenses} expense(s), {created_incomes} income, and {created_transfers} transfer transaction(s)."
         if skipped_duplicates:

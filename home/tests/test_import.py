@@ -1,6 +1,7 @@
 """Saving the import review table."""
 from datetime import date
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -61,3 +62,37 @@ class ImportIdenticalRowsTests(TestCase):
         page = response.content.decode()
         self.assertEqual(page.count("Import anyway"), 1)
         self.assertIn(">Skipped<", page)
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class AllOrNothingTests(TestCase):
+    """A row that fails to save leaves nothing behind (FF-19)."""
+
+    def setUp(self):
+        self.chequing = BankAccount.objects.create(name="Chequing")
+        self.food = Category.objects.create(name="Food", monthly_limit=0)
+        self.client.force_login(get_user_model().objects.create_user("tester"))
+
+    def test_a_failed_row_saves_nothing(self):
+        from home.models import ImportBatch
+        rows = [{"entry_type": "expense", "date": f"2026-12-0{n}", "vendor_name": f"SHOP {n}", "amount": "2.50",
+                 "expense_category": self.food.pk, "location": "Ottawa"} for n in (1, 2, 3)]
+        data = {"step": "review", "bank_account_id": self.chequing.pk,
+                "form-TOTAL_FORMS": len(rows), "form-INITIAL_FORMS": 0,
+                "form-MIN_NUM_FORMS": 0, "form-MAX_NUM_FORMS": 1000}
+        for i, row in enumerate(rows):
+            for key, value in row.items():
+                data[f"form-{i}-{key}"] = value
+        real_save, calls = Expense.save, []
+
+        def save_then_fail(expense, *args, **kwargs):
+            calls.append(expense)
+            if len(calls) == 3:
+                raise ValueError("disk full")
+            return real_save(expense, *args, **kwargs)
+
+        with mock.patch.object(Expense, "save", save_then_fail), self.assertLogs("home.views", "ERROR"):
+            response = self.client.post(reverse("import_transactions"), data, follow=True)
+        self.assertEqual(Expense.objects.count(), 0)
+        self.assertEqual(ImportBatch.objects.count(), 0)
+        self.assertContains(response, "Nothing was imported")
