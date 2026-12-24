@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import account_ledger, bucket_funding, category_groups, home_card
+from . import account_ledger, bucket_funding, category_groups, home_card, net_worth
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -5935,16 +5935,6 @@ def month_end_wizard(request):
             })
         return property_value, property_mortgage, rows
 
-    def _credit_card_debt():
-        """Total credit card debt (abs of negative balances), matching the
-        live net worth tracker."""
-        total = Decimal('0')
-        for acc in BankAccount.objects.filter(is_active=True, account_type='CREDIT_CARD'):
-            balance = acc.current_balance or Decimal('0')
-            if balance < 0:
-                total += abs(balance)
-        return total
-
     step = request.GET.get('step', '1')
     month_str = request.GET.get('month', '')
 
@@ -6227,14 +6217,14 @@ def month_end_wizard(request):
             month__lt=month_first_day
         ).order_by('-month').first()
 
+        # FF-37: balances as of the month's last day, grouped the way net worth counts them
         regular_accounts = []
-        retirement_accounts = []
+        retirement_accounts = []  # investments: TFSA and retirement accounts
+        card_accounts = []
         total_regular_balance = Decimal('0')
         total_retirement_balance = Decimal('0')
 
-        for account in BankAccount.objects.filter(is_active=True).order_by('institution', 'name'):
-            balance = account.current_balance or Decimal('0')
-
+        for account, what, balance in net_worth.Totals(month_last_day).rows:
             # Get previous balance if available
             prev_balance = Decimal('0')
             increase = Decimal('0')
@@ -6255,10 +6245,11 @@ def month_end_wizard(request):
                 'increase': increase,
             }
 
-            # Separate retirement accounts
-            if account.account_type == 'RETIREMENT':
+            if what == net_worth.INVESTMENT:
                 retirement_accounts.append(account_data)
                 total_retirement_balance += balance
+            elif what == net_worth.CREDIT_CARD:
+                card_accounts.append(account_data)
             else:
                 regular_accounts.append(account_data)
                 total_regular_balance += balance
@@ -6276,6 +6267,8 @@ def month_end_wizard(request):
             'month_display': month_display,
             'regular_accounts': regular_accounts,
             'retirement_accounts': retirement_accounts,
+            'card_accounts': card_accounts,
+            'month_last_day': month_last_day,
             'total_regular_balance': total_regular_balance,
             'total_retirement_balance': total_retirement_balance,
             'retirement_increase': retirement_increase,
@@ -6285,21 +6278,14 @@ def month_end_wizard(request):
 
     # Step 4: Review/Edit Net Worth
     elif step == '4':
-        # Calculate net worth components
-        # Separate liquid assets from investment assets (TFSA, RETIREMENT)
-        liquid_assets = Decimal('0')
-        investment_assets = Decimal('0')
-
-        for acc in BankAccount.objects.filter(is_active=True):
-            balance = acc.current_balance or Decimal('0')
-            if acc.account_type in ['TFSA', 'RETIREMENT']:
-                investment_assets += balance
-            else:
-                liquid_assets += balance
+        # Calculate net worth components as of the month's last day (FF-37, home/net_worth.py)
+        totals = net_worth.Totals(month_last_day)
+        liquid_assets = totals.liquid
+        investment_assets = totals.investment
 
         # Property: gross market value as asset, mortgage as liability.
         property_value, property_mortgage, property_rows = _property_components(month_last_day)
-        credit_card_debt = _credit_card_debt()
+        credit_card_debt = totals.credit_card_debt
         total_liabilities = property_mortgage + credit_card_debt
 
         property_equity = property_value - property_mortgage
@@ -6435,8 +6421,9 @@ def month_end_wizard(request):
                         AccountSnapshot.objects.create(
                             month_close=month_close, bank_account_id=account_id, balance=balance)
                 else:
-                    for account in BankAccount.objects.filter(is_active=True):
-                        balance = account.current_balance or Decimal('0')
+                    # FF-37: as of the month's last day, not the day the close is run
+                    month_end = net_worth.Totals(month_last_day)
+                    for account, _what, balance in month_end.rows:
                         if balance != 0:
                             AccountSnapshot.objects.create(
                                 month_close=month_close,
@@ -6444,25 +6431,17 @@ def month_end_wizard(request):
                                 balance=balance,
                             )
 
-                # Net worth snapshot
-                # Separate liquid assets from investment assets (TFSA, RETIREMENT)
-                liquid_assets = Decimal('0')
-                investment_assets = Decimal('0')
-
+                # Net worth snapshot (what counts as Liquid: home/net_worth.py)
                 if kept_net_worth:
                     liquid_assets = kept_net_worth.liquid_assets
                     investment_assets = kept_net_worth.investment_assets
                 else:
-                    for acc in BankAccount.objects.filter(is_active=True):
-                        balance = acc.current_balance or Decimal('0')
-                        if acc.account_type in ['TFSA', 'RETIREMENT']:
-                            investment_assets += balance
-                        else:
-                            liquid_assets += balance
+                    liquid_assets = month_end.liquid
+                    investment_assets = month_end.investment
 
                 # Property: gross market value as asset, mortgage as liability.
                 property_value, property_mortgage, property_rows = _property_components(month_last_day)
-                credit_card_debt = kept_net_worth.credit_card_debt if kept_net_worth else _credit_card_debt()
+                credit_card_debt = kept_net_worth.credit_card_debt if kept_net_worth else month_end.credit_card_debt
                 total_liabilities = property_mortgage + credit_card_debt
 
                 property_notes_list = [
@@ -6589,27 +6568,30 @@ def net_worth_tracker(request):
     # CURRENT NET WORTH (Real-time)
     # ============================================
 
-    # Assets
-    liquid_assets = Decimal('0')
-    retirement_assets = Decimal('0')
+    # Assets: what counts as Liquid is decided in home/net_worth.py (FF-37)
+    totals = net_worth.Totals()
+    liquid_assets = totals.liquid
+    retirement_assets = totals.investment  # TFSA and retirement accounts
+    credit_card_debt = totals.credit_card_debt
     liquid_accounts = []
     retirement_accounts = []
+    credit_cards = []
 
-    for account in BankAccount.objects.filter(is_active=True):
-        balance = account.current_balance or Decimal('0')
+    for account, what, balance in totals.rows:
         account_data = {
             'name': account.name,
             'institution': account.institution,
             'type': account.get_account_type_display(),
             'balance': balance
         }
-
-        if account.account_type == 'RETIREMENT':
-            retirement_assets += balance
+        if what == net_worth.INVESTMENT:
             retirement_accounts.append(account_data)
+        elif what == net_worth.CREDIT_CARD:
+            if balance < 0:
+                credit_cards.append({'name': account.name, 'balance': -balance})
+            elif balance > 0:  # a card in credit counts as Liquid
+                liquid_accounts.append(account_data)
         else:
-            # TFSA is liquid (can withdraw anytime), along with chequing, savings
-            liquid_assets += balance
             liquid_accounts.append(account_data)
 
     # Property Assets and Liabilities
@@ -6626,6 +6608,7 @@ def net_worth_tracker(request):
         properties.append({
             'name': prop.name,
             'market_value': estimated_value,
+            'valued_on': prop.last_valued_date,
             'mortgage_balance': mortgage_balance,
             'equity': equity,
             'notes': prop.notes or ''
@@ -6634,20 +6617,6 @@ def net_worth_tracker(request):
         total_property_value += estimated_value
         total_mortgages += mortgage_balance
         total_property_equity += equity
-
-    # Credit Card Liabilities
-    credit_card_debt = Decimal('0')
-    credit_cards = []
-
-    for account in BankAccount.objects.filter(is_active=True, account_type='CREDIT_CARD'):
-        balance = account.current_balance or Decimal('0')
-        if balance < 0:  # Credit cards show negative balance as debt
-            debt = abs(balance)
-            credit_card_debt += debt
-            credit_cards.append({
-                'name': account.name,
-                'balance': debt
-            })
 
     # Total Current Net Worth
     total_assets = liquid_assets + retirement_assets + total_property_value
@@ -6839,6 +6808,7 @@ def net_worth_tracker(request):
             'equity_gain': equity_gain,
             'equity_gain_since': equity_gain_since,
             'current_market_value': prop.estimated_value,
+            'valued_on': prop.last_valued_date,
             'current_mortgage': prop.total_mortgage_balance,
             'current_equity': prop.equity,
             'current_ltv': prop.ltv_pct,
@@ -6913,7 +6883,6 @@ def net_worth_tracker(request):
         'chart_property': chart_property,
         'chart_liabilities': chart_liabilities,
         'property_charts': property_charts,
-        'properties_needing_valuation': [p for p in active_props if p.needs_valuation],
         'property_charts_json': property_charts_json,
     }
 
