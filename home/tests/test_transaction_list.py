@@ -302,6 +302,9 @@ class VendorFilterTests(TestCase):
         self.assertIn("Costco", tags)
         self.assertNotIn("vendor=", tags["Costco"])
 
+    def test_a_saved_view_keeps_it(self):
+        self.assertEqual(transaction_list.query_to_save(QueryDict("vendor=Costco&month=2026-12")), "vendor=Costco")
+
     def test_the_menu_lists_vendors_with_expenses(self):
         self.assertIn("Costco", transaction_list.options(build().filters)["vendors"])
 

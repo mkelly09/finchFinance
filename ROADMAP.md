@@ -32,11 +32,11 @@ and a few management commands.
 | Area | What exists | Main views/URLs |
 |---|---|---|
 | Budget dashboard | Category targets vs spending, progress bars, withholding bucket balances, monthly health card | `/` (`category_progress`) |
-| Activity | One list of expenses, income and transfers with search, filters, sorting, CSV and saved views; a one-line add form behind Add (`home/add_form.py`); receipt uploads; highlighted new row | `/activity/` (`dashboard`), `home/transaction_list.py`, `/activity/csv/` |
+| Activity | One list of expenses, income and transfers with search, filters (including by vendor), sorting, CSV and saved views; a one-line add form behind Add (`home/add_form.py`); receipt uploads; highlighted new row | `/activity/` (`dashboard`), `home/transaction_list.py`, `/activity/csv/` |
 | Edit pop-up | One pop-up edits or deletes any expense, income, transfer (with split) or balance adjustment from any list | `/edit/<kind>/<id>/` (`home/edit_popup.py`) |
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
-| Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename | `/vendors/` |
-| Accounts | Bank/credit accounts; each account's page has one balance, when it last matched the bank, Reconcile (match, or an adjustment for the difference) and its transactions in the shared list with a running balance | `/bank-accounts/`, `/accounts/<id>/`, `/accounts/<id>/reconcile/` |
+| Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename; each links to its expenses on Activity | `/vendors/` |
+| Accounts | Bank/credit accounts in Everyday, Savings and Investments with totals; closed accounts and ones that only label transfers are hidden (`home/accounts_page.py`); each account's page has one balance, when it last matched the bank, Reconcile (match, or an adjustment for the difference) and its transactions in the shared list with a running balance | `/bank-accounts/`, `/accounts/<id>/`, `/accounts/<id>/reconcile/` |
 | Import | TD chequing / TD Aeroplan Visa CSV import, or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
 | Withholdings | Bucket balances derived from transfers and bucket-funded expenses (one function, `home/buckets.py`), bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
 | Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
@@ -64,9 +64,9 @@ builds on wrong or missing data. The others save rework but can slip.
 
 | Step | Do these first, one PR each, in this order | Then the UI day, in this order |
 |---|---|---|
-| 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
-| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, ~~FF-49~~, FF-62 |
-| 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
+| 1 | ~~FF-10~~, ~~FF-56~~, ~~FF-14~~, ~~FF-13~~, ~~FF-41~~ (done) | **Day 1, Home and Buckets:** ~~FF-64~~, ~~FF-52~~, ~~FF-51~~, ~~FF-44~~, ~~FF-42~~, ~~FF-43~~, ~~FF-46~~ (done) |
+| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, ~~FF-49~~, ~~FF-62~~ (done) |
+| 3 | FF-39, FF-19 (part 1 done) | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
 
@@ -152,19 +152,14 @@ Why each one comes first:
   move with contributions now (Sunlife and Manulife unchanged Oct to Nov, WS RRSP exactly +$1,000 a month).
   The update form goes in step 2 of FF-53's close, and "update due" on FF-62's accounts page links to it. The result
   replaces the simpler "What changed" card in FF-58.
-- [ ] **FF-19 Import hygiene.** *(Data safety)* `transaction.atomic` around import save, decode CSV up front,
-  duplicate match on date + amount + account with a confirm step; CIBC joint parser; multi-file upload.
+- [ ] **FF-19 Import hygiene.** *(Data safety)* ~~`transaction.atomic` around import save, decode CSV up front~~ (done,
+  `f23eeec`); still to do: duplicate match on date + amount + account with a confirm step; CIBC joint parser (needs a
+  sample file); multi-file upload.
   (FF-38 already added the "Already entered" marking in the review table and stopped identical rows in one file
   being dropped; the save step's own duplicate check is still exact date + vendor + amount + category.)
 - **FF-20 Month-end checklist step:** merged into FF-53 (UI days).
 - [ ] **FF-21 Real savings figure.** *(Insight)* Dashboard + close show income minus true spending (excluding mortgage
   principal and bucket-funded bills), $ and %, 12-month trend. The current net savings was negative 8 of 11 months.
-
-- [ ] **FF-66 Filter by vendor.** *(Feature)* Small. A Vendor option under More filters on the transaction list (FF-50),
-  matching every spelling joined to that vendor (FF-15), shown as a removable tag and kept in saved views. Each vendor on
-  /vendors/ links to Activity filtered to it. Search already finds vendors by name, so this adds exact matching (a
-  search for "Shell" also finds "Shellfish Bar") and the link. *Done when:* tests cover joined spellings, the tag, a
-  saved view and the link.
 
 ### UI days: the look and feel
 
@@ -183,19 +178,6 @@ and after each item.
 
 **Day 2: Transactions and accounts**
 
-- [ ] **FF-62 Accounts page: groups with totals.** *(UI)* Small. **Needs FF-14 first**, and shows the Visa once FF-12 is done.
-  `bank_accounts.html` is one flat list with no total, and "available" for the savings account is wrong (it reads the old
-  ledger). *Top:* the total of all accounts, less what's owed on cards, and "Add account".
-  *Groups:* Everyday (chequing and credit cards), Savings, and Investments (TFSA and retirement), each with its total. A
-  row shows the name, the date its balance was last updated and the balance. A savings account with buckets adds "$1,150 not
-  in a bucket". An investment not updated since the last month-end shows "update due" in amber.
-  *Rows:* a click opens the account page (FF-55). Edit and Delete move into the "⋯" menu. Accounts that are closed, or only
-  label transfers (Jenna's), are left out of the list and totals, with "2 hidden" and "Show them" at the bottom.
-  *Watch out:* a TFSA savings account that holds a bucket (FF-13) belongs in Savings, not Investments. *Needs:* a way to mark
-  an account as "only labels transfers", with a migration that sets it for Jenna (EXT).
-  *Done when:* tests cover group totals adding up to the top number, a card balance, money not in a bucket matching the
-  Buckets page, an old investment balance and hidden accounts. Idea 18 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-62-accounts.html` and `.png`.
 - **FF-45 Show the amount on the phone:** merged into FF-50 (Activity) and FF-55 (account pages).
 
 **Day 3: Import, settings, close and menu**
@@ -378,6 +360,17 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-19 (part 1)** Imports save all or nothing: if a row fails, nothing from the file is saved and the page
+  says so. A CSV's text is read before its rows: UTF-8 (a byte-order mark no longer hides the first row), then
+  Windows-1252, so an accented vendor name no longer stops an import partway (`f23eeec`).
+- 2026-12 **FF-66** Filter by vendor: a Vendor box under More filters matches every spelling joined to the vendor,
+  with a tag and saved views; each name on /vendors/ links to its expenses on Activity, all time (`06f0949`).
+- 2026-12 **FF-62** Accounts page: the total (the same as Net Worth) and Everyday, Savings and Investments with their
+  totals (`home/accounts_page.py`). Rows show when the balance was last updated; savings with buckets add what's not
+  in a bucket (the Buckets page's figure); an investment not updated since the last month-end says "update due". A
+  row opens the account page; Edit and Delete are in a ⋯ menu. New "Only labels transfers" on accounts; migration
+  0048 sets it for "(EXT)" accounts (Jenna's), which are hidden with closed ones under "Show them". A TFSA whose money
+  is mostly in buckets (Wealthsimple TFSA Savings) is in Savings (`ae83db0`, `57fa175`).
 - 2026-12 **FF-49** A shorter add form: one line per type (Amount, Vendor, Category, Date, Account, Save for an expense),
   the rest folded under one link that opens by itself when filled in. The date starts on today (a past month's last
   day); a known vendor fills in its last category without overwriting one picked by hand; after a save the date and
