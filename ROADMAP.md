@@ -32,7 +32,7 @@ and a few management commands.
 | Area | What exists | Main views/URLs |
 |---|---|---|
 | Budget dashboard | Category targets vs spending, progress bars, withholding bucket balances, monthly health card | `/` (`category_progress`) |
-| Activity | One list of expenses, income and transfers with search, filters, sorting, CSV and saved views; add form behind Add; receipt uploads; highlighted new row | `/activity/` (`dashboard`), `home/transaction_list.py`, `/activity/csv/` |
+| Activity | One list of expenses, income and transfers with search, filters, sorting, CSV and saved views; a one-line add form behind Add (`home/add_form.py`); receipt uploads; highlighted new row | `/activity/` (`dashboard`), `home/transaction_list.py`, `/activity/csv/` |
 | Edit pop-up | One pop-up edits or deletes any expense, income, transfer (with split) or balance adjustment from any list | `/edit/<kind>/<id>/` (`home/edit_popup.py`) |
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
 | Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename | `/vendors/` |
@@ -65,7 +65,7 @@ builds on wrong or missing data. The others save rework but can slip.
 | Step | Do these first, one PR each, in this order | Then the UI day, in this order |
 |---|---|---|
 | 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
-| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, FF-49, FF-62 |
+| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, ~~FF-49~~, FF-62 |
 | 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
@@ -177,18 +177,6 @@ and after each item.
 
 **Day 2: Transactions and accounts**
 
-- [ ] **FF-49 A shorter form for adding transactions.** *(UI)* Small. *Desktop:* one line, Amount, Vendor, Category, Date, Account,
-  Save, with the cursor starting in Amount and Enter saving. Note, receipt, rental unit (and CRA category), bucket and
-  location fold under one link, which opens by itself when one is filled in. *Phone:* same fields stacked, large amount.
-  *Smart starts:* date is today, not the 1st (for a past month, its last day). Choosing a known vendor fills in the
-  category from the last entry, with a line saying so, and never overwrites a category picked by hand. Vendor suggests
-  past names. After saving, date and account stay for the next one and the cursor returns to Amount.
-  *Income and Transfer* use the same one-line layout with their own fields; Screenshot opens FF-38's panel.
-  *Where it opens:* the Add button on Activity opens this form above the list. FF-47's Add button, which replaces that one,
-  goes to Activity with the form open. Use the same form fields and checks as FF-54's pop-up.
-  *Watch out:* the page repeats the amount and notes inputs per type and switches them on and off; keep only one active.
-  *Done when:* tests cover the starting date, the vendor's category, and saving each type with and without the folded
-  fields. Idea 7 in the Dec 2026 UI review. *Design:* `docs/ui/ff-49-add-form.html` and `.png`.
 - [ ] **FF-62 Accounts page: groups with totals.** *(UI)* Small. **Needs FF-14 first**, and shows the Visa once FF-12 is done.
   `bank_accounts.html` is one flat list with no total, and "available" for the savings account is wrong (it reads the old
   ledger). *Top:* the total of all accounts, less what's owed on cards, and "Add account".
@@ -384,6 +372,11 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-49** A shorter add form: one line per type (Amount, Vendor, Category, Date, Account, Save for an expense),
+  the rest folded under one link that opens by itself when filled in. The date starts on today (a past month's last
+  day); a known vendor fills in its last category without overwriting one picked by hand; after a save the date and
+  account stay. Uses the edit pop-up's forms (`home/add_form.py`), one prefix per type; the old `TransactionForm` is
+  gone. FF-47's Add button isn't built yet, so its link to the open form is left for FF-47 (`e0d64c4`).
 - 2026-12 **FF-55** Account page: the name, one large balance and "Matched the bank on Dec 9, 5 transactions since",
   with Import and Reconcile. Reconcile compares what the bank shows: the same saves the last match
   (`last_matched_on` / `last_matched_balance`, migration 0047, for FF-53's check); different offers "Look for it in the
