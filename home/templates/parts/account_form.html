@@ -1,0 +1,28 @@
+{# Add or edit one account, in a dialog (FF-62). With account=None it adds a new one. #}
+<dialog id="account-{% if account %}{{ account.pk }}{% else %}new{% endif %}" class="ui ui-dialog ui-pop ui-pop-dialog"
+        aria-labelledby="account-{% if account %}{{ account.pk }}{% else %}new{% endif %}-title">
+  <form method="post">
+    {% csrf_token %}
+    {% if account %}<input type="hidden" name="account_id" value="{{ account.pk }}">{% endif %}
+    <h2 id="account-{% if account %}{{ account.pk }}{% else %}new{% endif %}-title">{% if account %}Edit {{ account.name }}{% else %}Add account{% endif %}</h2>
+    {% if form.non_field_errors %}<div class="ui-pop-error">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+    <div class="ui-pop-grid">
+      {% for field in form %}
+        {% if field.field.widget.input_type == "checkbox" %}
+        <label class="ui-acc-check">{{ field }} {{ field.label }}</label>
+        {% else %}
+        <label class="ui-pop-field">{{ field.label }}{{ field }}
+          {% if field.name == "current_balance" and account.balance_tracking_enabled %}<span class="ui-acc-help">Follows its transactions; Reconcile on the account page corrects it.</span>{% endif %}
+          {% for e in field.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}
+        </label>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <div class="ui-pop-foot">
+      <div class="ui-btns">
+        <button type="button" class="ui-btn" data-dialog-close>Cancel</button>
+        <button class="ui-btn ui-btn-go">Save</button>
+      </div>
+    </div>
+  </form>
+</dialog>

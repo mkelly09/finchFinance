@@ -122,6 +122,10 @@ class BankAccount(models.Model):
     last_matched_balance = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
 
     is_active = models.BooleanField(default=True)
+    # FF-62: someone else's account, used only to say where a transfer came from (e.g. Jenna's). Left off the
+    # Accounts page's groups and totals.
+    labels_only = models.BooleanField(
+        default=False, help_text="Only used to label transfers, e.g. someone else's account.")
 
     def __str__(self):
         label = self.name

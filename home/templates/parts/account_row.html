@@ -1,0 +1,20 @@
+{% load finance_filters %}
+{# One account on the Accounts page (FF-62): name and when it was last updated, balance, and a ⋯ menu. #}
+<div class="ui-acc-row">
+  <a class="ui-acc-name" href="{% url 'bank_account_detail' account.pk %}">
+    <b>{{ account.name }}</b>
+    <small{% if row.due %} class="ui-warn"{% endif %}>{% if account.last_updated %}{{ account.last_updated|day }}{% else %}Not updated yet{% endif %}{% if row.is_card %}, credit card{% endif %}{% if row.not_in_bucket is not None %}, {{ row.not_in_bucket|money }} not in a bucket{% endif %}{% if row.due %}, update due{% endif %}{% if not account.is_active %}, closed{% elif account.labels_only %}, only labels transfers{% endif %}</small>
+  </a>
+  <b class="ui-acc-amt">{{ balance|money }}</b>
+  <details class="ui-acc-menu">
+    <summary aria-label="More for {{ account.name }}">⋯</summary>
+    <div class="ui-acc-pop">
+      <button type="button" data-dialog="account-{{ account.pk }}">Edit</button>
+      <form method="post" data-confirm="Delete {{ account.name }}? This can't be undone.">
+        {% csrf_token %}
+        <input type="hidden" name="account_id" value="{{ account.pk }}">
+        <button name="delete_account" value="1" class="ui-bad">Delete</button>
+      </form>
+    </div>
+  </details>
+</div>
