@@ -42,7 +42,7 @@ and a few management commands.
 | Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
 | Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate | `/month-forecast/` |
 | Net worth | Live net worth, history from close snapshots, 1M/3M/6M/YTD/1Y trend tiles, per-property mortgage paydown and equity charts | `/net-worth/` |
-| Rental properties | Properties, units, mortgages (amortization, historical balance by year), CRA expense categories, three-way allocation rules (business / personal / rental), tax summary, CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
+| Rental properties | Properties, units, mortgages (amortization, historical balance by year), CRA expense categories, three-way allocation rules (business / personal / rental), or a split set by hand on one expense, tax summary, CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
 | Auth & profile | Login required everywhere, passkeys, user profile | `/profile/`, `/webauthn/...` |
 | Mobile | Responsive tables, PWA install, camera capture for receipts | |
 | Backups | Month-end zips (`BACKUP_DIR`); encrypted off-server copy to Cloudflare R2 every two weeks, last 26 kept, status on Profile and a warning banner (`BACKUPS.md`) | `manage.py backup_offsite`, `restore_offsite` |
@@ -66,7 +66,7 @@ builds on wrong or missing data. The others save rework but can slip.
 |---|---|---|
 | 1 | ~~FF-10~~, ~~FF-56~~, ~~FF-14~~, ~~FF-13~~, ~~FF-41~~ (done) | **Day 1, Home and Buckets:** ~~FF-64~~, ~~FF-52~~, ~~FF-51~~, ~~FF-44~~, ~~FF-42~~, ~~FF-43~~, ~~FF-46~~ (done) |
 | 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, ~~FF-49~~, ~~FF-62~~ (done) |
-| 3 | FF-39, FF-19 (part 1 done) | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
+| 3 | ~~FF-39~~, FF-19 (part 1 done) | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
 
@@ -96,32 +96,6 @@ Why each one comes first:
 
 ### Next: correct numbers, less typing
 
-- [ ] **FF-39 Set the CRA split by hand on one expense.** *(Feature)* **Do it after FF-54,** so the control goes into one
-  shared pop-up instead of four copies. Today a split can only be set per budget category,
-  CRA category or property. Let one expense carry its own business / personal / rental split that beats every rule.
-  *Fields:* on `Expense`, nullable `split_business_pct` and `split_rental_pct`, both percent of the **whole** expense
-  (not "of the remainder" like the rules); personal is whatever is left. Both blank = use the rules, as now. Both must
-  be set together, 0 to 100, adding to 100 at most. Test for "set" with `is not None`: 0 is a real value here.
-  *Engine:* in `allocation.py`, `RuleLookup.resolve` checks the expense's own split first and returns a rule-like object
-  labelled "Set by hand", so the tax summary, CRA drilldown, Excel/ZIP export and properties page all follow.
-  `compute_property_allocation` groups its breakdown by budget category and shows the first expense's rule for the whole
-  group, so give hand-set expenses their own line. Properties without rules (Arnprior) hide the business column; show
-  it when any expense has a business share. In the export, mark hand-set rows and add the new step to the
-  "finest matching rule wins" note.
-  *Screens:* a "CRA split" control on the Activity add form, the edit pop-ups (Activity, category, bucket and CRA
-  drilldown pages) and the full edit page. Shown once a rental unit and CRA category are picked: "Use rule (0/50/50)" or
-  "Set by hand" with three percentages and the dollar amounts beside them. Editable in closed months, like other tax tags.
-  *Replaces* `rental_business_use_pct`: it can't hold a business share, is ignored on any property with rules (Foxview),
-  is only on the full edit page, and saving from the Activity or category pop-up erases it. Every value in the Dec 2026
-  local data is 100% on Arnprior, the same as the default. Migrate: on properties without rules, carry a value other
-  than 100 over as business 0 / rental that value; list ignored values on properties with rules but don't apply them;
-  then remove the field.
-  *Example:* septic pump-out, $678. Jenna's business already claimed half, so finch gets only the $339 house share, set
-  to 0/50/50 = $0 business, $169.50 personal, $169.50 rental. (Foxview's Maintenance & repairs rule already gives this
-  result.) Had the full $678 been entered: 50/25/25 = $339 / $169.50 / $169.50.
-  *Done when:* tests cover both examples; a 0/0/100 expense (e.g. blinds for the Foxview rental) in the same category as
-  a rule-split one, with matching totals on all four pages; clearing back to the rule; and an edit from each pop-up
-  keeping the split.
 - [ ] **FF-16 Learn category rules from edits.** *(Feature)* When a category is changed during import review, save a
   vendor→category rule; replace the hardcoded `EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES` and rent bands with
   that table (Notion). Builds on FF-15. Do it straight after FF-48, on the new import page.
@@ -153,8 +127,8 @@ Why each one comes first:
   The update form goes in step 2 of FF-53's close, and "update due" on FF-62's accounts page links to it. The result
   replaces the simpler "What changed" card in FF-58.
 - [ ] **FF-19 Import hygiene.** *(Data safety)* ~~`transaction.atomic` around import save, decode CSV up front~~ (done,
-  `f23eeec`); still to do: duplicate match on date + amount + account with a confirm step; CIBC joint parser (needs a
-  sample file); multi-file upload.
+  `f23eeec`); still to do: duplicate match on date + amount + account with a confirm step; multi-file upload. (The CIBC
+  joint parser moved to FF-67.)
   (FF-38 already added the "Already entered" marking in the review table and stopped identical rows in one file
   being dropped; the save step's own duplicate check is still exact date + vendor + amount + category.)
 - **FF-20 Month-end checklist step:** merged into FF-53 (UI days).
@@ -351,6 +325,8 @@ and after each item.
 - [ ] **FF-34 Structural cleanup:** *(Cleanup)* split `views.py` by area once FF-06 tests exist; move hardcoded household values
   (e.g. the $4,000 Jenna expectation) to settings; remove one-off scripts and commands; fix `Income` quirks and the duplicate `CategoryForm` in `views.py`
   (duplicate `rental_unit`, `taxable` override); drop or auto-fill Location.
+- [ ] **FF-67 CIBC joint CSV parser.** *(Feature)* Very low priority: Mike has never imported a CIBC CSV and doesn't plan
+  to (decided 2026-12-24). Split out of FF-19. Needs a sample export if it's ever picked up.
 
 ### Older items still open (from Notion, unconfirmed)
 
@@ -360,6 +336,11 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-39** Set the CRA split by hand on one expense: business / personal / rental, each a percent of the whole
+  expense, beating every rule (`home/allocation.py`). A "CRA split" control in the edit pop-up, the add form and the
+  full edit page shows "Use rule (0/50/50)" or "Set by hand" with the dollar amounts (`home/split_form.py`). The tax
+  summary, CRA drilldown, export and properties page follow it; a hand-set expense gets its own breakdown line.
+  Replaces `rental_business_use_pct` (migration 0049; every Dec 2026 value was 100%, so nothing moved) (`a286037`).
 - 2026-12 **FF-19 (part 1)** Imports save all or nothing: if a row fails, nothing from the file is saved and the page
   says so. A CSV's text is read before its rows: UTF-8 (a byte-order mark no longer hides the first row), then
   Windows-1252, so an accented vendor name no longer stops an import partway (`f23eeec`).

@@ -1140,7 +1140,7 @@ def rental_properties(request):
             "income_total": income_total,
             "expense_total": expense_total,
             "net_total": net_total,
-            "has_allocation_rules": allocation["has_rules"],
+            "has_allocation_rules": allocation["shows_split"],
             "alloc_jenna": alloc_totals["jenna"],
             "alloc_personal": alloc_totals["personal"],
             "alloc_rental": alloc_totals["rental"],
@@ -1556,8 +1556,8 @@ def rental_tax_summary(request, property_id):
           Total expenses (raw)
           Jenna's business / Personal / Rental portions, per the property's
           allocation rules (see home/allocation.py). Properties with no rules
-          stay on the old behaviour: 100% rental unless the expense itself
-          carries a rental_business_use_pct.
+          stay on the old behaviour: 100% rental, unless an expense has its
+          own split set by hand (FF-39).
       - Drilldown link per CRA category
     """
     prop = get_object_or_404(RentalProperty, pk=property_id)
@@ -1662,6 +1662,7 @@ def rental_tax_summary(request, property_id):
         "total_expenses_jenna": totals["jenna"],
         "allocation_rules": allocation["rules"],
         "has_allocation_rules": allocation["has_rules"],
+        "shows_split": allocation["shows_split"],
         "missing_cra_count": missing_cra_count,
         "missing_cra_expenses": missing_cra_expenses,
         "expenses_missing_receipts": expenses_missing_receipts,
@@ -1872,7 +1873,9 @@ def rental_tax_export(request, property_id):
     total_personal = totals["personal"]
     total_jenna = totals["jenna"]
     allocation_rules = allocation["rules"]
-    has_allocation_rules = allocation["has_rules"]
+    has_rule_table = allocation["has_rules"]
+    # The business and personal columns show when the property has rules or an expense has its own split (FF-39).
+    has_allocation_rules = allocation["shows_split"]
 
     expense_qs = (
         Expense.objects
@@ -2158,7 +2161,7 @@ def rental_tax_export(request, property_id):
 
         # Sub-breakdown (e.g. Utilities -> Heat / Hydro / Internet)
         for sub in r["subrows"]:
-            cell = ws.cell(row=row, column=1, value=f"    ↳ {sub['budget_category'].name}")
+            cell = ws.cell(row=row, column=1, value=f"    ↳ {sub['label']}")
             cell.border = thin_border
             cell.font = Font(italic=True)
             for col, val in enumerate(
@@ -2187,7 +2190,7 @@ def rental_tax_export(request, property_id):
     row += 2
 
     # ---- Allocation rules (so the numbers above can be back-calculated) ----
-    if has_allocation_rules:
+    if has_rule_table:
         ws.merge_cells(f"A{row}:I{row}")
         c = ws.cell(row=row, column=1, value="ALLOCATION RULES USED")
         c.font = h2()
@@ -2226,7 +2229,8 @@ def rental_tax_export(request, property_id):
             column=1,
             value=("Formula: business % comes off the top; the remainder is split "
                    "personal/rental. The finest matching rule wins "
-                   "(budget category → CRA category → property default)."),
+                   "(split set by hand on the expense → budget category → CRA category → property default). "
+                   "A split set by hand gives each share as a percent of the whole expense."),
         )
         c.font = Font(italic=True, size=9, color="666666")
         row += 2
@@ -2292,7 +2296,12 @@ def rental_tax_export(request, property_id):
             ]
             if has_allocation_rules:
                 values += [float(exp.jenna_portion), float(exp.personal_portion)]
-            values += [float(exp.rental_portion), exp.notes or ""]
+            note = exp.notes or ""
+            if getattr(exp.allocation_rule, "is_hand_split", False):
+                rule = exp.allocation_rule
+                shares = "/".join(f"{p.normalize():f}" for p in (rule.jenna_pct, rule.personal_pct, rule.rental_pct))
+                note = f"Split set by hand: {shares}. {note}".strip()
+            values += [float(exp.rental_portion), note]
 
             for col, val in enumerate(values, 1):
                 cell = ws.cell(row=row, column=col, value=val)
@@ -2410,7 +2419,8 @@ def rental_tax_category_detail(request, property_id, cra_category_id):
         "year": year,
         "expenses": expenses,
         "cat_totals": cat_totals,
-        "has_allocation_rules": lookup.has_rules,
+        "has_allocation_rules": lookup.has_rules or any(
+            getattr(e.allocation_rule, "is_hand_split", False) for e in expenses),
         "all_categories": all_categories,
         "accounts": accounts,
         "all_rental_units": all_rental_units,

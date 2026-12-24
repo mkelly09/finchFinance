@@ -18,6 +18,7 @@ from django.views.decorators.http import require_http_methods
 
 from . import transfer_splits
 from .forms import MultipleFileInput
+from .split_form import SplitMixin
 from .month_lock import LOCKED_FIELDS, MonthLockedError, locked_close_for
 from .models import (
     BalanceAdjustment, BankAccount, Expense, ExpenseAttachment, Income, RentalUnit, Transfer,
@@ -57,23 +58,22 @@ def _accounts():
     return BankAccount.objects.filter(is_active=True).order_by("name")
 
 
-class ExpensePopupForm(PopupForm):
+class ExpensePopupForm(SplitMixin, PopupForm):
     receipts = MultipleFileField(required=False, label="Receipt")
     wide = ()
-    rental_only = ("cra_category", "rental_business_use_pct")
+    rental_only = ("cra_category",)
 
     class Meta:
         model = Expense
         fields = ["vendor_name", "amount", "category", "date", "bank_account", "withholding_category",
-                  "rental_unit", "cra_category", "rental_business_use_pct", "location", "notes"]
+                  "rental_unit", "cra_category", "location", "notes"]
         labels = {"vendor_name": "Vendor", "bank_account": "Account", "withholding_category": "Pay from bucket",
-                  "rental_unit": "Rental unit", "cra_category": "CRA category",
-                  "rental_business_use_pct": "Business use %", "notes": "Note"}
+                  "rental_unit": "Rental unit", "cra_category": "CRA category", "notes": "Note"}
         widgets = {"date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
                    "notes": forms.TextInput(), "amount": forms.NumberInput(attrs={"step": "0.01"})}
 
     field_order = ["vendor_name", "amount", "category", "date", "bank_account", "withholding_category",
-                   "rental_unit", "receipts", "cra_category", "rental_business_use_pct", "location", "notes"]
+                   "rental_unit", "receipts", "cra_category", *SplitMixin.split_fields, "location", "notes"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -1356,3 +1356,18 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
     .ui-accts-group { padding: 4px 16px; }
     .ui-accts-head .ui-btn { width: 100%; }
 }
+
+/* ----- CRA split (FF-39): parts/split_control.html in the edit pop-up, the add form and the full edit page ----- */
+.ui-split { grid-column: 1 / -1; display: grid; gap: 8px; }
+.ui-split-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui .ui-split-mode { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px;
+    border: 1px solid var(--ui-edge); border-radius: 22px; font-size: 15px; color: var(--ui-ink); cursor: pointer; }
+.ui .ui-split-mode:has(input:checked) { border-color: var(--ui-go); background: var(--ui-go-soft, #e6f2ee); }
+.ui .ui-split .ui-split-mode input { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--ui-go); }
+.ui-split-hand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ui-split-hand[hidden] { display: none; }
+.ui-split-part { display: grid; gap: 2px; font-size: 13px; color: var(--ui-soft); }
+.ui-split-pct { display: flex; align-items: center; gap: 4px; color: var(--ui-ink); font-size: 15px; }
+.ui .ui-split .ui-split-pct input { flex: 1; min-width: 0; }
+.ui-split [data-split-left]:empty { display: none; }
+.ui-split [data-split-left] { color: var(--ui-warn); }

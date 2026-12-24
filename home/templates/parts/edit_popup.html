@@ -16,12 +16,17 @@
 
   <div class="ui-pop-grid">
     {% for field in form %}
+    {% if field.name == "split_mode" %}
+    {% include "parts/split_control.html" %}
+    {% elif field.name in form.split_fields %}{# drawn by split_control.html #}
+    {% else %}
     <label class="ui-pop-field{% if field.name in form.wide %} ui-pop-wide{% endif %}{% if field.name in form.rental_only %} ui-pop-rental{% endif %}"
            data-field="{{ field.name }}">
       {{ field.label }}
       {{ field }}
       {% for e in field.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}
     </label>
+    {% endif %}
     {% endfor %}
   </div>
 

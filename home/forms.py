@@ -1,5 +1,7 @@
 from django import forms
 from django.utils import timezone
+
+from .split_form import SplitMixin
 from .models import (
     Expense,
     ExpenseAttachment,
@@ -239,7 +241,7 @@ class TransactionImportForm(forms.Form):
 
         return cleaned
 
-class ExpenseEditForm(forms.ModelForm):
+class ExpenseEditForm(SplitMixin, forms.ModelForm):
     class Meta:
         model = Expense
         fields = [
@@ -252,7 +254,6 @@ class ExpenseEditForm(forms.ModelForm):
             "bank_account",
             "rental_unit",
             "cra_category",
-            "rental_business_use_pct",
         ]
         widgets = {
             "date": forms.DateInput(attrs={"type": "date", "class": "form-control"}),
@@ -264,7 +265,6 @@ class ExpenseEditForm(forms.ModelForm):
             "bank_account": forms.Select(attrs={"class": "form-select"}),
             "rental_unit": forms.Select(attrs={"class": "form-select"}),
             "cra_category": forms.Select(attrs={"class": "form-select"}),
-            "rental_business_use_pct": forms.NumberInput(attrs={"class": "form-control"}),
         }
 
 class IncomeEditForm(forms.ModelForm):

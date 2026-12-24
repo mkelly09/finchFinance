@@ -62,7 +62,7 @@ class RuleResolutionTests(TestCase):
 
 
 class NoRulesTests(TestCase):
-    """Properties without rules (Arnprior) stay 100% rental, or use the expense's own rental %."""
+    """Properties without rules (Arnprior) stay 100% rental, or use the expense's own split (FF-39)."""
 
     def setUp(self):
         self.prop = make_property()
@@ -75,8 +75,9 @@ class NoRulesTests(TestCase):
     def test_all_rental_by_default(self):
         self.assertEqual(self.split(), (D("0.00"), D("0.00"), D("200.00")))
 
-    def test_expense_rental_pct_is_used(self):
-        self.assertEqual(self.split(rental_business_use_pct=D("40")), (D("0.00"), D("120.00"), D("80.00")))
+    def test_a_split_set_by_hand_is_used(self):
+        self.assertEqual(self.split(split_business_pct=D("0"), split_rental_pct=D("40")),
+                         (D("0.00"), D("120.00"), D("80.00")))
 
 
 class PropertyAllocationTests(TestCase):

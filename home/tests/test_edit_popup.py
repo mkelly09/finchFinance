@@ -100,7 +100,8 @@ class EditTests(TestCase):
         expense = make_expense(40, self.food, bank_account=self.account)
         html = self.client.get(popup("expense", expense)).content.decode()
         for name in ("vendor_name", "amount", "category", "date", "bank_account", "withholding_category",
-                     "rental_unit", "receipts", "cra_category", "rental_business_use_pct", "location", "notes"):
+                     "rental_unit", "receipts", "cra_category", "split_mode", "split_business", "split_personal",
+                     "split_rental", "location", "notes"):
             self.assertIn(f'name="{name}"', html, name)
         self.assertIn("Pay from bucket", html)
         self.assertIn("ui-pop-rental", html)       # CRA category waits for a rental unit

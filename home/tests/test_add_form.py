@@ -126,7 +126,7 @@ class SavingTests(TestCase):
 
     def test_a_mistake_in_a_folded_field_opens_the_fold(self):
         response = self.post("expense", "e", amount="5", vendor_name="X", category=self.groceries.pk,
-                             date="2026-12-01", bank_account=self.chequing.pk, rental_business_use_pct="500")
+                             date="2026-12-01", bank_account=self.chequing.pk, split_business="500")
         self.assertTrue(response.context["add"]["forms"]["expense"].more_filled())
 
 
