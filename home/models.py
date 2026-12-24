@@ -282,9 +282,36 @@ class ImportBatch(models.Model):
         )
 
 
+class Vendor(models.Model):
+    """One business you pay, however the bank spells it (FF-15, home/vendors.py)."""
+    name = models.CharField(max_length=100, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class VendorAlias(models.Model):
+    """A spelling, boiled down by vendors.vendor_key(), that belongs to a vendor."""
+    key = models.CharField(max_length=100, unique=True)
+    vendor = models.ForeignKey(Vendor, on_delete=models.CASCADE, related_name="aliases")
+
+    class Meta:
+        ordering = ["key"]
+
+    def __str__(self):
+        return f"{self.key} -> {self.vendor}"
+
+
 class Expense(models.Model):
     date = models.DateField(default=dt_date.today)
     vendor_name = models.CharField(max_length=100, default="Unknown Vendor")
+    # Set from vendor_name on every save (home/signals.py); the spelling itself is kept as it came
+    vendor = models.ForeignKey(
+        Vendor, on_delete=models.SET_NULL, null=True, blank=True, related_name="expenses")
     category = models.ForeignKey(Category, on_delete=models.PROTECT)
     amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     location = models.CharField(max_length=100, default="Ottawa")

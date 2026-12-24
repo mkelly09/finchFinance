@@ -1083,3 +1083,19 @@ a.ui-month-arrow:hover, .ui-month-name:hover { background: var(--ui-page); }
     .ui-group-bar { flex: 0 0 64px; }
     .ui-group-row .ui-row-amount { min-width: 0; }
 }
+
+/* ----- Vendors page (FF-15) ----- */
+.ui-vendors { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+.ui-vendor-search { width: 100%; margin-top: 6px; }
+.ui-vendor-row { flex-wrap: wrap; }
+.ui-vendor-edit { flex-basis: auto; }
+.ui-vendor-edit summary { list-style: none; min-height: 36px; padding: 0 12px; font-size: 14px; }
+.ui-vendor-edit summary::-webkit-details-marker { display: none; }
+.ui-vendor-edit[open] { flex-basis: 100%; }
+.ui-vendor-edit[open] summary { display: none; }
+.ui-vendor-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.ui-vendor-form label { width: 80px; font-weight: 600; font-size: 14px; }
+.ui-vendor-form input[type=text] { flex: 1; min-width: 200px; }
+@media (max-width: 760px) {
+    .ui-vendor-form label { width: 100%; }
+}
