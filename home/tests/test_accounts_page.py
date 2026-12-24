@@ -68,6 +68,23 @@ class GroupTests(TestCase):
         self.assertNotIn("Jenna (EXT)", shown)
 
 
+class TfsaTests(TestCase):
+    """A TFSA holding savings in buckets is Savings; one with only a contribution bucket stays an investment."""
+
+    def test_where_a_tfsa_goes(self):
+        savings = make_account("TFSA Savings", account_type=BankAccountType.TFSA, is_withholding_account=True)
+        invest = make_account("TFSA", account_type=BankAccountType.TFSA, is_withholding_account=True)
+        make_transfer(43000, to_account=savings, withholding_category=make_bucket(account=savings, name="Wedding"),
+                      day=date(2026, 12, 10))
+        make_transfer(3500, to_account=invest, withholding_category=make_bucket(account=invest, name="TFSA"),
+                      day=date(2026, 12, 10))
+        BankAccount.objects.filter(pk=savings.pk).update(current_balance=D(43000))
+        BankAccount.objects.filter(pk=invest.pk).update(current_balance=D(103000))
+        savings.refresh_from_db()
+        invest.refresh_from_db()
+        self.assertEqual((accounts_page.group_of(savings), accounts_page.group_of(invest)), ("Savings", "Investments"))
+
+
 class MigrationTests(TestCase):
     def test_ext_accounts_are_marked_label_only(self):
         jenna, mine = make_account("Jenna (EXT)"), make_account("Chequing")

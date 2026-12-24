@@ -1,10 +1,10 @@
 """
 The Accounts page (FF-62): every account in three groups with totals, and the total of them all.
 
-Groups follow what net worth counts each account as (home/net_worth.py), so this page's total is Net Worth's liquid
-money plus investments less what's owed on cards:
+The total is the same as Net Worth's liquid money plus investments less what's owed on cards (home/net_worth.py):
   - Everyday: chequing, credit cards and other day-to-day accounts.
-  - Savings: savings accounts, and day-to-day accounts that hold buckets (e.g. Wealthsimple Cash).
+  - Savings: savings accounts, day-to-day accounts that hold buckets (e.g. Wealthsimple Cash), and a TFSA whose
+    money is mostly in buckets (e.g. Wealthsimple TFSA Savings, holding the Wedding bucket).
   - Investments: TFSA and retirement accounts.
 Closed accounts, and accounts that only label transfers (someone else's, like Jenna's), are left out of the groups
 and totals, and listed under "Show them".
@@ -44,12 +44,20 @@ class Group:
 
 def group_of(account):
     what = net_worth.kind(account)
+    if account.account_type == BankAccountType.TFSA and _mostly_buckets(account):
+        return "Savings"
     if what == net_worth.INVESTMENT:
         return "Investments"
     if what == net_worth.LIQUID and (account.account_type == BankAccountType.SAVINGS
                                      or account.is_withholding_account or account.withholding_categories.exists()):
         return "Savings"
     return "Everyday"
+
+
+def _mostly_buckets(account):
+    """Buckets hold at least half the balance: savings kept in a TFSA, not an investment with a contribution bucket."""
+    balance = account.current_balance or ZERO
+    return balance > 0 and account.withholding_categories.exists() and account.withholding_total * 2 >= balance
 
 
 def build(today=None):
@@ -65,7 +73,7 @@ def build(today=None):
         balance = account.current_balance or ZERO
         name = group_of(account)
         row = Row(account, balance)
-        if name == "Savings" and account.withholding_categories.exists():
+        if name == "Savings" and account.withholding_categories.exists():  # what the Buckets page shows
             row.not_in_bucket = account.unallocated_balance
         if name == "Investments":
             row.due = account.last_updated is None or account.last_updated < month_end
