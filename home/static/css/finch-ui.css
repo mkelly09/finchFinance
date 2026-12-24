@@ -1278,3 +1278,40 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
     .ui-acct-form { grid-template-columns: 1fr; }
     .ui-rec .ui-btns { flex-direction: column-reverse; }
 }
+
+/* ----- The short add form on Activity (FF-49): dashboard.html, js/add-form.js ----- */
+.ui-add { padding: 16px 20px; margin-bottom: 12px; display: grid; gap: 12px; }
+.ui-add[hidden] { display: none; }
+.ui-add-types { display: flex; gap: 8px; flex-wrap: wrap; }
+.ui-add-kind { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 8px; }
+.ui-add-kind[hidden] { display: none; }
+.ui-add-line { display: grid; gap: 12px; align-items: start; }
+.ui-add-line-expense { grid-template-columns: 150px 1.6fr 1.3fr 170px 1.3fr auto; }
+.ui-add-line-income { grid-template-columns: 150px 1.6fr 170px 1.3fr auto; }
+.ui-add-line-transfer { grid-template-columns: 150px 1.3fr 1.3fr 170px 1.3fr auto; }
+.ui-add-save { margin-top: 20px; min-height: 44px; }
+.ui-add-money { display: flex; align-items: center; gap: 6px; color: var(--ui-ink); font-size: 18px; }
+.ui-add-money input { margin-top: 3px; -moz-appearance: textfield; appearance: textfield; }
+.ui-add-money input::-webkit-inner-spin-button, .ui-add-money input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.ui-add-hint { margin: 0; font-size: 14px; color: var(--ui-soft); }
+.ui-add-hint:empty { display: none; }
+.ui-add-more summary { list-style: revert; cursor: pointer; color: var(--ui-go); }
+.ui-add-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 8px; }
+.ui-add-extra .ui-add-notes { grid-column: span 2; }
+.ui-add-extra .ui-add-receipts input { padding: 9px; }
+@media (max-width: 1100px) {
+    .ui-add-line-expense, .ui-add-line-transfer { grid-template-columns: 140px 1fr 1fr; }
+    .ui-add-line-income { grid-template-columns: 140px 1fr 1fr; }
+    .ui-add-save { margin-top: 20px; }
+}
+@media (max-width: 600px) {
+    .ui-add { padding: 12px 16px; }
+    .ui-add-line-expense, .ui-add-line-income, .ui-add-line-transfer { grid-template-columns: 1fr 1fr; }
+    .ui-add-amount, .ui-add-vendor_name, .ui-add-category, .ui-add-income_category, .ui-add-from_account,
+    .ui-add-to_account, .ui-add-withholding_category { grid-column: 1 / -1; }
+    .ui-add-money { font-size: 28px; }
+    .ui .ui-add-money input[type=number] { font-size: 28px; min-height: 60px; font-weight: 600; }
+    .ui-add-save { grid-column: 1 / -1; margin-top: 0; width: 100%; }
+    .ui-add-extra { grid-template-columns: 1fr; }
+    .ui-add-extra .ui-add-notes { grid-column: auto; }
+}

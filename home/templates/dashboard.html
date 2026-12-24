@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% load month_picker %}
 {% load finance_filters %}
 {% load form_filters %}
@@ -15,65 +16,6 @@
     margin: 0 auto;
   }
 
-  /* Add Transaction Card */
-  #add-transaction-card {
-    margin-bottom: 32px;
-    border: none;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    overflow: hidden;
-  }
-
-  #add-transaction-card .card-header {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    border: none;
-    padding: 0;
-  }
-
-  #add-transaction-card .nav-tabs {
-    border: none;
-  }
-
-  #add-transaction-card .nav-link {
-    color: rgba(255,255,255,0.7);
-    border: none;
-    padding: 16px 32px;
-    font-weight: 600;
-    font-size: 1.05rem;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-
-  #add-transaction-card .nav-link:hover {
-    color: white;
-    background: rgba(255,255,255,0.1);
-  }
-
-  #add-transaction-card .nav-link.active {
-    color: white;
-    background: rgba(255,255,255,0.15);
-    border-bottom: 3px solid white;
-  }
-
-  #add-transaction-card .card-body {
-    padding: 24px;
-  }
-
-  #add-transaction-card .form-label {
-    margin-bottom: 0.3rem;
-    font-weight: 500;
-    font-size: 0.9rem;
-  }
-
-  #add-transaction-card .mb-3 {
-    margin-bottom: 0.75rem !important;
-  }
-
-
-  .rental-cra-field {
-    display: none;
-  }
-
 </style>
 
 <div class="dashboard-container container mt-4">
@@ -87,423 +29,62 @@
             aria-expanded="{% if show_add %}true{% else %}false{% endif %}">Add</button>
   </div>
 
-  <!-- Add Transaction Card -->
-  <div class="card" id="add-transaction-card"{% if not show_add %} hidden{% endif %}>
-    <div class="card-header">
-      <ul class="nav nav-tabs card-header-tabs" id="transaction-type-tabs">
-        <li class="nav-item">
-          <a class="nav-link active" data-entry-type="expense">💸 Expense</a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" data-entry-type="income">💵 Income</a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link" data-entry-type="transfer">🔄 Transfer</a>
-        </li>
-        {% if screenshot_enabled %}
-        <li class="nav-item">
-          <a class="nav-link" data-entry-type="screenshot">📸 Screenshot</a>
-        </li>
-        {% endif %}
-      </ul>
-    </div>
-    <div class="card-body">
+  <!-- FF-49: the short add form (home/add_form.py, static/js/add-form.js). Design: docs/ui/ff-49-add-form.html -->
+  <section class="ui ui-card ui-add" id="add-transaction-card" aria-label="Add a transaction"{% if not show_add %} hidden{% endif %}>
+    <div class="ui-add-types" role="group" aria-label="What to add">
+      {% for kind, label, form, link in add.kinds %}
+      <button type="button" class="ui-chip{% if add.chosen == kind %} on{% endif %}" data-entry-type="{{ kind }}"
+              aria-pressed="{% if add.chosen == kind %}true{% else %}false{% endif %}">{{ label }}</button>
+      {% endfor %}
       {% if screenshot_enabled %}
-      <div id="screenshot-panel" style="display:none;">
-        {% include "_screenshot_import.html" %}
-      </div>
+      <button type="button" class="ui-chip" data-entry-type="screenshot" aria-pressed="false">Screenshot</button>
       {% endif %}
-      <form method="post" enctype="multipart/form-data" novalidate id="add-transaction-form">
-        {% csrf_token %}
-        <input type="hidden" name="entry_type" id="id_entry_type" value="{{ form.entry_type.value|default:"expense" }}">
-
-        <!-- Shared fields -->
-        <div class="row mb-3">
-          <div class="col-md-3">
-            <label class="form-label">Date</label>
-            {{ form.date|add_class:"form-control" }}
-          </div>
-          <div class="col-md-3 bank-account-field">
-            <label class="form-label">Bank Account</label>
-            {{ form.bank_account|add_class:"form-select" }}
-          </div>
-          <div class="col-md-6 expense-field">
-            <label class="form-label">Vendor</label>
-            {{ form.vendor_name|add_class:"form-control" }}
-          </div>
-          <div class="col-md-6 income-field" style="display:none;">
-            <label class="form-label">Income Source</label>
-            {{ form.source|add_class:"form-select" }}
-          </div>
-          <div class="col-md-6 transfer-field" style="display:none;">
-            <label class="form-label">From Account</label>
-            {{ form.from_account|add_class:"form-select" }}
-          </div>
-        </div>
-
-        <!-- Expense-specific row -->
-        <div class="row mb-3 expense-field">
-          <div class="col-md-4">
-            <label class="form-label">Category</label>
-            {{ form.category|add_class:"form-select" }}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Location</label>
-            {{ form.location|add_class:"form-control" }}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Amount</label>
-            {{ form.amount|add_class:"form-control" }}
-          </div>
-        </div>
-
-        <!-- Income-specific row -->
-        <div class="row mb-3 income-field" style="display:none;">
-          <div class="col-md-4">
-            <label class="form-label">Amount</label>
-            {{ form.amount|add_class:"form-control" }}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label d-block">Taxable</label>
-            {{ form.taxable }}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Rental Unit (optional)</label>
-            {{ form.income_rental_unit|add_class:"form-select" }}
-          </div>
-        </div>
-
-        <!-- Transfer-specific row -->
-        <div class="row mb-3 transfer-field" style="display:none;">
-          <div class="col-md-4">
-            <label class="form-label">To Account</label>
-            {{ form.to_account|add_class:"form-select" }}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Amount</label>
-            {{ form.amount|add_class:"form-control" }}
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Notes</label>
-            {{ form.notes|add_class:"form-control" }}
-          </div>
-        </div>
-
-        <!-- Withholding bucket row -->
-        <div class="row mb-3" id="withholding-bucket-wrapper" style="display:none;">
-          <div class="col-md-6">
-            <label class="form-label">Withholding Bucket</label>
-            {{ form.withholding_category|add_class:"form-select" }}
-          </div>
-        </div>
-
-        <!-- Rental Unit for expenses -->
-        <div class="row mb-3 expense-field">
-          <div class="col-md-6">
-            <label class="form-label">Rental Unit (optional)</label>
-            {{ form.rental_unit|add_class:"form-select" }}
-          </div>
-          <div class="col-md-6 rental-cra-field">
-            <label class="form-label">CRA Rental Category (optional)</label>
-            {{ form.cra_category|add_class:"form-select" }}
-          </div>
-        </div>
-
-        <!-- Notes for expense/income -->
-        <div class="row mb-3 expense-field">
-          <div class="col-md-12">
-            <label class="form-label">Notes</label>
-            {{ form.notes|add_class:"form-control" }}
-          </div>
-        </div>
-        <div class="row mb-3 income-field" style="display:none;">
-          <div class="col-md-12">
-            <label class="form-label">Notes</label>
-            {{ form.notes|add_class:"form-control" }}
-          </div>
-        </div>
-
-        <!-- Withholding toggle for expenses -->
-        <div class="row mb-3 expense-field">
-          <div class="col-md-6">
-            <div class="form-check">
-              {{ form.apply_to_withholding|add_class:"form-check-input" }}
-              <label class="form-check-label" for="{{ form.apply_to_withholding.id_for_label }}">
-                Funded from withholding bucket
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <!-- Receipt upload (expenses only) -->
-        <div class="row mb-3 expense-field">
-          <div class="col-12">
-            <label class="form-label">Receipt (optional)</label>
-            <input type="file" name="receipt" class="form-control"
-                   accept="image/*,.pdf">
-          </div>
-        </div>
-
-        <div class="text-end">
-          <button type="submit" class="btn btn-success btn-lg">Add Transaction</button>
-        </div>
-      </form>
     </div>
-  </div>
+    {% if screenshot_enabled %}
+    <div id="screenshot-panel" hidden>{% include "_screenshot_import.html" %}</div>
+    {% endif %}
+    <form method="post" enctype="multipart/form-data" novalidate id="add-transaction-form">
+      {% csrf_token %}
+      <input type="hidden" name="month" value="{{ selected_month }}">
+      <input type="hidden" name="entry_type" value="{{ add.chosen }}" data-add-type>
+      {% for kind, label, form, link in add.kinds %}
+      <fieldset class="ui-add-kind" data-add-kind="{{ kind }}"{% if kind != add.chosen %} hidden disabled{% endif %}>
+        <legend class="visually-hidden">{{ label }}</legend>
+        {% if form.non_field_errors %}<div class="ui-pop-error">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+        <div class="ui-add-line ui-add-line-{{ kind }}">
+          {% for field in form.main %}
+          <label class="ui-pop-field ui-add-{{ field.name }}">{{ field.label }}
+            {% if field.name == "amount" %}<span class="ui-add-money"><span aria-hidden="true">$</span>{{ field }}</span>{% else %}{{ field }}{% endif %}
+            {% for e in field.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}
+          </label>
+          {% endfor %}
+          <button class="ui-btn ui-btn-go ui-add-save">Save</button>
+        </div>
+        {% if kind == "expense" %}<p class="ui-add-hint" data-add-hint aria-live="polite"></p>{% endif %}
+        <details class="ui-add-more"{% if form.more_filled %} open{% endif %} data-add-more>
+          <summary class="ui-tx-link">{{ link }}</summary>
+          <div class="ui-add-extra">
+            {% for field in form.more %}
+            <label class="ui-pop-field ui-add-{{ field.name }}{% if field.name in form.rental_only %} ui-pop-rental{% endif %}">{{ field.label }}
+              {{ field }}
+              {% for e in field.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}
+            </label>
+            {% endfor %}
+          </div>
+        </details>
+      </fieldset>
+      {% endfor %}
+    </form>
+    <datalist id="add-vendors">{% for key, v in add_vendors.items %}<option value="{{ v.0 }}">{% endfor %}</datalist>
+  </section>
 
   <!-- FF-50: one list of expenses, income and transfers, with search and filters -->
   {% include "parts/transaction_list.html" %}
 
 </div>
 
-<script>
-  // FF-50: Add opens the add form above the list
-  document.querySelector("[data-add-toggle]").addEventListener("click", function () {
-    const card = document.getElementById("add-transaction-card");
-    card.hidden = !card.hidden;
-    this.setAttribute("aria-expanded", String(!card.hidden));
-    if (!card.hidden) { const first = card.querySelector("input:not([type=hidden]), select"); if (first) first.focus(); }
-  });
-</script>
-
-
-{{ ""|json_script:"dummy" }}
+{{ add_vendors|json_script:"add-vendor-categories" }}
 {{ income_source_default_unit_map|json_script:"income-source-default-unit-map" }}
-{{ income_source_taxable_map|json_script:"income-source-taxable-map" }}
-
-<script>
-  const mapEl = document.getElementById("income-source-default-unit-map");
-  const incomeSourceToDefaultUnit = mapEl ? JSON.parse(mapEl.textContent) : {};
-
-  const taxableMapEl = document.getElementById("income-source-taxable-map");
-  const incomeSourceToTaxable = taxableMapEl ? JSON.parse(taxableMapEl.textContent) : {};
-
-  function toggleFields() {
-    const entryTypeEl = document.getElementById("id_entry_type");
-    if (!entryTypeEl) return;
-    const entryType = entryTypeEl.value;
-
-    // Helper function to show/hide and enable/disable fields
-    function setFieldsVisibility(selector, isVisible) {
-      document.querySelectorAll(selector).forEach(el => {
-        el.style.display = isVisible ? "block" : "none";
-        // Disable all form inputs within hidden sections to prevent submission
-        el.querySelectorAll("input, select, textarea").forEach(input => {
-          input.disabled = !isVisible;
-        });
-      });
-    }
-
-    setFieldsVisibility(".expense-field", entryType === "expense");
-    setFieldsVisibility(".income-field", entryType === "income");
-    setFieldsVisibility(".transfer-field", entryType === "transfer");
-
-    // Bank account: show for income/expense, hide for transfer
-    document.querySelectorAll(".bank-account-field").forEach(el => {
-      const isVisible = entryType !== "transfer";
-      el.style.display = isVisible ? "block" : "none";
-      el.querySelectorAll("input, select, textarea").forEach(input => {
-        input.disabled = !isVisible;
-      });
-    });
-
-    updateBucketVisibility();
-    updateRentalExtrasVisibility();
-  }
-
-  function updateBucketVisibility() {
-    const wrapper = document.getElementById("withholding-bucket-wrapper");
-    const entryTypeEl = document.getElementById("id_entry_type");
-    const fundedCheckbox = document.getElementById("id_apply_to_withholding");
-    if (!wrapper || !entryTypeEl) return;
-
-    const entryType = entryTypeEl.value;
-
-    if (entryType === "expense") {
-      if (fundedCheckbox && fundedCheckbox.checked) {
-        wrapper.style.display = "block";
-      } else {
-        wrapper.style.display = "none";
-      }
-    } else if (entryType === "transfer") {
-      wrapper.style.display = "block";
-    } else {
-      wrapper.style.display = "none";
-    }
-  }
-
-  function updateRentalExtrasVisibility() {
-    const entryTypeEl = document.getElementById("id_entry_type");
-    const entryType = entryTypeEl ? entryTypeEl.value : "expense";
-
-    const rentalUnit = document.getElementById("id_rental_unit");
-    const hasRental = rentalUnit && rentalUnit.value;
-
-    // Show CRA category field only when rental unit is selected for expenses
-    document.querySelectorAll(".rental-cra-field").forEach(el => {
-      if (entryType === "expense" && hasRental) {
-        el.style.display = "block";
-      } else {
-        el.style.display = "none";
-      }
-    });
-  }
-
-  function autoSelectRentalUnitFromCategory() {
-    const categoryEl = document.getElementById("id_category");
-    const rentalUnitEl = document.getElementById("id_rental_unit");
-
-    if (!categoryEl || !rentalUnitEl) return;
-
-    const categoryText = categoryEl.options[categoryEl.selectedIndex]?.text || "";
-
-    // Check if category contains "Arnprior" or "Foxview"
-    if (categoryText.includes("Arnprior")) {
-      // Find and select "Arnprior - Shared/Common" or "Arnprior — Shared/Common"
-      for (let i = 0; i < rentalUnitEl.options.length; i++) {
-        const optionText = rentalUnitEl.options[i].text;
-        if (optionText.includes("Arnprior") && optionText.includes("Shared/Common")) {
-          rentalUnitEl.value = rentalUnitEl.options[i].value;
-          updateRentalExtrasVisibility(); // Show CRA category field
-          break;
-        }
-      }
-    } else if (categoryText.includes("Foxview")) {
-      // Find and select "Foxview - Shared/Common" or "Foxview — Shared/Common"
-      for (let i = 0; i < rentalUnitEl.options.length; i++) {
-        const optionText = rentalUnitEl.options[i].text;
-        if (optionText.includes("Foxview") && optionText.includes("Shared/Common")) {
-          rentalUnitEl.value = rentalUnitEl.options[i].value;
-          updateRentalExtrasVisibility(); // Show CRA category field
-          break;
-        }
-      }
-    }
-  }
-
-  function syncIncomeRentalUnitFromSource() {
-    const sourceEl = document.getElementById("id_source");
-    const unitEl = document.getElementById("id_income_rental_unit");
-    const taxableEl = document.getElementById("id_taxable");
-    if (!sourceEl || !unitEl) return;
-
-    const sourceId = String(sourceEl.value || "");
-    const defaultUnitId = incomeSourceToDefaultUnit[sourceId];
-
-    if (defaultUnitId) {
-      unitEl.value = String(defaultUnitId);
-    }
-
-    // Auto-set taxable checkbox based on income source
-    if (taxableEl && sourceId && incomeSourceToTaxable.hasOwnProperty(sourceId)) {
-      taxableEl.checked = incomeSourceToTaxable[sourceId];
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", function () {
-    const entryTypeEl = document.getElementById("id_entry_type");
-
-    // Tabs
-    const tabs = document.querySelectorAll("#transaction-type-tabs .nav-link");
-    tabs.forEach(tab => {
-      tab.addEventListener("click", function () {
-        const type = this.getAttribute("data-entry-type");
-        tabs.forEach(t => t.classList.remove("active"));
-        this.classList.add("active");
-
-        // The Screenshot tab swaps the add form for the screenshot import panel.
-        const addForm = document.getElementById("add-transaction-form");
-        const shotPanel = document.getElementById("screenshot-panel");
-        const isShot = type === "screenshot";
-        if (addForm) addForm.style.display = isShot ? "none" : "";
-        if (shotPanel) shotPanel.style.display = isShot ? "" : "none";
-        if (isShot) {
-          const zone = shotPanel && shotPanel.querySelector(".shot-zone");
-          if (zone) zone.focus();
-          return;
-        }
-
-        if (entryTypeEl) {
-          entryTypeEl.value = type;
-        }
-        toggleFields();
-      });
-    });
-
-    // Initial entry type default
-    if (entryTypeEl && !entryTypeEl.value) {
-      entryTypeEl.value = "expense";
-    }
-
-    // "Funded from bucket" checkbox
-    const fundedCheckbox = document.getElementById("id_apply_to_withholding");
-    if (fundedCheckbox) {
-      fundedCheckbox.addEventListener("change", updateBucketVisibility);
-    }
-
-    // Rental unit → CRA / rental%
-    const rentalUnit = document.getElementById("id_rental_unit");
-    if (rentalUnit) {
-      rentalUnit.addEventListener("change", updateRentalExtrasVisibility);
-    }
-
-    // Category → auto-select rental unit
-    const categoryEl = document.getElementById("id_category");
-    if (categoryEl) {
-      categoryEl.addEventListener("change", autoSelectRentalUnitFromCategory);
-    }
-
-    // Add Transaction income source listener
-    const addIncomeSourceEl = document.getElementById("id_source");
-    if (addIncomeSourceEl) {
-      addIncomeSourceEl.addEventListener("change", syncIncomeRentalUnitFromSource);
-      syncIncomeRentalUnitFromSource();
-    }
-
-    // Initial field visibility
-    toggleFields();
-    updateBucketVisibility();
-    updateRentalExtrasVisibility();
-
-    // ── Highlight and scroll to a newly-added transaction ──
-    const params = new URLSearchParams(window.location.search);
-    const addedId   = params.get("added");
-    const addedType = params.get("added_type");
-
-    if (addedId && addedType) {
-      const row = document.querySelector(
-        `[data-transaction-id="${addedId}"][data-transaction-type="${addedType}"]`
-      );
-      if (row) {
-        row.classList.add("just-added");
-        setTimeout(() => row.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
-      }
-
-      // Show a success banner near the form
-      const banner = document.createElement("div");
-      banner.className = "alert alert-success alert-dismissible fade show mb-3";
-      banner.setAttribute("role", "alert");
-      const typeLabel = addedType.charAt(0).toUpperCase() + addedType.slice(1);
-      banner.innerHTML = `
-        <strong>${typeLabel} added!</strong> It's highlighted in the list below.
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-      `;
-      const addCard = document.getElementById("add-transaction-card");
-      if (addCard) addCard.after(banner);
-
-      // Switch to the correct tab in the add-transaction form
-      const tabs = document.querySelectorAll("#transaction-type-tabs .nav-link");
-      tabs.forEach(t => {
-        const isTarget = t.getAttribute("data-entry-type") === addedType;
-        t.classList.toggle("active", isTarget);
-      });
-      if (entryTypeEl) entryTypeEl.value = addedType;
-      toggleFields();
-      updateBucketVisibility();
-      updateRentalExtrasVisibility();
-    }
-  });
-
-</script>
+<script src="{% static 'js/add-form.js' %}"></script>
 
 {% endblock %}
