@@ -253,7 +253,7 @@
           {% endif %}
 
           <!-- Retirement Savings -->
-          <h6 class="mb-3">🏦 Retirement Savings (RRSP): {{ retirement_assets|money }}</h6>
+          <h6 class="mb-3">🏦 Investments (TFSA, RRSP): {{ retirement_assets|money }}</h6>
           {% if retirement_accounts %}
           <table class="detail-table mb-4">
             <thead>
@@ -272,13 +272,13 @@
               </tr>
               {% endfor %}
               <tr class="total-row">
-                <td colspan="2">Total Retirement Savings</td>
+                <td colspan="2">Total Investments</td>
                 <td class="text-end">{{ retirement_assets|money }}</td>
               </tr>
             </tbody>
           </table>
           {% else %}
-          <p class="text-muted mb-4">No retirement accounts</p>
+          <p class="text-muted mb-4">No investment accounts</p>
           {% endif %}
 
           <!-- Property Assets -->
@@ -302,7 +302,10 @@
                   <br><small class="text-muted">{{ property.notes|truncatewords:10 }}</small>
                   {% endif %}
                 </td>
-                <td class="text-end">{{ property.market_value|money }}</td>
+                <td class="text-end">
+                  {{ property.market_value|money }}
+                  <br><small class="text-muted">{% if property.valued_on %}valued {{ property.valued_on|month }}{% else %}no valuation date{% endif %}</small>
+                </td>
                 <td class="text-end text-danger">{{ property.mortgage_balance|money }}</td>
                 <td class="text-end"><strong>{{ property.equity|money }}</strong></td>
               </tr>
@@ -335,7 +338,7 @@
               <span style="color: #36a2eb;">●</span> Liquid: {{ liquid_percent|floatformat:1 }}%
             </div>
             <div class="mb-2">
-              <span style="color: #ff6384;">●</span> Retirement: {{ retirement_percent|floatformat:1 }}%
+              <span style="color: #ff6384;">●</span> Investments: {{ retirement_percent|floatformat:1 }}%
             </div>
             <div>
               <span style="color: #ffce56;">●</span> Real Estate: {{ property_percent|floatformat:1 }}%
@@ -372,14 +375,6 @@
       </div>
     </div>
   </div>
-
-  {% for p in properties_needing_valuation %}
-  <div class="alert alert-warning">
-    🏠 <strong>{{ p.name }}</strong>'s market value
-    {% if p.last_valued_date %}was last updated {{ p.last_valued_date|month }}{% else %}has no valuation date{% endif %}.
-    <a href="{% url 'rental_property_detail' p.id %}">Update it</a> to keep your equity accurate.
-  </div>
-  {% endfor %}
 
   <!-- Net Worth Over Time -->
   {% if historical_data %}
@@ -472,6 +467,7 @@
             <div class="col">
               <div class="metric-label">Market Value</div>
               <div style="font-weight:700;">{{ pc.current_market_value|default:0|money0 }}</div>
+              <div class="small text-muted">{% if pc.valued_on %}valued {{ pc.valued_on|month }}{% else %}no valuation date{% endif %}</div>
             </div>
             <div class="col">
               <div class="metric-label">Mortgage</div>
@@ -524,7 +520,7 @@
     new Chart(allocationCtx, {
       type: 'doughnut',
       data: {
-        labels: ['Liquid Assets', 'Retirement Savings', 'Real Estate'],
+        labels: ['Liquid Assets', 'Investments', 'Real Estate'],
         datasets: [{
           data: [
             {{ liquid_assets|default:0 }},

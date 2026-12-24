@@ -613,8 +613,9 @@
     <h3 class="mb-4">Account Balances: {{ month_display }}</h3>
 
     <div class="alert alert-info mb-4">
-      <strong>💰 Current account balances</strong>
-      <p class="mb-0 mt-2">These balances will be saved as historical snapshots.</p>
+      <strong>💰 Account balances on {{ month_last_day|day }}</strong>
+      <p class="mb-0 mt-2">These balances will be saved as historical snapshots. Accounts that track their balance
+        leave out anything recorded after the month ended; the others show the balance as you last typed it in.</p>
     </div>
 
     <!-- Regular Accounts (Liquid Assets) -->
@@ -636,7 +637,7 @@
 
     <!-- Retirement Accounts (RRSP, etc.) -->
     {% if retirement_accounts %}
-    <h5 class="mb-3">🏦 Retirement Savings (RRSP)</h5>
+    <h5 class="mb-3">🏦 Investments (TFSA, RRSP)</h5>
     {% if prev_close_month %}
     <div class="alert alert-success mb-3">
       <strong>Month-over-Month Change:</strong>
@@ -659,9 +660,21 @@
         </tr>
       {% endfor %}
       <tr style="border-top: 3px solid #000;">
-        <td><strong>Total Retirement Savings</strong></td>
+        <td><strong>Total Investments</strong></td>
         <td class="text-end"><strong>{{ total_retirement_balance|money }}</strong></td>
       </tr>
+    </table>
+    {% endif %}
+
+    {% if card_accounts %}
+    <h5 class="mb-3">💳 Credit cards</h5>
+    <table class="account-snapshot-table mb-4">
+      {% for account in card_accounts %}
+        <tr>
+          <td>{{ account.name }}</td>
+          <td class="text-end">{{ account.balance|money }}</td>
+        </tr>
+      {% endfor %}
     </table>
     {% endif %}
 
@@ -686,13 +699,6 @@
       <p class="mb-0 mt-2">Each property counts its full market value as an asset and its
         mortgage as a liability; equity is the difference. Total net worth = assets − liabilities.</p>
     </div>
-
-    {% for r in property_rows %}{% if r.property.needs_valuation %}
-    <div class="alert alert-warning">
-      🏠 <strong>{{ r.name }}</strong>'s market value is over a year old or has no date.
-      <a href="{% url 'rental_property_detail' r.property.id %}">Update it</a> before closing.
-    </div>
-    {% endif %}{% endfor %}
 
     {% if property_rows %}
     <h5 class="mb-2">🏠 Properties</h5>

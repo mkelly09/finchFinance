@@ -63,9 +63,9 @@ builds on wrong or missing data. The others save rework but can slip.
 | Step | Do these first, one PR each, in this order | Then the UI day, in this order |
 |---|---|---|
 | 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
-| 2 | ~~FF-35~~ (done), FF-37, FF-12, FF-15 | **Day 2, Transactions and accounts:** FF-54, FF-50, FF-55, FF-49, FF-62 |
+| 2 | ~~FF-35~~, ~~FF-37~~ (done), FF-12, FF-15 | **Day 2, Transactions and accounts:** FF-54, FF-50, FF-55, FF-49, FF-62 |
 | 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
-| 4 | **FF-36**, and **FF-15** and **FF-37** if they slipped | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
+| 4 | **FF-36**, and **FF-15** if it slipped | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
 
 Why each one comes first:
@@ -75,7 +75,7 @@ Why each one comes first:
   the new Wealthsimple accounts.
 - **FF-41 before FF-42.** It puts the month's totals in one function. Home, the close and FF-21 then read the same one.
 - **FF-35 before FF-55** (done). Reconcile compares the app's balance with the bank's, so that balance has to be right.
-- **FF-37 before FF-12.** Both change what counts as Liquid. FF-12 then gives the Visa a balance for FF-55 and FF-62.
+- **FF-37 before FF-12** (done). Both change what counts as Liquid. FF-12 then gives the Visa a balance for FF-55 and FF-62.
 - **FF-15 before Day 2** if possible, since FF-49 and FF-48 look up a vendor's past category. It is required for FF-59 and FF-60.
 - **FF-39 after FF-54, not before.** It adds fields to the edit pop-up. There are four copies of that pop-up today and one
   after FF-54. Finish FF-39 and FF-60 before tax time, even if other items move.
@@ -122,9 +122,8 @@ Why each one comes first:
   keeping the split.
 - [ ] **FF-12 Track the TD Visa as a credit card.** *(Feature)* Account type Credit card, balance tracking on, card payments
   (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
-  *Watch out:* net worth (live and month-end close) puts every non-retirement account in Liquid, credit cards included,
-  and then counts card debt again as a liability. Leave credit cards out of Liquid so the card isn't counted twice.
-  Do it after FF-37, which makes one function decide what is Liquid.
+  Net worth already leaves credit cards out of Liquid and counts their debt once (FF-37, `home/net_worth.py`), so the
+  card's balance shows up there as soon as it's tracked.
 - [ ] **FF-15 Vendor aliases (fix vendor spellings).** *(Feature)* Vendor table with aliases so "NOTION LABS",
   "NOTION AWTTHJW" and "Notion" are one vendor; normalise on import and add; one-time merge of existing names (Notion).
   *Do it before FF-59 and FF-60,* which group by vendor, and if possible before FF-49 and FF-48, which look up a vendor's
@@ -153,12 +152,6 @@ Why each one comes first:
   *Re-check the scope after UI Day 3:* FF-42 (left over) and FF-44 (bucket funding) will already cover parts 3 and 4. What's
   still missing is chequing cash now, next month's early bills and the gap to the buffer, which may fit as one more card
   on Home instead of a page.
-- [ ] **FF-37 Net worth page says the same thing everywhere.** *(Bug)* The live section counts the TFSA as Liquid, the history
-  table counts it as Investments (same label, $103K apart); pick one meaning. Show a "valued <date>" label next to each
-  property's market value (Mike revalues roughly every 5 years) and remove the FF-11 "over a year old" revaluation
-  prompt. Use one function for what counts as Liquid (four places decide it today). Record account balances in the
-  month-end close as of month-end, not on the day the close is run (closes
-  happen up to two weeks into the next month). (Asset allocation after mortgages as well as full value is now in FF-58.)
 - [ ] **FF-27 Net worth explained** *(Insight)* (moved up from Later)**:** each month's change split into cash saved, investment
   contributions, market return, mortgage principal and property value (e.g. Nov 2026: +$16,001 = +$7,983 cash,
   +$4,500 investments, +$3,518 principal). One investment-update form at month end, since the RRSP/TFSA balances only
@@ -330,7 +323,7 @@ and after each item.
   *Done when:* no template sets graph colours, fonts or pop-ups of its own, and every graph shows the same figures as
   before. Mike's request, with idea 14. *Design:* `docs/ui/ff-58-net-worth.html` (hover the graphs) and `.png`.
 
-- [ ] **FF-58 Net worth page: the number, the trend, and why.** *(UI)* Medium. **Needs FF-36 and FF-37 first**, which fix the figures it
+- [ ] **FF-58 Net worth page: the number, the trend, and why.** *(UI)* Medium. **Needs FF-36 first** (FF-37 is done), which fixes the figures it
   shows, and FF-57 for the graphs. Rebuild `net_worth_tracker.html` in this order:
   *Top:* net worth at the last month-end, the change that month and over six months, and today's live total in small
   text. One switch, 6 months / 1 year / All, sets the range of every graph over time.
@@ -446,6 +439,10 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-37** Net worth says the same thing everywhere: `home/net_worth.py` decides what is Liquid for the live
+  page and the close (TFSA is Investments, as the history already had it; card debt is a liability only). The close
+  records balances as of the month's last day. Properties show "valued <month>"; the revaluation prompt is gone
+  (`3762d66`).
 - 2026-12 **FF-35** Account ledger agrees with the live balance: the running balance on `/accounts/<id>/` works back
   from the account's live balance (`home/account_ledger.py`), so the newest row matches it and each month's end is the
   next month's start. Ending Balance is the newest row's; split transfers are listed once, as their parts; untracked

@@ -717,13 +717,6 @@ class RentalProperty(models.Model):
         )
 
     @property
-    def needs_valuation(self):
-        """True if the market value is missing or more than a year old."""
-        if self.estimated_value is None or self.last_valued_date is None:
-            return True
-        return dt_date.today() - self.last_valued_date > timedelta(days=365)
-
-    @property
     def equity(self):
         """
         Property equity = estimated_value - total_mortgage_balance, if both are known.

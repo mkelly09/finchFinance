@@ -1,6 +1,6 @@
 """Property equity and month-end property snapshots (FF-11)."""
 import io
-from datetime import date, timedelta
+from datetime import date
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -60,13 +60,6 @@ class PropertyEquityTests(TestCase):
         cabin = RentalProperty.objects.create(name="Cabin")
         self.assertEqual(cabin.mortgage_balance_as_of(date(2026, 3, 31)), 0)
 
-    def test_needs_valuation(self):
-        for days, expected in ((365, False), (366, True)):
-            self.loft.last_valued_date = date.today() - timedelta(days=days)
-            self.assertEqual(self.loft.needs_valuation, expected)
-        self.loft.last_valued_date = None
-        self.assertTrue(self.loft.needs_valuation)
-
     def test_preview_saves_nothing(self):
         self.close(3)
         self.backfill()
@@ -98,7 +91,7 @@ class PropertyEquityTests(TestCase):
             set(PropertyValueSnapshot.objects.filter(property=self.loft)
                 .values_list("market_value", flat=True)), {500000})
 
-    def test_pages_use_month_end_and_prompt_for_old_valuations(self):
+    def test_pages_use_month_end_and_show_the_valuation_date(self):
         self.client.force_login(get_user_model().objects.create_user("tester"))
         self.close(3)
         self.backfill("--apply")
@@ -107,10 +100,10 @@ class PropertyEquityTests(TestCase):
         response = self.client.get("/month-end-close/?step=4&month=2026-02")
         self.assertEqual([(r["name"], r["equity"]) for r in response.context["property_rows"]],
                          [("Loft", 200000)])
-        self.assertContains(response, "before closing")
+        self.assertNotContains(response, "before closing")  # FF-37: no revaluation prompt
 
         response = self.client.get("/net-worth/")
-        self.assertContains(response, "was last updated January 2020")
+        self.assertContains(response, "valued January 2020")
         loft = next(p for p in response.context["property_charts"] if p["name"] == "Loft")
         self.assertIn(201000.0, loft["equity_series"])
         self.assertEqual(response.context["total_property_equity"], 500000 - 298000 + 300000)
