@@ -160,6 +160,12 @@ Why each one comes first:
 - [ ] **FF-21 Real savings figure.** *(Insight)* Dashboard + close show income minus true spending (excluding mortgage
   principal and bucket-funded bills), $ and %, 12-month trend. The current net savings was negative 8 of 11 months.
 
+- [ ] **FF-66 Filter by vendor.** *(Feature)* Small. A Vendor option under More filters on the transaction list (FF-50),
+  matching every spelling joined to that vendor (FF-15), shown as a removable tag and kept in saved views. Each vendor on
+  /vendors/ links to Activity filtered to it. Search already finds vendors by name, so this adds exact matching (a
+  search for "Shell" also finds "Shellfish Bar") and the link. *Done when:* tests cover joined spellings, the tag, a
+  saved view and the link.
+
 ### UI days: the look and feel
 
 Screen changes picked from the December 2026 UI review. Mike plans to do them together, so they sit outside the Now, Next,
