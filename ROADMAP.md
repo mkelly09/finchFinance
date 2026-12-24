@@ -33,6 +33,7 @@ and a few management commands.
 |---|---|---|
 | Budget dashboard | Category targets vs spending, progress bars, withholding bucket balances, monthly health card | `/` (`category_progress`) |
 | Activity | Add/edit/delete expenses, income, transfers, balance adjustments; receipt uploads; redirect back with prefilled form + highlighted row | `/activity/` (`dashboard`) and `*/edit/` routes |
+| Edit pop-up | One pop-up edits or deletes any expense, income, transfer (with split) or balance adjustment from any list | `/edit/<kind>/<id>/` (`home/edit_popup.py`) |
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
 | Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename | `/vendors/` |
 | Accounts | Bank/credit accounts, balance history, manual balance adjustments | `/bank-accounts/`, `/accounts/<id>/` |
@@ -64,7 +65,7 @@ builds on wrong or missing data. The others save rework but can slip.
 | Step | Do these first, one PR each, in this order | Then the UI day, in this order |
 |---|---|---|
 | 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
-| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** FF-54, FF-50, FF-55, FF-49, FF-62 |
+| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, FF-50, FF-55, FF-49, FF-62 |
 | 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
@@ -176,19 +177,6 @@ and after each item.
 
 **Day 2: Transactions and accounts**
 
-- [ ] **FF-54 One edit pop-up on every page.** *(UI)* Medium. Editing differs by page today: Activity, category, bucket and
-  rental tax pages each carry their own copy of the pop-up, with different fields, and account pages send you to a
-  separate page. Make one shared pop-up with a version for expense, income and transfer, used everywhere a transaction is
-  listed. Hovering highlights the row and shows "Edit"; a click anywhere on the row, or Enter, opens it.
-  *Fields:* everything the separate edit pages have, so expenses get receipts and bucket too, and transfers keep Split.
-  CRA category shows once a rental unit is chosen. Balance adjustments open in the same style.
-  *How:* load the form from the server when it opens, rather than passing every value through `onclick`, and save through
-  the existing edit forms so checks stay in one place. After saving, stay on the same page, filters and scroll position,
-  and update the row and totals. The old edit addresses keep working as plain pages.
-  *Watch out:* in a closed month only the note and receipt can change; the pop-up says so and locks the rest. Delete asks
-  first. *Done when:* the copied pop-ups are gone, and tests cover each type from each page, an error shown inside the
-  pop-up, a split transfer and a closed month. Mike's request, with idea 13. *Do it before FF-50.*
-  *Design:* `docs/ui/ff-54-edit-popup.html` and `.png`.
 - [ ] **FF-50 One transaction list with search and filters.** *(UI)* Large; the biggest item here. Includes FF-31. Expenses, income
   and transfers sit in three separate tables on Activity (`dashboard.html`), and there is no search. Replace them with one
   list grouped by day, newest first: name, category, account, amount. Clicking a row opens FF-54's
@@ -432,6 +420,10 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-54** One edit pop-up on every page: rows on Activity, category, income source, bucket, rental tax and
+  account pages open the same pop-up (`home/edit_popup.py`, `static/js/edit-popup.js`, at `/edit/<kind>/<id>/`).
+  Expenses get bucket and receipts, transfers keep Split (`home/transfer_splits.py`), closed months lock the money
+  fields. The four copied pop-ups and their handlers are gone; the old edit pages still work (`32c1c6e`).
 - 2026-12 **FF-15** One name per vendor: every expense points at a `Vendor` (its spelling is kept), matched by a key
   that ignores case, store numbers and order codes (`home/vendors.py`). Migration 0045 fills them in and joins Notion;
   the Vendors page joins or renames the rest (`83b9b32`).
