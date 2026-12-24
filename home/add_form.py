@@ -33,8 +33,7 @@ MORE = {
     "income": ["rental_unit", "taxable", "notes"],
     "transfer": ["notes", "description"],
 }
-MORE_LINK = {"expense": "Note, receipt, rental, bucket, location", "income": "Rental unit, taxable, note",
-             "transfer": "Note, description"}
+MORE_LINK = "More"   # the fold's link, for every type
 # Values that don't count as "filled in" when deciding whether the fold opens by itself
 QUIET = {"location": "Ottawa", "taxable": ""}
 
@@ -186,7 +185,7 @@ def handle(request, month):
             if chosen == "expense":
                 for f in form.cleaned_data.get("receipts") or []:
                     ExpenseAttachment.objects.create(expense=saved, file=f, original_name=f.name or "")
-    kinds = [(kind, kind.capitalize(), out[kind], MORE_LINK[kind]) for kind in TYPES]
+    kinds = [(kind, kind.capitalize(), out[kind], MORE_LINK) for kind in TYPES]
     return {"forms": out, "kinds": kinds, "chosen": chosen}, saved
 
 

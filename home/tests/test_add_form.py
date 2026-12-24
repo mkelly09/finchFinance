@@ -154,3 +154,11 @@ class FormStartTests(TestCase):
         self.assertEqual(page.count('name="e-amount"') + page.count('name="i-amount"') + page.count('name="t-amount"'), 3)
         self.assertIn('data-add-kind="income" hidden disabled', page)
         self.assertIn('data-add-kind="transfer" hidden disabled', page)
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class FoldLinkTests(TestCase):
+    def test_the_fold_is_called_more(self):
+        log_in(self.client)
+        page = self.client.get(reverse("dashboard") + "?month=2026-12").content.decode()
+        self.assertEqual(page.count('<summary class="ui-tx-link">More</summary>'), 3)
