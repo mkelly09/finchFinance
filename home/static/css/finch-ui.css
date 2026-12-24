@@ -1315,3 +1315,44 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
     .ui-add-extra { grid-template-columns: 1fr; }
     .ui-add-extra .ui-add-notes { grid-column: auto; }
 }
+
+/* ----- The Accounts page (FF-62): bank_accounts.html, parts/account_row.html, parts/account_form.html ----- */
+.ui-accts { display: grid; gap: 12px; max-width: 1100px; }
+.ui-accts-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ui-accts-head .ui-page-title { margin: 0; }
+.ui-accts-head .ui-big { font-size: 44px; letter-spacing: -1px; }
+.ui-accts-group { padding: 8px 20px 4px; }
+.ui-accts-ghead, .ui-acc-row { display: grid; grid-template-columns: 1fr auto 44px; gap: 12px; align-items: center; }
+.ui-accts-ghead { min-height: 52px; font-size: 18px; font-variant-numeric: tabular-nums; }
+.ui-accts-ghead h2 { font-size: 18px; font-weight: 600; margin: 0; }
+.ui-acc-row { border-top: 1px solid var(--ui-line); min-height: 60px; padding: 6px 0; }
+.ui-acc-name { display: grid; color: var(--ui-ink) !important; text-decoration: none; min-height: 44px; align-content: center; }
+.ui-acc-name:hover b { text-decoration: underline; }
+.ui-acc-name b { font-weight: 600; }
+.ui-acc-name small { color: var(--ui-soft); font-size: 14px; }
+.ui-acc-name small.ui-warn { color: var(--ui-warn); }
+.ui-acc-amt { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.ui-acc-menu { position: relative; }
+.ui-acc-menu summary { list-style: none; cursor: pointer; min-width: 44px; min-height: 44px; display: grid;
+    place-items: center; color: var(--ui-soft); border-radius: 8px; font-size: 18px; }
+.ui-acc-menu summary::-webkit-details-marker { display: none; }
+.ui-acc-menu summary:hover { background: var(--ui-page); }
+.ui-acc-pop { position: absolute; right: 0; top: 46px; z-index: 5; background: var(--ui-card); border: 1px solid var(--ui-edge);
+    border-radius: 10px; padding: 6px; min-width: 140px; box-shadow: 0 6px 20px rgba(29, 42, 47, .12); }
+.ui-acc-pop button { display: block; width: 100%; text-align: left; border: 0; background: none; min-height: 44px;
+    padding: 0 12px; border-radius: 6px; font: 16px var(--ui-font); color: var(--ui-ink); cursor: pointer; }
+.ui-acc-pop button:hover { background: var(--ui-page); }
+.ui-acc-pop button.ui-bad { color: var(--ui-bad); }
+.ui-accts-hidden summary { list-style: none; display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; flex-wrap: wrap; color: var(--ui-soft); cursor: pointer; min-height: 44px; }
+.ui-accts-hidden summary::-webkit-details-marker { display: none; }
+.ui-accts-hidden .ui-tx-link { color: var(--ui-go); }
+.ui-accts-hidden[open] .ui-tx-link { display: none; }
+.ui-accts-hidden .ui-accts-group { margin-top: 8px; }
+.ui-acc-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; grid-column: 1 / -1; }
+.ui-acc-check input { width: 20px; height: 20px; }
+.ui-acc-help { display: block; font-size: 13px; color: var(--ui-soft); margin-top: 2px; }
+@media (max-width: 600px) {
+    .ui-accts-group { padding: 4px 16px; }
+    .ui-accts-head .ui-btn { width: 100%; }
+}

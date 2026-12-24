@@ -3,6 +3,7 @@ import io
 import re
 import json
 import calendar
+import logging
 import uuid
 from calendar import monthrange
 from collections import defaultdict
@@ -10,7 +11,6 @@ from datetime import datetime, date, timedelta
 from decimal import Decimal, InvalidOperation
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError, Q
-
 
 from django.contrib import messages
 from django.db.models import Sum, F, Value, DecimalField, Case, When, Count
@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import account_ledger, add_form, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
+from . import account_ledger, accounts_page, add_form, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -70,6 +70,8 @@ from .allocation import (
     allocate_queryset,
     compute_property_allocation,
 )
+
+logger = logging.getLogger(__name__)
 
 
 TransactionImportFormSet = formset_factory(TransactionImportForm, extra=0)
@@ -2603,7 +2605,11 @@ class BankAccountForm(ModelForm):
             "is_withholding_account",
             "current_balance",
             "is_active",
+            "labels_only",
         ]
+        labels = {"account_number_last4": "Last 4 digits", "is_withholding_account": "Holds buckets",
+                  "current_balance": "Balance", "is_active": "Open (untick when closed)",
+                  "labels_only": "Only labels transfers (someone else's account)"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -2612,8 +2618,11 @@ class BankAccountForm(ModelForm):
             self.fields["current_balance"].disabled = True
 
 def bank_accounts(request):
-    accounts = BankAccount.objects.all().order_by("name")
-
+    """
+    The Accounts page (FF-62): Everyday, Savings and Investments with their totals (home/accounts_page.py).
+    A row opens the account's page; its ⋯ menu edits or deletes it. Add account opens the same form, empty.
+    """
+    bad_form, bad_id = None, None
     if request.method == "POST":
         if "delete_account" in request.POST:
             account = get_object_or_404(BankAccount, pk=request.POST.get("account_id"))
@@ -2625,20 +2634,28 @@ def bank_accounts(request):
         account_id = request.POST.get("account_id")
         if account_id:
             account = get_object_or_404(BankAccount, pk=account_id)
-            form = BankAccountForm(request.POST, instance=account)
+            form = BankAccountForm(request.POST, instance=account, auto_id=f"a{account.pk}_%s")
         else:
-            form = BankAccountForm(request.POST)
+            form = BankAccountForm(request.POST, auto_id="new_%s")
 
         if form.is_valid():
             account = form.save(commit=False)
             if not account.balance_tracking_enabled:
                 account.last_updated = date.today()
             account.save()
+            messages.success(request, f"Saved {account.name}.")
             return redirect("bank_accounts")
-    else:
-        form = BankAccountForm()
+        bad_form, bad_id = form, (int(account_id) if account_id else "new")
 
-    return render(request, "bank_accounts.html", {"accounts": accounts, "form": form})
+    page = accounts_page.build()
+    for account in [r.account for g in page["groups"] for r in g.rows] + page["hidden"]:
+        account.edit_form = (bad_form if bad_id == account.pk
+                             else BankAccountForm(instance=account, auto_id=f"a{account.pk}_%s"))
+    return render(request, "bank_accounts.html", {
+        **page,
+        "add_form": bad_form if bad_id == "new" else BankAccountForm(auto_id="new_%s"),
+        "open_dialog": f"account-{bad_id}" if bad_id else "",
+    })
 
 def bank_account_detail(request, account_id):
     """
@@ -3402,15 +3419,23 @@ def _announce_already_entered(request, rows):
         )
 
 
+def _decode_csv(data):
+    """
+    A bank file's text (FF-19). Banks send UTF-8, sometimes with a byte-order mark that would hide the first row's
+    date, or Windows-1252 (accented vendor names). Read the whole file first, so a bad byte can't stop it halfway.
+    """
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("latin-1")  # never fails
+
+
 def _read_csv_rows(csv_file):
     """A bank CSV (date, description, withdrawal, deposit) as plain rows."""
-    try:
-        decoded = io.TextIOWrapper(csv_file.file, encoding="utf-8")
-    except Exception:
-        decoded = io.TextIOWrapper(csv_file.file, encoding="latin-1")
-
     rows = []
-    for row in csv.reader(decoded):
+    for row in csv.reader(io.StringIO(_decode_csv(csv_file.read()))):
         if not row or all(not cell.strip() for cell in row):
             continue
 
@@ -3922,21 +3947,29 @@ def import_transactions(request):
                                               {"expenses": [], "incomes": [], "transfers": []})
                 group[kind].append(obj)
 
-        for account, group in by_account.items():
-            objs = group["expenses"] + group["incomes"] + group["transfers"]
-            dates = [o.date for o in objs]
-            batch = ImportBatch.objects.create(
-                bank_account=account,
-                earliest_date=min(dates),
-                latest_date=max(dates),
-                total_transactions=len(objs),
-                total_income_amount=sum((i.amount for i in group["incomes"]), Decimal("0.00")),
-                total_expense_amount=sum((e.amount for e in group["expenses"]), Decimal("0.00")),
-                filename=uploaded_filename or "",
-            )
-            for obj in objs:
-                obj.import_batch = batch
-                obj.save()
+        # All or nothing (FF-19): a row that fails to save leaves no half-imported file behind.
+        try:
+            with transaction.atomic():
+                for account, group in by_account.items():
+                    objs = group["expenses"] + group["incomes"] + group["transfers"]
+                    dates = [o.date for o in objs]
+                    batch = ImportBatch.objects.create(
+                        bank_account=account,
+                        earliest_date=min(dates),
+                        latest_date=max(dates),
+                        total_transactions=len(objs),
+                        total_income_amount=sum((i.amount for i in group["incomes"]), Decimal("0.00")),
+                        total_expense_amount=sum((e.amount for e in group["expenses"]), Decimal("0.00")),
+                        filename=uploaded_filename or "",
+                    )
+                    for obj in objs:
+                        obj.import_batch = batch
+                        obj.save()
+        except Exception as error:
+            logger.exception("Import failed; nothing was saved")
+            problem = str(error) if isinstance(error, MonthLockedError) else "a row couldn't be saved"
+            messages.error(request, f"Nothing was imported: {problem}. Fix it and upload the file again.")
+            return _render_import_upload(request)
 
         msg = f"Imported {created_expenses} expense(s), {created_incomes} income, and {created_transfers} transfer transaction(s)."
         if skipped_duplicates:

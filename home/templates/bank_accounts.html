@@ -1,312 +1,77 @@
 {% extends 'base.html' %}
 {% load finance_filters %}
-{% load humanize %}
+{% comment %}
+  The Accounts page (FF-62): the total, then Everyday, Savings and Investments with their totals
+  (home/accounts_page.py). A row opens its account page (FF-55); ⋯ edits or deletes it.
+  Design: docs/ui/ff-62-accounts.html.
+{% endcomment %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-  <h1 class="finch-page-header">💳 Accounts Overview</h1>
-  <p class="finch-page-subtitle">
-    All bank / credit card / investment accounts you track.
-    Add new accounts here and click any row to edit or delete.
-  </p>
-
-
-  <!-- Add Account (top card) -->
-  <div class="finch-card">
-    <div class="finch-card-header gradient-cyan">
-      <h4 class="mb-0">➕ Add New Account</h4>
+<div class="ui ui-accts container mt-3">
+  <div class="ui-accts-head">
+    <div>
+      <h1 class="ui-page-title">Accounts</h1>
+      <div class="ui-big">{{ total|money0 }}</div>
+      {% if owes_on_card %}<p class="ui-acct-line">After what you owe on the credit card</p>{% endif %}
     </div>
-      <form method="post">
-        {% csrf_token %}
-        <div class="row g-3">
-          <div class="col-md-3">
-            <label class="finch-form-label" for="id_name">Name</label>
-            {{ form.name }}
-          </div>
-
-          <div class="col-md-3">
-            <label class="finch-form-label" for="id_institution">Institution</label>
-            {{ form.institution }}
-          </div>
-
-          <div class="col-md-4">
-            <label class="finch-form-label" for="id_account_type">Account type</label>
-            {{ form.account_type }}
-          </div>
-
-          <div class="col-md-2">
-            <label class="finch-form-label" for="id_account_number_last4">Last 4 digits</label>
-            {{ form.account_number_last4 }}
-          </div>
-
-          <div class="col-md-3 d-flex align-items-center">
-            <div class="form-check mt-3">
-              {{ form.is_withholding_account }}
-              <label class="form-check-label" for="id_is_withholding_account">
-                Withholding account
-              </label>
-            </div>
-          </div>
-
-          <div class="col-md-3">
-            <label class="finch-form-label" for="id_current_balance">Current balance</label>
-            {{ form.current_balance }}
-            <div class="form-text">
-              Will set "Balance last updated" to today.
-            </div>
-          </div>
-
-          <div class="col-md-2 d-flex align-items-center">
-            <div class="form-check mt-3">
-              {{ form.is_active }}
-              <label class="form-check-label" for="id_is_active">
-                Active
-              </label>
-            </div>
-          </div>
-
-          <div class="col-md-2 d-flex align-items-end justify-content-end">
-            <button type="submit" class="btn btn-primary finch-btn">
-              ➕ Add account
-            </button>
-          </div>
-        </div>
-      </form>
+    <button type="button" class="ui-btn" data-dialog="account-new">Add account</button>
   </div>
 
-  <!-- Accounts table -->
-  <div class="finch-card">
-    <div class="finch-card-header gradient-purple">
-      <h4 class="mb-0">📋 All Accounts</h4>
-    </div>
+  {% for group in groups %}
+  <section class="ui-card ui-accts-group" aria-label="{{ group.name }}">
+    <div class="ui-accts-ghead"><h2>{{ group.name }}</h2><b>{{ group.total|money0 }}</b><span></span></div>
+    {% for r in group.rows %}
+      {% include "parts/account_row.html" with account=r.account balance=r.balance row=r %}
+    {% endfor %}
+  </section>
+  {% empty %}
+  <p class="ui-acct-line">No accounts yet. Add your first one with Add account.</p>
+  {% endfor %}
 
-      <div class="table-responsive">
-        <table class="table finch-table table-hover align-middle">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Withholding?</th>
-              <th class="text-end">Balance</th>
-              <th>Last updated</th>
-              <th class="text-end">Available (if withholding)</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for account in accounts %}
-              <tr style="cursor: pointer;"
-                  onclick="window.location='{% url 'bank_account_detail' account.id %}'">
-                <td>{{ account.name }}</td>
-                <td>{{ account.get_account_type_display }}</td>
-                <td>
-                  {% if account.is_withholding_account %}
-                    <span class="badge bg-info text-dark">Withholding</span>
-                  {% else %}
-                    —
-                  {% endif %}
-                </td>
-                <td class="text-end">
-                  <span class="amount-net fw-semibold">
-                    {% if account.current_balance %}
-                      {{ account.current_balance|money }}
-                    {% else %}
-                      $0.00
-                    {% endif %}
-                  </span>
-                </td>
-                <td>
-                  {% if account.last_updated %}
-                    {{ account.last_updated|day }}
-                  {% else %}
-                    —
-                  {% endif %}
-                </td>
-                <td class="text-end">
-                  {% if account.is_withholding_account %}
-                    <span class="amount-net">{{ account.unallocated_balance|money }}</span>
-                  {% else %}
-                    —
-                  {% endif %}
-                </td>
-                <td class="text-end">
-                  <button type="button"
-                          class="btn btn-sm btn-outline-secondary finch-btn-sm"
-                          onclick="event.stopPropagation(); openAccountModal(
-                            '{{ account.id }}',
-                            '{{ account.name|escapejs }}',
-                            '{{ account.institution|default_if_none:''|escapejs }}',
-                            '{{ account.account_type }}',
-                            '{{ account.account_number_last4|default_if_none:''|escapejs }}',
-                            '{{ account.is_withholding_account|yesno:"true,false" }}',
-                            '{{ account.current_balance }}',
-                            '{{ account.is_active|yesno:"true,false" }}',
-                            {{ account.balance_tracking_enabled|yesno:"true,false" }},
-                            '{% url 'bank_account_detail' account.id %}'
-                          )">
-                    ✏️ Edit
-                  </button>
-                </td>
-              </tr>
-            {% empty %}
-              <tr>
-                <td colspan="7">
-                  <div class="finch-empty-state">
-                    <div class="finch-empty-icon">💳</div>
-                    <h3>No Accounts Yet</h3>
-                    <p>Add your first bank account using the form above to start tracking your finances.</p>
-                  </div>
-                </td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-
-      <div class="mt-3 pt-3 border-top">
-        <p class="text-muted small mb-0">
-          💡 <strong>Tip:</strong> Click any row to view the ledger. Use the Edit button to update or delete an account.
-        </p>
-      </div>
-  </div>
+  {% if hidden %}
+  <details class="ui-accts-hidden">
+    <summary>
+      <span>{{ hidden|length }} hidden: {% if hidden_closed %}{{ hidden_closed }} closed{% endif %}{% if hidden_closed and hidden_labels %}, {% endif %}{% if hidden_labels %}{{ hidden_labels }} used only to label transfers{% endif %}.</span>
+      <span class="ui-tx-link">Show them</span>
+    </summary>
+    <section class="ui-card ui-accts-group" aria-label="Hidden accounts">
+      {% for account in hidden %}
+        {% include "parts/account_row.html" with account=account balance=account.current_balance row=None %}
+      {% endfor %}
+    </section>
+  </details>
+  {% endif %}
 </div>
 
-<!-- Modal Backdrop -->
-<div id="accountModalBackdrop" style="
-  display: none;
-  position: fixed;
-  inset: 0;
-  background-color: rgba(0,0,0,0.5);
-  z-index: 1040;
-"></div>
-
-<!-- Edit Account Modal -->
-<div id="editAccountModal" style="
-  display: none;
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
-  z-index: 1050;
-  width: 600px;
-  max-width: 95%;
-">
-  <div class="modal-content p-3">
-    <div class="modal-header border-0 pb-2" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); margin: -12px -12px 16px -12px; padding: 16px; border-radius: 8px 8px 0 0;">
-      <h5 class="modal-title" style="color: white; margin: 0;">✏️ Edit Account</h5>
-      <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeAccountModal()"></button>
-    </div>
-    <div class="modal-body pt-2">
-      <form method="post" id="editAccountForm">
-        {% csrf_token %}
-        <input type="hidden" name="account_id" id="edit-account-id">
-
-        <div class="row g-3 mb-2">
-          <div class="col-md-6">
-            <label class="finch-form-label" for="edit-account-name">Name</label>
-            <input type="text" class="form-control" name="name" id="edit-account-name" required>
-          </div>
-          <div class="col-md-6">
-            <label class="finch-form-label" for="edit-account-institution">Institution</label>
-            <input type="text" class="form-control" name="institution" id="edit-account-institution">
-          </div>
-        </div>
-
-        <div class="row g-3 mb-2">
-          <div class="col-md-4">
-            <label class="finch-form-label" for="edit-account-type">Account type</label>
-            <select class="form-select" name="account_type" id="edit-account-type">
-              <option value="CHEQUING">Chequing</option>
-              <option value="SAVINGS">Savings</option>
-              <option value="CREDIT_CARD">Credit Card</option>
-              <option value="MORTGAGE">Mortgage</option>
-              <option value="LINE_OF_CREDIT">Line of Credit</option>
-              <option value="INVESTMENT">Investment</option>
-              <option value="RETIREMENT">Retirement (RRSP, etc.)</option>
-              <option value="OTHER">Other</option>
-            </select>
-          </div>
-          <div class="col-md-4">
-            <label class="finch-form-label" for="edit-account-last4">Last 4 digits</label>
-            <input type="text" class="form-control" name="account_number_last4" id="edit-account-last4" maxlength="4">
-          </div>
-          <div class="col-md-4 d-flex align-items-center">
-            <div class="form-check mt-3">
-              <input class="form-check-input" type="checkbox" name="is_withholding_account" id="edit-account-withholding">
-              <label class="form-check-label" for="edit-account-withholding">
-                Withholding account
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div class="row g-3 mb-3">
-          <div class="col-md-4">
-            <label class="finch-form-label" for="edit-account-balance">Current balance</label>
-            <input type="number" step="0.01" class="form-control" name="current_balance" id="edit-account-balance">
-            <div class="form-text" id="edit-account-balance-manual">
-              “Balance last updated” will be set to today.
-            </div>
-            <div class="form-text" id="edit-account-balance-tracked">
-              Updates from your transactions. To match your bank,
-              <a href="#" id="edit-account-adjust-link">enter the actual balance on the account page</a>.
-            </div>
-          </div>
-          <div class="col-md-4 d-flex align-items-center">
-            <div class="form-check mt-3">
-              <input class="form-check-input" type="checkbox" name="is_active" id="edit-account-active">
-              <label class="form-check-label" for="edit-account-active">
-                Active
-              </label>
-            </div>
-          </div>
-          <div class="col-md-4 d-flex align-items-end justify-content-end">
-            <button type="submit" class="btn btn-primary finch-btn me-2">💾 Save changes</button>
-            <button type="submit" name="delete_account" value="1" class="btn btn-danger finch-btn" onclick="return confirm('Are you sure you want to delete this account?');">
-              🗑️ Delete
-            </button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
+{% include "parts/account_form.html" with form=add_form account=None %}
+{% for group in groups %}{% for r in group.rows %}
+  {% include "parts/account_form.html" with form=r.account.edit_form account=r.account %}
+{% endfor %}{% endfor %}
+{% for account in hidden %}
+  {% include "parts/account_form.html" with form=account.edit_form account=account %}
+{% endfor %}
 
 <script>
-  function openAccountModal(id, name, institution, accountType, last4, isWithholding, currentBalance, isActive, isTracked, detailUrl) {
-    document.getElementById('edit-account-id').value = id;
-    document.getElementById('edit-account-name').value = name;
-    document.getElementById('edit-account-institution').value = institution;
-    document.getElementById('edit-account-type').value = accountType;
-    document.getElementById('edit-account-last4').value = last4;
-    document.getElementById('edit-account-withholding').checked = (isWithholding === 'true');
-    document.getElementById('edit-account-balance').value = currentBalance;
-    document.getElementById('edit-account-balance').disabled = isTracked;
-    document.getElementById('edit-account-balance-manual').hidden = isTracked;
-    document.getElementById('edit-account-balance-tracked').hidden = !isTracked;
-    document.getElementById('edit-account-adjust-link').href = detailUrl;
-    document.getElementById('edit-account-active').checked = (isActive === 'true');
-
-    document.getElementById('accountModalBackdrop').style.display = 'block';
-    document.getElementById('editAccountModal').style.display = 'block';
-  }
-
-  function closeAccountModal() {
-    document.getElementById('accountModalBackdrop').style.display = 'none';
-    document.getElementById('editAccountModal').style.display = 'none';
-  }
-
-  // Click backdrop to close
-  document.getElementById('accountModalBackdrop').addEventListener('click', closeAccountModal);
-
-  // ESC key to close
-  document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape') {
-      closeAccountModal();
-    }
-  });
+  // FF-62: Add account and ⋯ Edit open their form in a dialog; Delete asks first
+  (function () {
+    function open(id) { var d = document.getElementById(id); if (d) { d.showModal(); var f = d.querySelector('input, select'); if (f) f.focus(); } }
+    document.addEventListener('click', function (e) {
+      var opener = e.target.closest('[data-dialog]');
+      if (opener) { var menu = opener.closest('details'); if (menu) menu.open = false; open(opener.dataset.dialog); }
+      var closer = e.target.closest('[data-dialog-close]');
+      if (closer) closer.closest('dialog').close();
+    });
+    document.addEventListener('submit', function (e) {
+      var ask = e.target.dataset.confirm;
+      if (ask && !confirm(ask)) e.preventDefault();
+    });
+    // one ⋯ menu open at a time, closed by a click elsewhere
+    document.addEventListener('click', function (e) {
+      document.querySelectorAll('.ui-acc-menu[open]').forEach(function (m) { if (!m.contains(e.target)) m.open = false; });
+    });
+    {% if open_dialog %}open('{{ open_dialog|escapejs }}');{% endif %}
+  })();
 </script>
 {% endblock %}

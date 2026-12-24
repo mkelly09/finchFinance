@@ -26,7 +26,8 @@
       {% for v in vendors %}
       <div class="ui-row ui-vendor-row" data-search="{{ v.name|lower }} {% for s in v.spellings %}{{ s|lower }} {% endfor %}">
         <div class="ui-row-main">
-          <strong>{{ v.name }}</strong>
+          <a class="ui-vendor-link" href="{% url 'dashboard' %}?vendor={{ v.name|urlencode }}&amp;when=all"
+             title="Every {{ v.name }} expense on Activity"><strong>{{ v.name }}</strong></a>
           <span class="ui-row-detail">
             {{ v.count }} expense{{ v.count|pluralize }}{% if v.spellings|length > 1 %} · {{ v.spellings|length }} spellings: {{ v.spellings|join:", "|truncatechars:140 }}{% elif v.spellings and v.spellings.0 != v.name %} · {{ v.spellings.0 }}{% endif %}
           </span>

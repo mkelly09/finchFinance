@@ -273,3 +273,44 @@ class CsvAndSavedViewTests(TestCase):
 
     def test_saved_query_leaves_out_the_month_and_page(self):
         self.assertEqual(transaction_list.query_to_save(QueryDict("month=2026-12&show=200&q=gas&added=4")), "q=gas")
+
+
+class VendorFilterTests(TestCase):
+    """Filter by vendor (FF-66): every spelling joined to the vendor (FF-15), expenses only."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from home import vendors
+        from home.models import Vendor
+        food = make_category("Groceries")
+        make_expense(10, food, day=date(2026, 12, 3), vendor_name="Costco")
+        make_expense(20, food, day=date(2026, 11, 3), vendor_name="Kirkland Depot")
+        make_expense(30, food, day=date(2026, 12, 4), vendor_name="Loblaws")
+        make_income(40, day=date(2026, 12, 5), category=make_income_category("Pay"))
+        costco = Vendor.objects.get(name="Costco")
+        vendors.merge(Vendor.objects.get(name="Kirkland Depot"), costco)
+
+    def test_every_spelling_of_the_vendor(self):
+        tx = build("vendor=costco&when=all")
+        self.assertEqual(sorted(r.amount for r in tx.rows), [Decimal("10.00"), Decimal("20.00")])
+        self.assertTrue(tx.filters.active)
+
+    def test_its_tag_clears_it(self):
+        query = QueryDict("vendor=Costco")
+        f = build("vendor=Costco").filters
+        tags = dict(transaction_list.tags(query, f, transaction_list.options(f)))
+        self.assertIn("Costco", tags)
+        self.assertNotIn("vendor=", tags["Costco"])
+
+    def test_a_saved_view_keeps_it(self):
+        self.assertEqual(transaction_list.query_to_save(QueryDict("vendor=Costco&month=2026-12")), "vendor=Costco")
+
+    def test_the_menu_lists_vendors_with_expenses(self):
+        self.assertIn("Costco", transaction_list.options(build().filters)["vendors"])
+
+    @override_settings(STORAGES=PLAIN_STORAGES)
+    def test_vendors_page_links_to_activity(self):
+        log_in(self.client)
+        response = self.client.get("/vendors/")
+        self.assertContains(response, "?vendor=Costco&amp;when=all")
+
