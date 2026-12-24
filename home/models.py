@@ -117,6 +117,9 @@ class BankAccount(models.Model):
         blank=True,
         help_text="Only transactions on/after this date will affect the balance.",
     )
+    # FF-55: the last time the balance was checked against the bank and agreed (Reconcile)
+    last_matched_on = models.DateField(null=True, blank=True)
+    last_matched_balance = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
 
     is_active = models.BooleanField(default=True)
 

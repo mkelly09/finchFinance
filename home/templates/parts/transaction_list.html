@@ -3,10 +3,12 @@
   One list of transactions with search and filters (FF-50). Build `tx` with home/transaction_list.py and include this
   with tx, tx_options, tx_tags, tx_clear and tx_month (the selected month, "2026-12"). static/js/transaction-list.js
   makes every change apply at once; without it the Apply buttons do. Rows open the edit pop-up (FF-54).
-  Design: docs/ui/ff-50-activity-list.html.
+  With tx_account (the account page, FF-55) the list is locked to that account: no Account filter or saved views,
+  amounts signed by what they do to the account, and a Balance column when tx.balances.
+  Design: docs/ui/ff-50-activity-list.html, docs/ui/ff-55-account-page.html.
 {% endcomment %}
 {% with f=tx.filters %}
-<div class="ui ui-tx" id="tx-block" data-edit-refresh data-tx>
+<div class="ui ui-tx{% if tx_account %} ui-tx-acct{% if tx.balances %} ui-tx-runs{% endif %}{% endif %}" id="tx-block" data-edit-refresh data-tx>
   <form method="get" class="ui-tx-form" data-tx-form>
     <input type="hidden" name="month" value="{{ tx_month }}">
     <div class="ui-tx-bar">
@@ -48,6 +50,7 @@
         </div>
       </details>
 
+      {% if not tx_account %}
       <details class="ui-tx-dd" data-tx-dd="account">
         <summary class="ui-chip{% if f.accounts %} on{% endif %}">Account{% if f.accounts %} ({{ f.accounts|length }}){% endif %} ▾</summary>
         <div class="ui-tx-panel ui-tx-scroll">
@@ -55,6 +58,7 @@
           <button class="ui-btn ui-tx-apply">Apply</button>
         </div>
       </details>
+      {% endif %}
 
       <details class="ui-tx-dd" data-tx-dd="amount">
         <summary class="ui-chip{% if f.min is not None or f.max is not None %} on{% endif %}">Amount ▾</summary>
@@ -118,6 +122,7 @@
     <div class="ui-tx-tags">
       {% for label, href in tx_tags %}<a class="ui-tx-tag" href="{{ href }}" aria-label="Remove {{ label }}">{{ label }} ✕</a>{% endfor %}
       <a class="ui-tx-link" href="{{ tx_clear }}">Clear all</a>
+      {% if not tx_account %}
       <details class="ui-tx-dd" data-tx-dd="save">
         <summary class="ui-tx-link">Save this view</summary>
         <div class="ui-tx-panel">
@@ -127,6 +132,7 @@
           <button class="ui-btn ui-btn-go ui-tx-keep" form="tx-views" formaction="{% url 'saved_view_save' %}">Save</button>
         </div>
       </details>
+      {% endif %}
     </div>
     {% endif %}
 
@@ -145,17 +151,23 @@
   <form method="post" id="tx-views" hidden>{% csrf_token %}<input type="hidden" name="month" value="{{ tx_month }}"></form>
 
   <section class="ui-card ui-tx-list" aria-label="Transactions" data-tx-results>
+    {% if tx.balances and tx.rows %}
+      <div class="ui-tx-row ui-tx-colhead" aria-hidden="true"><span></span><span></span><span class="ui-tx-unit"></span><span class="ui-tx-note"></span><span class="ui-tx-amt">Amount</span><span class="ui-tx-bal">Balance</span></div>
+    {% elif tx_account and not tx.balances and tx.rows and tx.filters.account.balance_tracking_enabled %}
+      <p class="ui-tx-nobal">The running balance shows when the list is in date order with no search or filter on.</p>
+    {% endif %}
     {% for day, rows in tx.grouped %}
       {% if day %}<h2 class="ui-tx-day">{{ day|date:"D" }}, {{ day|day }}</h2>{% endif %}
       {% for r in rows %}
       <div class="ui-tx-row" data-edit-url="{{ r.edit_url }}" tabindex="0"
            data-transaction-id="{{ r.pk }}" data-transaction-type="{{ r.kind }}">
         <span class="ui-tx-name" title="{{ r.name }}">{{ r.name }}</span>
-        <span class="ui-tx-detail" title="{{ r.detail }}">{{ r.detail }}</span>
+        <span class="ui-tx-detail" title="{{ r.detail }}">{{ r.detail }}{% if tx_account and not day %}, {{ r.date|day }}{% endif %}</span>
         <span class="ui-tx-unit"{% if r.unit %} title="{{ r.unit }}"{% endif %}>{{ r.unit }}</span>
-        <span class="ui-tx-acc">{{ r.account }}{% if not day %}, {{ r.date|day }}{% endif %}</span>
+        {% if not tx_account %}<span class="ui-tx-acc">{{ r.account }}{% if not day %}, {{ r.date|day }}{% endif %}</span>{% endif %}
         <span class="ui-tx-note"{% if r.note %} title="{{ r.note }}"{% endif %}>{{ r.note }}</span>
-        <b class="ui-tx-amt{% if r.kind == 'income' %} ui-tx-in{% endif %}">{% if r.receipt %}<span class="ui-tx-clip" title="Has a receipt" aria-label="Has a receipt">📎</span>{% endif %}{{ r.sign }}{{ r.amount|money }}</b>
+        <b class="ui-tx-amt{% if r.is_in %} ui-tx-in{% endif %}">{% if r.receipt %}<span class="ui-tx-clip" title="Has a receipt" aria-label="Has a receipt">📎</span>{% endif %}{{ r.sign }}{{ r.amount|money }}</b>
+        {% if tx.balances %}<span class="ui-tx-bal">{% if r.balance is not None %}{{ r.balance|money }}{% endif %}</span>{% endif %}
       </div>
       {% endfor %}
     {% empty %}

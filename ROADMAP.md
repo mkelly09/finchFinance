@@ -36,7 +36,7 @@ and a few management commands.
 | Edit pop-up | One pop-up edits or deletes any expense, income, transfer (with split) or balance adjustment from any list | `/edit/<kind>/<id>/` (`home/edit_popup.py`) |
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
 | Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename | `/vendors/` |
-| Accounts | Bank/credit accounts, balance history, manual balance adjustments | `/bank-accounts/`, `/accounts/<id>/` |
+| Accounts | Bank/credit accounts; each account's page has one balance, when it last matched the bank, Reconcile (match, or an adjustment for the difference) and its transactions in the shared list with a running balance | `/bank-accounts/`, `/accounts/<id>/`, `/accounts/<id>/reconcile/` |
 | Import | TD chequing / TD Aeroplan Visa CSV import, or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
 | Withholdings | Bucket balances derived from transfers and bucket-funded expenses (one function, `home/buckets.py`), bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
 | Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
@@ -65,7 +65,7 @@ builds on wrong or missing data. The others save rework but can slip.
 | Step | Do these first, one PR each, in this order | Then the UI day, in this order |
 |---|---|---|
 | 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
-| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, FF-55, FF-49, FF-62 |
+| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, FF-49, FF-62 |
 | 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
@@ -177,20 +177,6 @@ and after each item.
 
 **Day 2: Transactions and accounts**
 
-- [ ] **FF-55 Account page: one balance, the transactions, and Reconcile.** *(UI)* Medium. FF-35 (done) fixed the
-  running balance. `bank_account_detail.html` still shows several balance cards, which this item replaces.
-  *Top:* the account's name and one large balance, with "Matched the bank on Dec 9, 5 transactions since", then Import and
-  Reconcile. The account details, period and inflow cards go away, and the adjustment form moves into Reconcile.
-  *Reconcile:* type what the bank shows now and see the difference. If it's zero, save the date and balance as the last
-  match. If not, offer "Look for it in the list" first, and otherwise "Add an adjustment" for the difference, with a reason
-  and note, saved as today. An adjustment counts as a match too. *Needs:* last matched date and balance on `BankAccount`,
-  with a migration. FF-53's "accounts that don't match the bank" check reads them.
-  *List:* FF-50's list, search, filters and sorting, locked to this account, plus a Balance column. Show that column only
-  when sorted by date with no filter on, since a running balance means nothing otherwise. FF-54's pop-up edits any row.
-  *Phone:* two-line rows with the running balance under the amount. *Accounts without balance tracking* (TD Visa until
-  FF-12) show the list with no balance and no Reconcile. *Done when:* tests cover a match, a difference, an adjustment, an
-  untracked account, and the newest row's balance equal to the one at the top. Idea 13 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-55-account-page.html` and `.png`.
 - [ ] **FF-49 A shorter form for adding transactions.** *(UI)* Small. *Desktop:* one line, Amount, Vendor, Category, Date, Account,
   Save, with the cursor starting in Amount and Enter saving. Note, receipt, rental unit (and CRA category), bucket and
   location fold under one link, which opens by itself when one is filled in. *Phone:* same fields stacked, large amount.
@@ -398,6 +384,12 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-55** Account page: the name, one large balance and "Matched the bank on Dec 9, 5 transactions since",
+  with Import and Reconcile. Reconcile compares what the bank shows: the same saves the last match
+  (`last_matched_on` / `last_matched_balance`, migration 0047, for FF-53's check); different offers "Look for it in the
+  list" or an adjustment for the difference dated today. The list is FF-50's locked to the account, with balance
+  adjustments and a Balance column in date order with no search or filter on. The old cards and adjustment form are
+  gone; untracked accounts keep the FF-12 form. Day groups replace the mock-up's Date column, as on Activity (`bc81fa0`).
 - 2026-12 **FF-50** One transaction list with search and filters: Activity's three tables are one list by day
   (`home/transaction_list.py`, `parts/transaction_list.html`, `static/js/transaction-list.js`), with search as you type,
   filters that combine and live in the address, a results line, sorting, 100 rows at a time on long ranges, Download

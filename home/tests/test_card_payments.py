@@ -82,8 +82,8 @@ class StartTrackingTests(TestCase):
 
     def test_reconciling_a_card_takes_the_amount_owed(self):
         self.start(self.visa, "2026-12-05", "500")
-        self.client.post(reverse("create_balance_adjustment", args=[self.visa.id]), {
-            "adjustment_date": "2026-12-20", "actual_balance": "512.34", "reason": "Interest"})
+        self.client.post(reverse("reconcile_account", args=[self.visa.id]), {
+            "bank_balance": "512.34", "action": "adjust", "reason": "Interest"})
         adjustment = BalanceAdjustment.objects.get(bank_account=self.visa)
         self.assertEqual(adjustment.amount, D("-12.34"))
         self.visa.refresh_from_db()

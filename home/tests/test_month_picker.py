@@ -81,10 +81,9 @@ class CarryOverTests(TestCase):
         account = make_account("Chequing")
         self.client.get("/?month=2026-09")
         response = self.client.get(f"/accounts/{account.pk}/")
-        self.assertEqual((response.context["start_date"], response.context["end_date"]),
-                         (date(2026, 9, 1), date(2026, 9, 30)))
+        self.assertEqual(response.context["tx"].filters.dates, (date(2026, 9, 1), date(2026, 9, 30)))
         response = self.client.get(f"/accounts/{account.pk}/?start_date=2026-01-01&end_date=2026-03-31")
-        self.assertEqual(response.context["start_date"], date(2026, 1, 1))
+        self.assertEqual(response.context["tx"].filters.dates, (date(2026, 1, 1), date(2026, 3, 31)))
         self.assertEqual(shown(self.client.get("/")), "September 2026")  # From/To don't change the month
 
     def test_picker_checks_closed_months_and_keeps_other_settings(self):

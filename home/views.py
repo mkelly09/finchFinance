@@ -2765,269 +2765,31 @@ def bank_accounts(request):
 
 def bank_account_detail(request, account_id):
     """
-    Per-account ledger view.
+    The account page (FF-55): one balance, when it last matched the bank, Reconcile, and the account's transactions
+    in the shared list (home/transaction_list.py) with a running balance.
 
-    Shows transactions for this account with running balance.
-    Defaults to last 12 months, grouped by month.
+    The list starts on the month the other pages show (FF-51). Old links with ?start_date=&end_date= still work.
     """
     account = get_object_or_404(BankAccount, pk=account_id)
+    month = months.selected(request, remember=False)
+    query = request.GET
+    if query.get("start_date") and "from" not in query:
+        query = query.copy()
+        query["from"], query["to"] = query.pop("start_date")[0], query.pop("end_date", [""])[0]
 
-    # --- Date range selection ---
-    today = date.today()
-
-    # FF-51: From and To start on the month the other pages show
-    default_start = months.selected(request, remember=False)
-    default_end = months.last_day(default_start)
-
-    # Allow override via query params
-    start_date_str = request.GET.get("start_date")
-    end_date_str = request.GET.get("end_date")
-
-    if start_date_str and end_date_str:
-        try:
-            first_day = datetime.strptime(start_date_str, "%Y-%m-%d").date()
-            last_day = datetime.strptime(end_date_str, "%Y-%m-%d").date()
-        except ValueError:
-            first_day = default_start
-            last_day = default_end
-    else:
-        first_day = default_start
-        last_day = default_end
-
-    date_range_display = f"{first_day.strftime('%b %Y')} - {last_day.strftime('%b %Y')}"
-
-    # --- Pull all transactions for this account in date range ---
-    income_qs = (
-        account.incomes.filter(date__range=(first_day, last_day))
-        .select_related("income_category", "rental_unit")
-        .order_by("date", "id")
-    )
-
-    expense_qs = (
-        account.expenses.filter(date__range=(first_day, last_day))
-        .select_related("category", "rental_unit")
-        .order_by("date", "id")
-    )
-
-    # A split transfer's parts carry its amounts, so the parent itself isn't listed (FF-35)
-    incoming_transfers = (
-        account.incoming_transfers.filter(date__range=(first_day, last_day), is_split_parent=False)
-        .select_related("from_account", "to_account", "withholding_category")
-        .order_by("date", "id")
-    )
-
-    outgoing_transfers = (
-        account.outgoing_transfers.filter(date__range=(first_day, last_day), is_split_parent=False)
-        .select_related("from_account", "to_account", "withholding_category")
-        .order_by("date", "id")
-    )
-
-    # Balance adjustments
-    balance_adjustments = (
-        account.balance_adjustments.filter(date__range=(first_day, last_day))
-        .order_by("date", "id")
-    )
-
-    # --- Normalize to a single list of ledger entries ---
-    entries = []
-
-    # Incomes (inflows)
-    for inc in income_qs:
-        desc = ""
-        if inc.income_category:
-            desc = inc.income_category.name
-        elif inc.category:
-            desc = inc.category
-        else:
-            desc = "Income"
-
-        if inc.rental_unit:
-            desc = f"{desc} – {inc.rental_unit.property.name} / {inc.rental_unit.name}"
-
-        entries.append(
-            {
-                "date": inc.date,
-                "kind": "income",
-                "is_inflow": True,
-                "raw_amount": inc.amount,
-                "signed_amount": inc.amount,  # inflow = +amount
-                "description": desc,
-                "notes": inc.notes,
-                "income_id": inc.id,
-                "expense_id": None,
-                "transfer_id": None,
-                "adjustment_id": None,
-            }
-        )
-
-    # Expenses (outflows)
-    for exp in expense_qs:
-        desc = exp.vendor_name or ""
-        if exp.category:
-            if desc:
-                desc = f"{desc} – {exp.category.name}"
-            else:
-                desc = exp.category.name
-
-        if exp.rental_unit:
-            tail = f"{exp.rental_unit.property.name} / {exp.rental_unit.name}"
-            desc = f"{desc} ({tail})" if desc else tail
-
-        entries.append(
-            {
-                "date": exp.date,
-                "kind": "expense",
-                "is_inflow": False,
-                "raw_amount": exp.amount,
-                "signed_amount": -exp.amount,  # outflow = -amount
-                "description": desc or "Expense",
-                "notes": exp.notes,
-                "income_id": None,
-                "expense_id": exp.id,
-                "transfer_id": None,
-                "adjustment_id": None,
-            }
-        )
-
-    # Transfers where this account is the *destination* (inflows)
-    for tr in incoming_transfers:
-        # If someone ever recorded from_account == to_account == this account, skip (no net effect)
-        if tr.from_account_id == account.id and tr.to_account_id == account.id:
-            continue
-
-        counterparty = tr.from_account or None
-        base_desc = tr.description or "Transfer in"
-
-        if counterparty:
-            desc = f"{base_desc} (from {counterparty})"
-        else:
-            desc = f"{base_desc} (from external)"
-
-        if tr.withholding_category:
-            desc = f"{desc} [Bucket: {tr.withholding_category.name}]"
-
-        entries.append(
-            {
-                "date": tr.date,
-                "kind": "transfer",
-                "is_inflow": True,
-                "raw_amount": tr.amount,
-                "signed_amount": tr.amount,  # inflow = +amount
-                "description": desc,
-                "notes": tr.notes,
-                "income_id": None,
-                "expense_id": None,
-                "transfer_id": tr.id,
-                "adjustment_id": None,
-            }
-        )
-
-    # Transfers where this account is the *source* (outflows)
-    for tr in outgoing_transfers:
-        # If someone ever recorded from_account == to_account == this account, skip (no net effect)
-        if tr.from_account_id == account.id and tr.to_account_id == account.id:
-            continue
-
-        counterparty = tr.to_account or None
-        base_desc = tr.description or "Transfer out"
-
-        if counterparty:
-            desc = f"{base_desc} (to {counterparty})"
-        else:
-            desc = f"{base_desc} (to external)"
-
-        if tr.withholding_category:
-            desc = f"{desc} [Bucket: {tr.withholding_category.name}]"
-
-        entries.append(
-            {
-                "date": tr.date,
-                "kind": "transfer",
-                "is_inflow": False,
-                "raw_amount": tr.amount,
-                "signed_amount": -tr.amount,  # outflow = -amount
-                "description": desc,
-                "notes": tr.notes,
-                "income_id": None,
-                "expense_id": None,
-                "transfer_id": tr.id,
-                "adjustment_id": None,
-            }
-        )
-
-    # Balance adjustments
-    for adj in balance_adjustments:
-        entries.append(
-            {
-                "date": adj.date,
-                "kind": "adjustment",
-                "is_inflow": adj.amount >= 0,
-                "raw_amount": abs(adj.amount),
-                "signed_amount": adj.amount,
-                "description": f"Balance Adjustment: {adj.reason}",
-                "notes": adj.notes,
-                "income_id": None,
-                "expense_id": None,
-                "transfer_id": None,
-                "adjustment_id": adj.id,
-            }
-        )
-
-    # Sort chronologically (oldest first for balance calculation)
-    def sort_key(e):
-        kind_order = {"income": 0, "transfer": 1, "expense": 2, "adjustment": 3}
-        return (e["date"], kind_order.get(e["kind"], 99))
-
-    entries.sort(key=sort_key)  # Oldest first for running balance
-
-    # --- Running balance: worked back from the live balance (FF-35, home/account_ledger.py) ---
-    starting_balance, ending_balance = account_ledger.fill_balances(account, entries, last_day)
-
-    # Group entries by month for display (still in chronological order)
-    from itertools import groupby
-    entries_by_month = []
-    for month_key, month_entries in groupby(entries, key=lambda e: e["date"].strftime("%Y-%m")):
-        month_entries_list = list(month_entries)
-        month_date = datetime.strptime(month_key, "%Y-%m").date()
-        entries_by_month.append({
-            "month": month_date.strftime("%B %Y"),
-            "month_key": month_key,
-            "entries": month_entries_list,
-            "month_inflow": sum(e["raw_amount"] for e in month_entries_list if e["is_inflow"]),
-            "month_outflow": sum(e["raw_amount"] for e in month_entries_list if not e["is_inflow"]),
-            "month_net": sum(e["signed_amount"] for e in month_entries_list),
-        })
-
-    # Now reverse everything to show most recent month first (with most recent transactions first within each month)
-    entries_by_month.reverse()
-    for month_group in entries_by_month:
-        month_group["entries"].reverse()
-
-    # --- Overall summaries ---
-    total_inflow = sum(e["raw_amount"] for e in entries if e["is_inflow"])
-    total_outflow = sum(e["raw_amount"] for e in entries if not e["is_inflow"])
-    net_change = sum(e["signed_amount"] for e in entries)
-
-    # Ensure Decimals for template math/formatting
-    total_inflow = total_inflow or Decimal("0.00")
-    total_outflow = total_outflow or Decimal("0.00")
-    net_change = net_change or Decimal("0.00")
-
+    tracked = account_ledger.is_tracked(account)
+    is_card = card_payments.is_card(account)
     context = {
         "account": account,
-        "entries_by_month": entries_by_month,
-        "start_date": first_day,
-        "end_date": last_day,
-        "date_range_display": date_range_display,
-        "starting_balance": starting_balance,
-        "ending_balance": ending_balance,
-        "total_inflow": total_inflow,
-        "total_outflow": total_outflow,
-        "net_change": net_change,
+        "tracked": tracked,
+        "is_card": is_card,
+        "owed": -account.current_balance if is_card else None,
+        "selected_month": month,
+        "matched_since": (account_ledger.count_after(account, account.last_matched_on)
+                          if tracked and account.last_matched_on else None),
         "screenshot_enabled": screenshot_enabled(),
-        "is_card": card_payments.is_card(account),
+        **transaction_list.context(request, month, account=account, query=query),
     }
-
     return render(request, "bank_account_detail.html", context)
 
 
@@ -3094,80 +2856,50 @@ def start_balance_tracking(request, account_id):
 
 
 @require_POST
-def create_balance_adjustment(request, account_id):
+def reconcile_account(request, account_id):
     """
-    Create a manual balance adjustment for an account.
+    Reconcile (FF-55): compare what the bank shows now with the balance here.
 
-    Used for bank reconciliation when there are differences between
-    the tracked balance and the actual bank statement (e.g., bank fees,
-    interest earned, or other items not recorded as transactions).
-
-    The form takes either the adjustment amount, or the actual bank balance, in which case
-    the amount is worked out from the current balance.
+    The same: today and that balance are saved as the last match. Different: with action=adjust, a balance adjustment
+    for the difference is added, dated today, and that counts as a match too. A card's balance is typed as the amount
+    owed. A page without JavaScript posts here too, so the difference is checked again.
     """
     account = get_object_or_404(BankAccount, pk=account_id)
+    back = redirect("bank_account_detail", account_id=account_id)
+    if not account_ledger.is_tracked(account):
+        messages.error(request, "This account's balance isn't followed yet, so there's nothing to compare.")
+        return back
+    bank = transaction_list._money(request.POST.get("bank_balance"))
+    if bank is None:
+        messages.error(request, "Type the balance the bank shows, like 8,190.30.")
+        return back
+    bank = bank.quantize(Decimal("0.01"))
+    if card_payments.is_card(account):
+        bank = -abs(bank)      # typed as the amount owed
+    difference = bank - account.current_balance
+    today = date.today()
 
-    try:
-        # Parse form data
-        adjustment_date = request.POST.get('adjustment_date')
-        amount = request.POST.get('amount')
-        actual_balance = request.POST.get('actual_balance')
-        reason = request.POST.get('reason', '')
-        notes = request.POST.get('notes', '')
-
-        # Validate required fields
-        if not adjustment_date or bool(amount) == bool(actual_balance):
-            messages.error(request, "Enter a date, and either the actual bank balance or an adjustment amount.")
-            return redirect('bank_account_detail', account_id=account_id)
-
-        # Parse date
+    if difference and request.POST.get("action") != "adjust":
+        messages.error(request, f"The bank shows {format_money(bank)} but finchFinance has "
+                                f"{format_money(account.current_balance)}: a difference of {format_money(difference)}.")
+        return back
+    if difference:
         try:
-            parsed_date = datetime.strptime(adjustment_date, '%Y-%m-%d').date()
-        except ValueError:
-            messages.error(request, "Invalid date format. Use YYYY-MM-DD.")
-            return redirect('bank_account_detail', account_id=account_id)
-
-        # Parse amount
-        try:
-            parsed_amount = Decimal(amount or actual_balance)
-            if not parsed_amount.is_finite():
-                raise ValueError
-        except (InvalidOperation, ValueError):
-            messages.error(request, "Invalid amount.")
-            return redirect('bank_account_detail', account_id=account_id)
-
-        if actual_balance and card_payments.is_card(account):
-            parsed_amount = -abs(parsed_amount)  # a card's balance is entered as the amount owed
-        if actual_balance:
-            start = account.balance_tracking_start_date
-            if not account.balance_tracking_enabled or start is None or parsed_date < start:
-                messages.error(request, "That date is before balance tracking started for this account.")
-                return redirect('bank_account_detail', account_id=account_id)
-            parsed_amount -= account.current_balance
-            if not parsed_amount:
-                messages.info(request, "The balance already matches. No adjustment needed.")
-                return redirect('bank_account_detail', account_id=account_id)
-
-        # Create the adjustment
-        adjustment = BalanceAdjustment.objects.create(
-            bank_account=account,
-            date=parsed_date,
-            amount=parsed_amount,
-            reason=reason or 'Manual adjustment',
-            notes=notes,
-            created_by=request.user.username if request.user.is_authenticated else 'System'
-        )
-
-        sign = '+' if parsed_amount >= 0 else ''
-        messages.success(
-            request,
-            f"Balance adjustment created: {sign}${parsed_amount} on {parsed_date} ({reason})"
-        )
-
-    except Exception as e:
-        messages.error(request, f"Error creating balance adjustment: {str(e)}")
-
-    return redirect('bank_account_detail', account_id=account_id)
+            BalanceAdjustment.objects.create(
+                bank_account=account, date=today, amount=difference,
+                reason=(request.POST.get("reason") or "").strip()[:255] or "Reconcile",
+                notes=(request.POST.get("notes") or "").strip(),
+                created_by=request.user.username if request.user.is_authenticated else "System",
+            )
+        except MonthLockedError as error:
+            messages.error(request, str(error))
+            return back
+    BankAccount.objects.filter(pk=account.pk).update(last_matched_on=today, last_matched_balance=bank)
+    if difference:
+        messages.success(request, f"Added a {format_money(difference)} adjustment. The balance now matches the bank.")
+    else:
+        messages.success(request, "It matches the bank. Saved as today's match.")
+    return back
 
 
 @require_http_methods(["GET", "POST"])
