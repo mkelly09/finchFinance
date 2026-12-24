@@ -41,7 +41,7 @@ TAXABLE = {"": "Any", "yes": "Taxable", "no": "Not taxable"}
 
 # The ?query names this list reads. Other values on the page (month, added, ...) are left alone.
 KEYS = ("q", "type", "when", "from", "to", "cat", "not", "acc", "min", "max", "unit", "bucket", "receipt",
-        "entered", "taxable", "sort", "show")
+        "entered", "taxable", "vendor", "sort", "show")
 
 
 def _date(text):
@@ -86,6 +86,7 @@ class Filters:
     receipt: str = ""
     entered: str = ""
     taxable: str = ""
+    vendor: str = ""            # a vendor's name (FF-66): every spelling joined to it (FF-15)
     sort: str = "newest"
     show: int = PAGE
     account: object = None      # the account page's own account (FF-55): every row touches it
@@ -112,6 +113,7 @@ class Filters:
             units=[u for u in query.getlist("unit") if u[:1] in "pu" and u[1:].isdigit()],
             buckets=_ids(query.getlist("bucket")), receipt=one("receipt", RECEIPT, ""),
             entered=one("entered", ENTERED, ""), taxable=one("taxable", TAXABLE, ""),
+            vendor=" ".join((query.get("vendor") or "").split())[:100],
             sort=one("sort", SORTS, "newest"), show=show,
         )
 
@@ -150,6 +152,8 @@ class Filters:
             kinds &= {"expense"}
         if self.taxable:
             kinds &= {"income"}
+        if self.vendor:
+            kinds &= {"expense"}
         return kinds
 
     @property
@@ -162,7 +166,7 @@ class Filters:
         """Is a filter on that leaves some of the date range's rows out?"""
         return bool(self.type != "all" or self.cats or (self.accounts and not self.account) or self.min is not None
                     or self.max is not None or self.units or self.buckets or self.receipt or self.entered
-                    or self.taxable)
+                    or self.taxable or self.vendor)
 
     @property
     def runs(self):
@@ -209,6 +213,8 @@ def expenses(f):
         qs = qs.filter(_units_q(f))
     if f.buckets:
         qs = qs.filter(withholding_category_id__in=f.buckets)
+    if f.vendor:
+        qs = qs.filter(vendor__name__iexact=f.vendor)
     if f.receipt:
         qs = qs.annotate(receipts=Count("attachments")).filter(
             **({"receipts__gt": 0} if f.receipt == "yes" else {"receipts": 0}))
@@ -532,7 +538,11 @@ def options(f):
     buckets = [{"value": str(b.pk), "label": b.name, "n": bucket_n.get(b.pk, 0), "on": b.pk in f.buckets}
                for b in WithholdingCategory.objects.order_by("name")
                if not b.is_archived or bucket_n.get(b.pk) or b.pk in f.buckets]
-    return {"categories": categories, "sources": sources, "accounts": accounts, "units": units, "buckets": buckets}
+    from .models import Vendor
+    vendor_names = list(Vendor.objects.filter(expenses__isnull=False).distinct().order_by("name")
+                        .values_list("name", flat=True))
+    return {"categories": categories, "sources": sources, "accounts": accounts, "units": units, "buckets": buckets,
+            "vendors": vendor_names}
 
 
 def tags(query, f, opts):
@@ -560,6 +570,8 @@ def tags(query, f, opts):
         out.append((f"At least ${f.min:,}", _with(query, [("min", None)])))
     if f.max is not None:
         out.append((f"At most ${f.max:,}", _with(query, [("max", None)])))
+    if f.vendor:
+        out.append((f.vendor, _with(query, [("vendor", None)])))
     for key, value, words in (("receipt", f.receipt, RECEIPT), ("entered", f.entered, ENTERED),
                               ("taxable", f.taxable, TAXABLE)):
         if value:
@@ -584,7 +596,8 @@ def context(request, month, account=None, query=None):
         "tx_month": f"{month:%Y-%m}", "tx_month_name": f"{MONTHS[month.month - 1]} {month.year}",
         "tx_types": list(TYPES.items()), "tx_when": list(WHEN.items()), "tx_sorts": list(SORTS.items()),
         "tx_receipt": list(RECEIPT.items()), "tx_entered": list(ENTERED.items()), "tx_taxable": list(TAXABLE.items()),
-        "tx_more_count": len(f.units) + len(f.buckets) + bool(f.receipt) + bool(f.entered) + bool(f.taxable),
+        "tx_more_count": (len(f.units) + len(f.buckets) + bool(f.receipt) + bool(f.entered) + bool(f.taxable)
+                          + bool(f.vendor)),
         "tx_more_href": _with(query, show=str(f.show + PAGE)),
         "tx_csv_href": reverse("activity_csv") + "?" + _with(query, [("month", None)], month=f"{month:%Y-%m}",
                                                             **({"acc": str(account.pk)} if account else {}))[1:],

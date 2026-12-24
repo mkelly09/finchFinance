@@ -76,6 +76,9 @@
         <div class="ui-tx-panel">
           <div class="ui-tx-two">
             <div>
+              <label class="ui-tx-two-one">Vendor<input name="vendor" value="{{ f.vendor }}" list="tx-vendors"
+                     autocomplete="off" placeholder="Any vendor"></label>
+              <datalist id="tx-vendors">{% for name in tx_options.vendors %}<option value="{{ name }}">{% endfor %}</datalist>
               {% if tx_options.units %}<p class="ui-tx-head">Property</p>{% endif %}
               {% for o in tx_options.units %}{% include "parts/transaction_list_opt.html" with name="unit" %}{% endfor %}
               {% if tx_options.buckets %}<p class="ui-tx-head">Bucket</p>{% endif %}
