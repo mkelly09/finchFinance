@@ -118,4 +118,4 @@ class PagesTests(TestCase):
         html = self.client.get("/activity/?month=2026-05").content.decode()
         self.assertIn("+$3,000.00", html)       # money in, in a list
         self.assertIn("$1,742.36", html)
-        self.assertIn(">May 2<", html.replace(" ", "").replace("May2", "May 2"))
+        self.assertIn(", May 2<", html)               # the day headings: "Sat, May 2"

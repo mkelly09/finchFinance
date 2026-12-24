@@ -1,0 +1,2 @@
+{# One tick box in a transaction list dropdown (FF-50). Needs o (value, label, n, on, sub) and name. #}
+<label class="ui-tx-opt{% if o.sub %} ui-tx-sub{% endif %}"><input type="checkbox" name="{{ name }}" value="{{ o.value }}"{% if o.on %} checked{% endif %}><span>{{ o.label }}</span><small>{{ o.n }}</small></label>

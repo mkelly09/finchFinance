@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import account_ledger, bucket_funding, card_payments, category_groups, home_card, net_worth, vendors
+from . import account_ledger, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -502,6 +502,10 @@ def dashboard(request):
         "screenshot_enabled": screenshot_enabled(),
         "screenshot_accounts": screenshot_accounts(),
         "screenshot_default_account": "",
+        # The add form opens after adding one (ready for the next) or when it came back with errors
+        "show_add": bool(request.GET.get("added")) or request.method == "POST",
+        # FF-50: one list of expenses, income and transfers, with search and filters
+        **transaction_list.context(request, selected_date),
     }
 
     return render(request, "dashboard.html", context)

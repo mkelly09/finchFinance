@@ -1,0 +1,140 @@
+{% load finance_filters %}
+{% comment %}
+  One list of transactions with search and filters (FF-50). Build `tx` with home/transaction_list.py and include this
+  with tx, tx_options, tx_tags, tx_clear and tx_month (the selected month, "2026-12"). static/js/transaction-list.js
+  makes every change apply at once; without it the Apply buttons do. Rows open the edit pop-up (FF-54).
+  Design: docs/ui/ff-50-activity-list.html.
+{% endcomment %}
+{% with f=tx.filters %}
+<div class="ui ui-tx" id="tx-block" data-edit-refresh data-tx>
+  <form method="get" class="ui-tx-form" data-tx-form>
+    <input type="hidden" name="month" value="{{ tx_month }}">
+    <div class="ui-tx-bar">
+      <input type="search" name="q" value="{{ f.q }}" placeholder="Search vendor, note or amount" aria-label="Search"
+             class="ui-tx-search" autocomplete="off" data-tx-search>
+      <span class="ui-tx-chips" role="radiogroup" aria-label="Type">
+        {% for value, label in tx_types %}
+        <label class="ui-chip{% if f.type == value %} on{% endif %}">
+          <input type="radio" name="type" value="{{ value }}"{% if f.type == value %} checked{% endif %}>{{ label }}
+        </label>
+        {% endfor %}
+      </span>
+    </div>
+
+    <div class="ui-tx-bar" data-tx-filters>
+      <details class="ui-tx-dd" data-tx-dd="dates">
+        <summary class="ui-chip{% if f.when != 'month' %} on{% endif %}">Dates ▾</summary>
+        <div class="ui-tx-panel">
+          {% for value, label in tx_when %}
+          <label class="ui-tx-opt"><input type="radio" name="when" value="{{ value }}"{% if f.when == value %} checked{% endif %}><span>{{ label }}</span></label>
+          {% endfor %}
+          <div class="ui-tx-two">
+            <label>From<input type="date" name="from" value="{{ f.start|date:'Y-m-d' }}" data-tx-custom></label>
+            <label>To<input type="date" name="to" value="{{ f.end|date:'Y-m-d' }}" data-tx-custom></label>
+          </div>
+          <button class="ui-btn ui-tx-apply">Apply</button>
+        </div>
+      </details>
+
+      <details class="ui-tx-dd" data-tx-dd="category">
+        <summary class="ui-chip{% if f.cats %} on{% endif %}">Category{% if f.cats %} ({{ f.cats|length }}){% endif %} ▾</summary>
+        <div class="ui-tx-panel ui-tx-scroll">
+          {% if tx_options.categories %}<p class="ui-tx-head">Spending</p>{% endif %}
+          {% for o in tx_options.categories %}{% include "parts/transaction_list_opt.html" with name="cat" %}{% endfor %}
+          {% if tx_options.sources %}<p class="ui-tx-head">Income</p>{% endif %}
+          {% for o in tx_options.sources %}{% include "parts/transaction_list_opt.html" with name="cat" %}{% endfor %}
+          <label class="ui-tx-opt ui-tx-sep"><input type="checkbox" name="not" value="1"{% if f.leave_out %} checked{% endif %}><span>Leave these out instead</span></label>
+          <button class="ui-btn ui-tx-apply">Apply</button>
+        </div>
+      </details>
+
+      <details class="ui-tx-dd" data-tx-dd="account">
+        <summary class="ui-chip{% if f.accounts %} on{% endif %}">Account{% if f.accounts %} ({{ f.accounts|length }}){% endif %} ▾</summary>
+        <div class="ui-tx-panel ui-tx-scroll">
+          {% for o in tx_options.accounts %}{% include "parts/transaction_list_opt.html" with name="acc" %}{% endfor %}
+          <button class="ui-btn ui-tx-apply">Apply</button>
+        </div>
+      </details>
+
+      <details class="ui-tx-dd" data-tx-dd="amount">
+        <summary class="ui-chip{% if f.min is not None or f.max is not None %} on{% endif %}">Amount ▾</summary>
+        <div class="ui-tx-panel">
+          <div class="ui-tx-two">
+            <label>At least<input inputmode="decimal" name="min" value="{{ f.min|default_if_none:'' }}" data-tx-lazy></label>
+            <label>At most<input inputmode="decimal" name="max" value="{{ f.max|default_if_none:'' }}" data-tx-lazy></label>
+          </div>
+          <button class="ui-btn ui-tx-apply ui-tx-keep">Apply</button>
+        </div>
+      </details>
+
+      <details class="ui-tx-dd ui-tx-wide" data-tx-dd="more">
+        <summary class="ui-chip{% if tx_more_count %} on{% endif %}">More filters{% if tx_more_count %} ({{ tx_more_count }}){% endif %} ▾</summary>
+        <div class="ui-tx-panel">
+          <div class="ui-tx-two">
+            <div>
+              {% if tx_options.units %}<p class="ui-tx-head">Property</p>{% endif %}
+              {% for o in tx_options.units %}{% include "parts/transaction_list_opt.html" with name="unit" %}{% endfor %}
+              {% if tx_options.buckets %}<p class="ui-tx-head">Bucket</p>{% endif %}
+              <div class="ui-tx-scroll">
+              {% for o in tx_options.buckets %}{% include "parts/transaction_list_opt.html" with name="bucket" %}{% endfor %}
+              </div>
+            </div>
+            <div>
+              <p class="ui-tx-head">Receipt</p>
+              {% for value, label in tx_receipt %}
+              <label class="ui-tx-opt"><input type="radio" name="receipt" value="{{ value }}"{% if f.receipt == value %} checked{% endif %}><span>{{ label }}</span></label>
+              {% endfor %}
+              <p class="ui-tx-head">Entered by</p>
+              {% for value, label in tx_entered %}
+              <label class="ui-tx-opt"><input type="radio" name="entered" value="{{ value }}"{% if f.entered == value %} checked{% endif %}><span>{{ label }}</span></label>
+              {% endfor %}
+              <p class="ui-tx-head">Income</p>
+              {% for value, label in tx_taxable %}
+              <label class="ui-tx-opt"><input type="radio" name="taxable" value="{{ value }}"{% if f.taxable == value %} checked{% endif %}><span>{{ label }}</span></label>
+              {% endfor %}
+            </div>
+          </div>
+          <button class="ui-btn ui-tx-apply">Apply</button>
+        </div>
+      </details>
+    </div>
+
+    {% if tx_tags %}
+    <div class="ui-tx-tags">
+      {% for label, href in tx_tags %}<a class="ui-tx-tag" href="{{ href }}" aria-label="Remove {{ label }}">{{ label }} ✕</a>{% endfor %}
+      <a class="ui-tx-link" href="{{ tx_clear }}">Clear all</a>
+    </div>
+    {% endif %}
+
+    <div class="ui-tx-sum" data-tx-results-head>
+      <span><b>{{ tx.count }}</b> transaction{{ tx.count|pluralize }}</span>
+      <span>Spent <b>{{ tx.spent|money }}</b></span>
+      <span>Money in <b>{{ tx.money_in|money }}</b></span>
+      <span class="ui-tx-gap"></span>
+      <label><span>Sort </span><select name="sort" aria-label="Sort">
+        {% for value, label in tx_sorts %}<option value="{{ value }}"{% if f.sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></label>
+    </div>
+  </form>
+
+  <section class="ui-card ui-tx-list" aria-label="Transactions" data-tx-results>
+    {% for day, rows in tx.grouped %}
+      {% if day %}<h2 class="ui-tx-day">{{ day|date:"D" }}, {{ day|day }}</h2>{% endif %}
+      {% for r in rows %}
+      <div class="ui-tx-row" data-edit-url="{{ r.edit_url }}" tabindex="0"
+           data-transaction-id="{{ r.pk }}" data-transaction-type="{{ r.kind }}">
+        <span class="ui-tx-name">{{ r.name }}</span>
+        <span class="ui-tx-detail">{{ r.detail }}</span>
+        <span class="ui-tx-acc">{{ r.account }}{% if not day %}, {{ r.date|day }}{% endif %}</span>
+        <b class="ui-tx-amt{% if r.kind == 'income' %} ui-tx-in{% endif %}">{{ r.sign }}{{ r.amount|money }}</b>
+      </div>
+      {% endfor %}
+    {% empty %}
+      <p class="ui-tx-empty">{% if f.active or f.q %}Nothing matches. Remove a filter above, or choose a longer date range.{% else %}Nothing recorded for {{ tx_month_name }} yet.{% endif %}</p>
+    {% endfor %}
+    {% if tx.more %}
+      <a class="ui-btn ui-tx-more" href="{{ tx_more_href }}">Show {% if tx.more > 100 %}100{% else %}{{ tx.more }}{% endif %} more ({{ tx.more }} not shown)</a>
+    {% endif %}
+  </section>
+</div>
+{% endwith %}
