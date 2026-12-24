@@ -1219,3 +1219,10 @@ tr[data-edit-url]:hover > td, tr[data-edit-url]:focus-visible > td { background:
 @media (max-width: 600px) {
     .ui-activity-head .ui-month { order: 3; width: 100%; }
 }
+summary.ui-tx-link { list-style: none; cursor: pointer; color: var(--ui-go); }
+summary.ui-tx-link::-webkit-details-marker { display: none; }
+.ui-tx-two-one { display: block; font-size: 13px; color: var(--ui-soft); }
+.ui-tx-two-one input { display: block; width: 100%; margin: 3px 0 10px; }
+.ui-tx-view { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.ui-tx-view a[aria-current] { font-weight: 600; }
+.ui-tx-x { border: 0; background: none; min-width: 44px; min-height: 44px; color: var(--ui-soft); cursor: pointer; }

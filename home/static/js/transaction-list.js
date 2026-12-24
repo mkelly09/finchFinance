@@ -71,8 +71,14 @@
   }
 
   let timer = null;
+  // The list's own fields (not the "Save this view" name, which belongs to another form)
+  function listForm(el) {
+    const form = el.closest && el.closest('[data-tx-form]');
+    return form && el.form === form ? form : null;
+  }
+
   document.addEventListener('input', function (e) {
-    const form = e.target.closest('[data-tx-form]');
+    const form = listForm(e.target);
     if (!form) return;
     if (e.target.matches('[data-tx-search]')) {
       clearTimeout(timer);
@@ -80,7 +86,7 @@
     }
   });
   document.addEventListener('change', function (e) {
-    const form = e.target.closest('[data-tx-form]');
+    const form = listForm(e.target);
     if (!form || e.target.matches('[data-tx-search]')) return;
     if (e.target.matches('[data-tx-custom]')) {
       const custom = form.querySelector('input[name=when][value=custom]');
@@ -90,7 +96,7 @@
     load(address(form), { push: true });
   });
   document.addEventListener('submit', function (e) {
-    const form = e.target.closest('[data-tx-form]');
+    const form = e.target.matches('[data-tx-form]') ? e.target : null;
     if (!form) return;
     e.preventDefault();
     clearTimeout(timer);
@@ -98,6 +104,8 @@
   });
   // Tags, Clear all and Show more swap in place too
   document.addEventListener('click', function (e) {
+    const ask = e.target.closest('[data-tx-confirm]');
+    if (ask && !confirm(ask.dataset.txConfirm)) { e.preventDefault(); return; }
     const link = e.target.closest('.ui-tx-tag, .ui-tx-link[href^="?"], .ui-tx-more');
     if (link && block().contains(link)) {
       e.preventDefault();

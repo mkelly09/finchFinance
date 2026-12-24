@@ -511,6 +511,53 @@ def dashboard(request):
     return render(request, "dashboard.html", context)
 
 
+def activity_csv(request):
+    """FF-50: "Download CSV" on the transaction list, with exactly the rows its filters show."""
+    from django.http import HttpResponse
+    month = months.selected(request, remember=False)
+    tx = transaction_list.build(request.GET, month, everything=True)
+    first, last = tx.filters.dates
+    span = f"{first or 'start'}-to-{last or date.today()}"
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="transactions-{span}.csv"'
+    response.write("\ufeff")  # so Excel reads the dashes and accents
+    writer = csv.writer(response)
+    writer.writerow(transaction_list.CSV_HEADER)
+    writer.writerows(transaction_list.csv_rows(tx))
+    return response
+
+
+def _back_to_activity(request, query=""):
+    month = request.POST.get("month") or ""
+    sep = "&" if query else ""
+    return redirect(reverse("dashboard") + "?" + query + (f"{sep}month={month}" if month else ""))
+
+
+@require_POST
+def saved_view_save(request):
+    """FF-50: "Save this view" keeps the list's filters under a name, for this profile."""
+    from .models import SavedView, UserProfile
+    name = " ".join(request.POST.get("name", "").split())[:60]
+    from django.http import QueryDict
+    query = transaction_list.query_to_save(QueryDict(request.POST.get("query", "")[:1000]))
+    if not name or not query:
+        messages.error(request, "Give the view a name, with at least one filter on.")
+        return _back_to_activity(request, query)
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    SavedView.objects.update_or_create(profile=profile, name=name, defaults={"query": query})
+    messages.success(request, f"Saved the view \u201c{name}\u201d.")
+    return _back_to_activity(request, query)
+
+
+@require_POST
+def saved_view_delete(request, pk):
+    from .models import SavedView
+    view = get_object_or_404(SavedView, pk=pk, profile__user=request.user)
+    view.delete()
+    messages.success(request, f"Removed the view \u201c{view.name}\u201d.")
+    return _back_to_activity(request)
+
+
 
 
 def category_progress(request):

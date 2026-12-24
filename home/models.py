@@ -1752,6 +1752,21 @@ class UserProfile(models.Model):
         return f"Profile: {self.user.username}"
 
 
+class SavedView(models.Model):
+    """A named set of transaction list filters (FF-50), kept per profile: the ?query without the month."""
+    profile = models.ForeignKey(UserProfile, on_delete=models.CASCADE, related_name="saved_views")
+    name = models.CharField(max_length=60)
+    query = models.CharField(max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["profile", "name"], name="saved_view_name_per_profile")]
+
+    def __str__(self):
+        return self.name
+
+
 class OffsiteBackup(models.Model):
     """One run of the off-server backup to Cloudflare R2 (FF-09, home/offsite_backup.py)."""
     started_at = models.DateTimeField(auto_now_add=True)

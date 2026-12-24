@@ -467,4 +467,61 @@ def context(request, month):
         "tx_receipt": list(RECEIPT.items()), "tx_entered": list(ENTERED.items()), "tx_taxable": list(TAXABLE.items()),
         "tx_more_count": len(f.units) + len(f.buckets) + bool(f.receipt) + bool(f.entered) + bool(f.taxable),
         "tx_more_href": _with(query, show=str(f.show + PAGE)),
+        "tx_csv_href": reverse("activity_csv") + "?" + _with(query, [("month", None)], month=f"{month:%Y-%m}")[1:],
+        "tx_views": saved_views(request),
+        "tx_save_query": query_to_save(query),
     }
+
+
+# ----- CSV and saved views -----
+
+CSV_HEADER = ["Date", "Type", "Name", "Category", "Account", "Amount", "Bucket", "Rental unit", "Note", "Imported"]
+
+
+def csv_rows(tx):
+    """The rows of exactly what the list shows (every page of it), for "Download CSV". Money out is negative."""
+    kinds = {"expense": "Expense", "income": "Income", "transfer": "Transfer"}
+    for r in tx.rows:
+        o = r.obj
+        amount = -r.amount if r.kind == "expense" else r.amount
+        bucket = getattr(o, "withholding_category", None)
+        unit = getattr(o, "rental_unit", None)
+        if r.kind == "transfer":
+            account = " to ".join(a.name if a else "Outside" for a in (o.from_account, o.to_account))
+        else:
+            account = o.bank_account.name if o.bank_account else ""
+        yield [r.date.isoformat(), kinds[r.kind], r.name, r.detail.removesuffix(", from bucket"), account,
+               f"{amount:.2f}", bucket.name if bucket else "", str(unit) if unit else "", o.notes or "",
+               "Yes" if o.import_batch_id else "No"]
+
+
+SAVED_KEYS = tuple(k for k in KEYS if k != "show")
+
+
+def query_to_save(query):
+    """The filters to keep for a saved view: the list's own values, without the month or the page."""
+    from django.http import QueryDict
+    q = QueryDict(mutable=True)
+    for key in SAVED_KEYS:
+        values = [v for v in query.getlist(key) if v != ""]
+        if values:
+            q.setlist(key, values)
+    return q.urlencode()
+
+
+def saved_views(request):
+    """This profile's saved views, each with its address on this page."""
+    from .models import UserProfile
+    user = getattr(request, "user", None)
+    if not user or not user.is_authenticated:
+        return []
+    profile = UserProfile.objects.filter(user=user).first()
+    if not profile:
+        return []
+    current = query_to_save(request.GET)
+    month = request.GET.get("month")
+    out = []
+    for view in profile.saved_views.all():
+        href = "?" + view.query + (f"&month={month}" if month else "")
+        out.append({"view": view, "href": href, "current": view.query == current})
+    return out

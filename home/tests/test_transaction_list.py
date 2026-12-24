@@ -194,3 +194,67 @@ class ActivityPageTests(TestCase):
         page = self.client.get(f"/activity/?month=2026-12&added={self.expense.pk}&added_type=expense")
         self.assertNotContains(page, 'id="add-transaction-card" hidden')
         self.assertContains(page, f'data-transaction-id="{self.expense.pk}" data-transaction-type="expense"')
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class CsvAndSavedViewTests(TestCase):
+    def setUp(self):
+        self.user = log_in(self.client)
+        self.visa = make_account("Visa")
+        self.food = make_category("Groceries")
+        make_expense(37.48, self.food, day=date(2026, 12, 16), vendor_name="Corner Grocer", bank_account=self.visa,
+                     notes="milk, eggs")
+        make_expense(12, make_category("Gas"), day=date(2026, 12, 3), vendor_name="Gas Station", bank_account=self.visa)
+        make_income(4000, day=date(2026, 12, 15), income_category=make_income_category("Pay"))
+        for n in range(120):   # more than one page over all time
+            make_expense(1, self.food, day=date(2025, 5, 1), vendor_name=f"Old {n}")
+
+    def csv(self, query):
+        import csv, io
+        response = self.client.get("/activity/csv/?" + query)
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        return list(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+
+    def test_csv_is_exactly_what_shows(self):
+        rows = self.csv(f"month=2026-12&cat=e{self.food.pk}")
+        self.assertEqual(rows[0], transaction_list.CSV_HEADER)
+        self.assertEqual(rows[1], ["2026-12-16", "Expense", "Corner Grocer", "Groceries", "Visa", "-37.48", "", "",
+                                   "milk, eggs", "No"])
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(self.csv("month=2026-12&when=all")), 1 + 123)   # every page, not just the first 100
+        self.assertEqual(self.csv("month=2026-12&type=income")[1][5], "4000.00")
+
+    def test_the_page_links_its_csv_with_its_filters(self):
+        html = self.client.get("/activity/?month=2026-12&type=spending").content.decode()
+        self.assertIn('href="/activity/csv/?type=spending&amp;month=2026-12" download', html)
+
+    def test_save_open_and_remove_a_view(self):
+        query = f"type=spending&when=year&cat=e{self.food.pk}"   # the order the list keeps it in
+        response = self.client.post("/activity/views/save/", {"name": "  Food  this year ", "query": query,
+                                                             "month": "2026-12"})
+        self.assertRedirects(response, f"/activity/?{query}&month=2026-12", fetch_redirect_response=False)
+        view = self.user.profile.saved_views.get()
+        self.assertEqual((view.name, view.query), ("Food this year", query))
+
+        page = self.client.get("/activity/?month=2026-12&" + query)
+        self.assertContains(page, "Saved views ▾")
+        href = f"?{query}&month=2026-12".replace("&", "&amp;")
+        self.assertContains(page, f'href="{href}" aria-current="true"')
+
+        # the same name again replaces it
+        self.client.post("/activity/views/save/", {"name": "Food this year", "query": "type=income"})
+        self.assertEqual(self.user.profile.saved_views.get().query, "type=income")
+
+        self.client.post(f"/activity/views/{view.pk}/delete/")
+        self.assertFalse(self.user.profile.saved_views.exists())
+
+    def test_views_belong_to_one_profile(self):
+        from django.contrib.auth import get_user_model
+        from home.models import SavedView, UserProfile
+        other, _ = UserProfile.objects.get_or_create(user=get_user_model().objects.create_user("other"))
+        view = SavedView.objects.create(profile=other, name="Theirs", query="type=income")
+        self.assertNotContains(self.client.get("/activity/?month=2026-12"), "Theirs")
+        self.assertEqual(self.client.post(f"/activity/views/{view.pk}/delete/").status_code, 404)
+
+    def test_saved_query_leaves_out_the_month_and_page(self):
+        self.assertEqual(transaction_list.query_to_save(QueryDict("month=2026-12&show=200&q=gas&added=4")), "q=gas")

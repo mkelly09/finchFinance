@@ -400,21 +400,6 @@
     }
   }
 
-  function toggleSplits(parentId) {
-    const childRows = document.querySelectorAll(`tr[data-parent-id="${parentId}"]`);
-    const expandBtn = event.target;
-
-    childRows.forEach(row => {
-      if (row.style.display === "none") {
-        row.style.display = "table-row";
-        expandBtn.textContent = "▲";
-      } else {
-        row.style.display = "none";
-        expandBtn.textContent = "▼";
-      }
-    });
-  }
-
   document.addEventListener("DOMContentLoaded", function () {
     const entryTypeEl = document.getElementById("id_entry_type");
 

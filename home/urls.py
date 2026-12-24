@@ -17,6 +17,9 @@ urlpatterns = [
     path("accounts/<int:account_id>/adjust-balance/", views.create_balance_adjustment, name="create_balance_adjustment"),
     path("accounts/<int:account_id>/start-tracking/", views.start_balance_tracking, name="start_balance_tracking"),
     path("vendors/", views.vendor_list, name="vendor_list"),
+    path("activity/csv/", views.activity_csv, name="activity_csv"),
+    path("activity/views/save/", views.saved_view_save, name="saved_view_save"),
+    path("activity/views/<int:pk>/delete/", views.saved_view_delete, name="saved_view_delete"),
     path("edit/<str:kind>/<int:pk>/", edit_popup.edit_popup, name="edit_popup"),
 
     path("import-transactions/", views.import_transactions, name="import_transactions"),

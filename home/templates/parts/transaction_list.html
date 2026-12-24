@@ -97,12 +97,36 @@
           <button class="ui-btn ui-tx-apply">Apply</button>
         </div>
       </details>
+
+      {% if tx_views %}
+      <details class="ui-tx-dd" data-tx-dd="views">
+        <summary class="ui-chip">Saved views ▾</summary>
+        <div class="ui-tx-panel">
+          {% for v in tx_views %}
+          <div class="ui-tx-view">
+            <a href="{{ v.href }}"{% if v.current %} aria-current="true"{% endif %}>{{ v.view.name }}</a>
+            <button class="ui-tx-x" form="tx-views" formaction="{% url 'saved_view_delete' v.view.pk %}"
+                    aria-label="Remove the view {{ v.view.name }}" data-tx-confirm="Remove the view “{{ v.view.name }}”?">✕</button>
+          </div>
+          {% endfor %}
+        </div>
+      </details>
+      {% endif %}
     </div>
 
     {% if tx_tags %}
     <div class="ui-tx-tags">
       {% for label, href in tx_tags %}<a class="ui-tx-tag" href="{{ href }}" aria-label="Remove {{ label }}">{{ label }} ✕</a>{% endfor %}
       <a class="ui-tx-link" href="{{ tx_clear }}">Clear all</a>
+      <details class="ui-tx-dd" data-tx-dd="save">
+        <summary class="ui-tx-link">Save this view</summary>
+        <div class="ui-tx-panel">
+          <label class="ui-tx-two-one">Name<input name="name" form="tx-views" maxlength="60" required
+                 placeholder="e.g. Rental repairs this year"></label>
+          <input type="hidden" name="query" value="{{ tx_save_query }}" form="tx-views">
+          <button class="ui-btn ui-btn-go ui-tx-keep" form="tx-views" formaction="{% url 'saved_view_save' %}">Save</button>
+        </div>
+      </details>
     </div>
     {% endif %}
 
@@ -114,8 +138,11 @@
       <label><span>Sort </span><select name="sort" aria-label="Sort">
         {% for value, label in tx_sorts %}<option value="{{ value }}"{% if f.sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
       </select></label>
+      <a class="ui-tx-link" href="{{ tx_csv_href }}" download>Download CSV</a>
     </div>
   </form>
+  {# Save and remove saved views: the buttons above send this form #}
+  <form method="post" id="tx-views" hidden>{% csrf_token %}<input type="hidden" name="month" value="{{ tx_month }}"></form>
 
   <section class="ui-card ui-tx-list" aria-label="Transactions" data-tx-results>
     {% for day, rows in tx.grouped %}
