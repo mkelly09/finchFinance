@@ -2,18 +2,19 @@
 from datetime import date
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from home.models import BalanceAdjustment, BankAccount
 from home.tests.factories import (
-    log_in, make_account, make_expense, make_income, make_tracked_account, make_transfer)
+    PLAIN_STORAGES, log_in, make_account, make_expense, make_income, make_tracked_account, make_transfer)
 
 
 def D(value):
     return Decimal(str(value))
 
 
+@override_settings(STORAGES=PLAIN_STORAGES)  # pages render without collectstatic (as on GitHub)
 class LedgerTestCase(TestCase):
     def setUp(self):
         log_in(self.client)
