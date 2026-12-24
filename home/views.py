@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import account_ledger, bucket_funding, category_groups, home_card, net_worth
+from . import account_ledger, bucket_funding, card_payments, category_groups, home_card, net_worth
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -3339,9 +3339,38 @@ def bank_account_detail(request, account_id):
         "total_outflow": total_outflow,
         "net_change": net_change,
         "screenshot_enabled": screenshot_enabled(),
+        "is_card": card_payments.is_card(account),
     }
 
     return render(request, "bank_account_detail.html", context)
+
+
+@require_POST
+def start_balance_tracking(request, account_id):
+    """Start following an account's balance from a statement's date and balance (FF-12)."""
+    account = get_object_or_404(BankAccount, pk=account_id)
+    if account.balance_tracking_enabled:
+        messages.info(request, f"{account.name} already follows its balance.")
+        return redirect('bank_account_detail', account_id=account_id)
+    try:
+        statement_date = date.fromisoformat(request.POST.get('statement_date', ''))
+        balance = Decimal((request.POST.get('statement_balance') or '').replace(',', ''))
+        if not balance.is_finite():
+            raise ValueError
+    except (InvalidOperation, ValueError):
+        messages.error(request, "Enter the statement's date and its balance.")
+        return redirect('bank_account_detail', account_id=account_id)
+    if statement_date > date.today():
+        messages.error(request, "The statement date can't be in the future.")
+        return redirect('bank_account_detail', account_id=account_id)
+    if card_payments.is_card(account):
+        balance = -abs(balance)  # what you owe on a card is entered as a plain amount
+    now = account_ledger.start_tracking(account, statement_date, balance)
+    messages.success(
+        request,
+        f"{account.name} now follows its balance from {format_day(statement_date)} on. "
+        f"With everything recorded since, it is {format_money(now)}.")
+    return redirect('bank_account_detail', account_id=account_id)
 
 
 @require_POST
@@ -3387,6 +3416,8 @@ def create_balance_adjustment(request, account_id):
             messages.error(request, "Invalid amount.")
             return redirect('bank_account_detail', account_id=account_id)
 
+        if actual_balance and card_payments.is_card(account):
+            parsed_amount = -abs(parsed_amount)  # a card's balance is entered as the amount owed
         if actual_balance:
             start = account.balance_tracking_start_date
             if not account.balance_tracking_enabled or start is None or parsed_date < start:
@@ -4078,9 +4109,11 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
     """Turn plain rows into review-table rows: category rules, hydro split, overlap warning,
     and "already entered" marking. Shared by CSV and screenshot imports.
 
-    Chequing rows paying a credit card ("TFR-TO C/C") are left out, because the payment is
-    recorded from the card's side; keep_card_payments keeps them (marked card_payment) so a
-    multi-account screenshot import can match them with the card's row."""
+    A credit card payment ("TFR-TO C/C" out of chequing, "PAYMENT - THANK YOU" into the card)
+    becomes a transfer from chequing to the card (FF-12, home/card_payments.py). With no single
+    card account to send it to, a chequing-side row is left out as before. keep_card_payments
+    keeps chequing-side rows as they are (marked card_payment) so a multi-account screenshot
+    import can match them with the card's row."""
     initial_rows = []
     category_cache = {}
     missing_categories = set()
@@ -4092,6 +4125,13 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
     arnprior_shared_unit_id = get_arnprior_shared_unit_id()
     foxview_shared_unit_id = get_foxview_shared_unit_id()
 
+    # FF-12: where card payments go, worked out once per import
+    card = payer = None
+    if card_payments.is_card(bank_account):
+        payer = card_payments.payer_for(bank_account)
+    elif bank_account is not None and not keep_card_payments:
+        card = card_payments.the_card(bank_account)
+
     for raw in raw_rows:
         parsed_date = raw["date"]
         raw_desc = raw.get("description") or ""
@@ -4100,8 +4140,8 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
 
         desc_upper = raw_desc.upper()
 
-        card_payment = "TFR-TO C/C" in desc_upper
-        if card_payment and not keep_card_payments:
+        card_payment = card_payments.is_chequing_side(desc_upper)
+        if card_payment and not keep_card_payments and card is None:
             continue
 
         if not raw_desc and not raw_withdrawal and not raw_deposit:
@@ -4177,6 +4217,10 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
             "check_amount": raw.get("check_amount", False),
             "card_payment": card_payment,
         })
+        if card_payment and card is not None and raw_withdrawal:
+            card_payments.make_transfer(initial_rows[-1], bank_account, card)
+        elif payer is not None and raw_deposit and card_payments.is_card_side(desc_upper):
+            card_payments.make_transfer(initial_rows[-1], payer, bank_account)
 
     if bank_account and earliest_date_in_file and latest_date_in_file:
         overlapping = ImportBatch.objects.filter(

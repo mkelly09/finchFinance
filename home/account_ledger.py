@@ -11,8 +11,10 @@ A transaction counts ("is tracked") when the signals count it: the account track
 the transaction is dated on or after the tracking start. A split transfer's parent doesn't count;
 its parts carry the amounts.
 """
+from datetime import timedelta
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import Sum
 
 ZERO = Decimal("0.00")
@@ -44,6 +46,24 @@ def change_after(account, day):
         - _total(account.outgoing_transfers.filter(is_split_parent=False, **dated))
         + _total(account.balance_adjustments.filter(**dated))
     )
+
+
+def start_tracking(account, statement_date, statement_balance):
+    """
+    Start following the account's balance from a statement (FF-12).
+
+    `statement_balance` is the balance at the end of `statement_date` (negative for money owed on a
+    card). Tracking starts the next day, and anything already recorded from then on is counted, so
+    the live balance comes out as it is today.
+    """
+    with transaction.atomic():
+        account.balance_tracking_enabled = True
+        account.balance_tracking_start_date = statement_date + timedelta(days=1)
+        account.current_balance = statement_balance + change_after(account, statement_date)
+        account.last_updated = statement_date
+        account.save(update_fields=[
+            "balance_tracking_enabled", "balance_tracking_start_date", "current_balance", "last_updated"])
+    return account.current_balance
 
 
 def fill_balances(account, entries, last_day):

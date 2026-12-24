@@ -63,7 +63,7 @@ builds on wrong or missing data. The others save rework but can slip.
 | Step | Do these first, one PR each, in this order | Then the UI day, in this order |
 |---|---|---|
 | 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
-| 2 | ~~FF-35~~, ~~FF-37~~ (done), FF-12, FF-15 | **Day 2, Transactions and accounts:** FF-54, FF-50, FF-55, FF-49, FF-62 |
+| 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~ (done), FF-15 | **Day 2, Transactions and accounts:** FF-54, FF-50, FF-55, FF-49, FF-62 |
 | 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36**, and **FF-15** if it slipped | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
@@ -75,7 +75,7 @@ Why each one comes first:
   the new Wealthsimple accounts.
 - **FF-41 before FF-42.** It puts the month's totals in one function. Home, the close and FF-21 then read the same one.
 - **FF-35 before FF-55** (done). Reconcile compares the app's balance with the bank's, so that balance has to be right.
-- **FF-37 before FF-12** (done). Both change what counts as Liquid. FF-12 then gives the Visa a balance for FF-55 and FF-62.
+- **FF-37 before FF-12** (both done). Both change what counts as Liquid. FF-12 then gives the Visa a balance for FF-55 and FF-62.
 - **FF-15 before Day 2** if possible, since FF-49 and FF-48 look up a vendor's past category. It is required for FF-59 and FF-60.
 - **FF-39 after FF-54, not before.** It adds fields to the edit pop-up. There are four copies of that pop-up today and one
   after FF-54. Finish FF-39 and FF-60 before tax time, even if other items move.
@@ -120,10 +120,6 @@ Why each one comes first:
   *Done when:* tests cover both examples; a 0/0/100 expense (e.g. blinds for the Foxview rental) in the same category as
   a rule-split one, with matching totals on all four pages; clearing back to the rule; and an edit from each pop-up
   keeping the split.
-- [ ] **FF-12 Track the TD Visa as a credit card.** *(Feature)* Account type Credit card, balance tracking on, card payments
-  (`TFR-TO C/C`, currently skipped by import) recorded as transfers, card debt on net worth.
-  Net worth already leaves credit cards out of Liquid and counts their debt once (FF-37, `home/net_worth.py`), so the
-  card's balance shows up there as soon as it's tracked.
 - [ ] **FF-15 Vendor aliases (fix vendor spellings).** *(Feature)* Vendor table with aliases so "NOTION LABS",
   "NOTION AWTTHJW" and "Notion" are one vendor; normalise on import and add; one-time merge of existing names (Notion).
   *Do it before FF-59 and FF-60,* which group by vendor, and if possible before FF-49 and FF-48, which look up a vendor's
@@ -439,6 +435,10 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-12** Track the TD Visa as a credit card: any untracked account can start following its balance from a
+  statement (date and balance, or amount owed for a card). Card payments in imports become transfers from either side
+  (`home/card_payments.py`), and the second side is marked already entered. Mike sets the Visa to Credit card and enters
+  a statement after deploying (`0c55d94`).
 - 2026-12 **FF-37** Net worth says the same thing everywhere: `home/net_worth.py` decides what is Liquid for the live
   page and the close (TFSA is Investments, as the history already had it; card debt is a liability only). The close
   records balances as of the month's last day. Properties show "valued <month>"; the revaluation prompt is gone

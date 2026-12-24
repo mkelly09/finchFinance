@@ -144,9 +144,9 @@
           <input type="date" name="adjustment_date" id="adjustment_date" class="form-control" value="{% now 'Y-m-d' %}" required>
         </div>
         <div class="col-md-3">
-          <label for="actual_balance" class="finch-form-label">Actual bank balance</label>
+          <label for="actual_balance" class="finch-form-label">{% if is_card %}Amount owed now{% else %}Actual bank balance{% endif %}</label>
           <input type="number" step="0.01" name="actual_balance" id="actual_balance" class="form-control"
-                 placeholder="What your bank shows now">
+                 placeholder="{% if is_card %}What the card shows you owe{% else %}What your bank shows now{% endif %}">
           <small class="text-muted">The difference is worked out for you</small>
         </div>
         <div class="col-md-3">
@@ -172,6 +172,33 @@
         <button type="submit" class="btn btn-warning finch-btn">
           💾 Create Balance Adjustment
         </button>
+      </div>
+    </form>
+  </div>
+  {% else %}
+  <!-- FF-12: start following the balance from a statement -->
+  <div class="finch-card mb-4" id="start-tracking">
+    <div class="finch-card-header gradient-orange">
+      <h4 class="mb-0">📈 Follow this account's balance</h4>
+    </div>
+    <p class="text-muted">
+      Take the date and {% if is_card %}amount owed{% else %}closing balance{% endif %} from a recent statement.
+      From the next day on, every transaction you record moves the balance, and the account page shows a running balance.
+    </p>
+    <form method="post" action="{% url 'start_balance_tracking' account.id %}">
+      {% csrf_token %}
+      <div class="row g-3 align-items-end">
+        <div class="col-md-4">
+          <label for="statement_date" class="finch-form-label">Statement date</label>
+          <input type="date" name="statement_date" id="statement_date" class="form-control" max="{% now 'Y-m-d' %}" required>
+        </div>
+        <div class="col-md-4">
+          <label for="statement_balance" class="finch-form-label">{% if is_card %}Amount owed on the statement{% else %}Balance on the statement{% endif %}</label>
+          <input type="number" step="0.01" name="statement_balance" id="statement_balance" class="form-control" required>
+        </div>
+        <div class="col-md-4">
+          <button type="submit" class="btn btn-warning finch-btn">Start following the balance</button>
+        </div>
       </div>
     </form>
   </div>
