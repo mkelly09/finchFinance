@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import bucket_funding, category_groups, home_card
+from . import account_ledger, bucket_funding, category_groups, home_card
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -3123,14 +3123,15 @@ def bank_account_detail(request, account_id):
         .order_by("date", "id")
     )
 
+    # A split transfer's parts carry its amounts, so the parent itself isn't listed (FF-35)
     incoming_transfers = (
-        account.incoming_transfers.filter(date__range=(first_day, last_day))
+        account.incoming_transfers.filter(date__range=(first_day, last_day), is_split_parent=False)
         .select_related("from_account", "to_account", "withholding_category")
         .order_by("date", "id")
     )
 
     outgoing_transfers = (
-        account.outgoing_transfers.filter(date__range=(first_day, last_day))
+        account.outgoing_transfers.filter(date__range=(first_day, last_day), is_split_parent=False)
         .select_related("from_account", "to_account", "withholding_category")
         .order_by("date", "id")
     )
@@ -3293,41 +3294,8 @@ def bank_account_detail(request, account_id):
 
     entries.sort(key=sort_key)  # Oldest first for running balance
 
-    # --- Calculate running balance ---
-    # For balance tracking: use February 2026 snapshot as the baseline
-    if account.balance_tracking_enabled and account.balance_tracking_start_date:
-        # Get the February 2026 snapshot (the baseline for balance tracking)
-        from home.models import MonthEndClose, AccountSnapshot
-        tracking_start = account.balance_tracking_start_date
-        prev_month = tracking_start.replace(day=1) - timedelta(days=1)
-        prev_month_first = prev_month.replace(day=1)
-
-        try:
-            month_close = MonthEndClose.objects.get(month=prev_month_first, is_locked=True)
-            snapshot = AccountSnapshot.objects.get(month_close=month_close, bank_account=account)
-            baseline_balance = snapshot.balance
-        except (MonthEndClose.DoesNotExist, AccountSnapshot.DoesNotExist):
-            # Fallback if no snapshot found
-            baseline_balance = account.current_balance
-
-        # The baseline is the balance BEFORE the tracking start date
-        # So we use it as the starting point for all balance calculations
-        starting_balance = baseline_balance
-    else:
-        starting_balance = account.current_balance
-
-    # Calculate running balance for each entry (only for tracked period)
-    running_balance = starting_balance
-    for entry in entries:
-        if account.balance_tracking_enabled and account.balance_tracking_start_date:
-            if entry["date"] >= account.balance_tracking_start_date:
-                running_balance += entry["signed_amount"]
-                entry["balance"] = running_balance
-            else:
-                entry["balance"] = None  # No balance for pre-tracking transactions
-        else:
-            running_balance += entry["signed_amount"]
-            entry["balance"] = running_balance
+    # --- Running balance: worked back from the live balance (FF-35, home/account_ledger.py) ---
+    starting_balance, ending_balance = account_ledger.fill_balances(account, entries, last_day)
 
     # Group entries by month for display (still in chronological order)
     from itertools import groupby
@@ -3358,14 +3326,6 @@ def bank_account_detail(request, account_id):
     total_inflow = total_inflow or Decimal("0.00")
     total_outflow = total_outflow or Decimal("0.00")
     net_change = net_change or Decimal("0.00")
-
-    # Ending balance is the balance after the last tracked transaction in the period
-    # Find the last entry with a balance (in reverse order since entries are now most recent first)
-    ending_balance = account.current_balance
-    for entry in entries:
-        if entry.get("balance") is not None:
-            ending_balance = entry["balance"]
-            break  # Found the most recent entry with a balance
 
     context = {
         "account": account,

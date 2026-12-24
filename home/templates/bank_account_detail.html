@@ -210,7 +210,7 @@
         <div class="finch-summary-icon">🏦</div>
         <div class="finch-summary-label">Starting Balance</div>
         <div class="finch-summary-value" style="font-size: 1.5rem; color: #495057;">
-          {{ starting_balance|money }}
+          {% if starting_balance is None %}<span class="text-muted">—</span>{% else %}{{ starting_balance|money }}{% endif %}
         </div>
       </div>
     </div>
@@ -233,7 +233,7 @@
         <div class="mt-2 pt-2 border-top">
           <small class="text-muted d-block mb-1">Ending Balance:</small>
           <span style="font-size: 1.25rem; font-weight: 600; color: #495057;">
-            {{ ending_balance|money }}
+            {% if ending_balance is None %}<span class="text-muted">—</span>{% else %}{{ ending_balance|money }}{% endif %}
           </span>
         </div>
       </div>
