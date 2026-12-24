@@ -51,6 +51,7 @@
             else if (now) now.remove();
             else if (next) { const head = was.querySelector('[data-tx-results-head]'); head.before(document.importNode(next, true)); }
           });
+          was.className = fresh.className;   // e.g. the account page's Balance column comes and goes (FF-55)
           was.removeAttribute('aria-busy');
         } else {
           const node = document.importNode(fresh, true);

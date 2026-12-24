@@ -15,7 +15,9 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
+
+from .models import Transfer
 
 ZERO = Decimal("0.00")
 
@@ -46,6 +48,15 @@ def change_after(account, day):
         - _total(account.outgoing_transfers.filter(is_split_parent=False, **dated))
         + _total(account.balance_adjustments.filter(**dated))
     )
+
+
+def count_after(account, day):
+    """How many transactions moved the account after `day` (each part of a split transfer counts once)."""
+    later = {"date__gt": day}
+    return (account.incomes.filter(**later).count() + account.expenses.filter(**later).count()
+            + Transfer.objects.filter(Q(from_account=account) | Q(to_account=account), is_split_parent=False,
+                                      **later).count()
+            + account.balance_adjustments.filter(**later).count())
 
 
 def start_tracking(account, statement_date, statement_balance):

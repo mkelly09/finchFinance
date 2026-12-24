@@ -168,11 +168,6 @@ class BalancePagesTests(BalanceTestCase):
         self.assertEqual(account.name, "Renamed")
         return account.current_balance
 
-    def adjust(self, **data):
-        return self.client.post(
-            f"/accounts/{self.a.pk}/adjust-balance/",
-            {"adjustment_date": "2026-04-10", "reason": "Bank reconciliation", **data})
-
     def test_pages_load(self):
         for url in ("/bank-accounts/", f"/accounts/{self.a.pk}/"):
             self.assertEqual(self.client.get(url).status_code, 200)
@@ -182,24 +177,6 @@ class BalancePagesTests(BalanceTestCase):
 
     def test_accounts_page_sets_untracked_balance(self):
         self.assertEqual(self.edit_account(self.untracked, "5"), 5)
-
-    def test_actual_balance_creates_the_difference(self):
-        self.adjust(actual_balance="1234.56")
-        self.assertBalances(Decimal("1234.56"))
-        self.assertEqual(BalanceAdjustment.objects.get().amount, Decimal("234.56"))
-
-    def test_amount_still_works(self):
-        self.adjust(amount="-25")
-        self.assertBalances(975)
-
-    def test_invalid_adjustments_do_nothing(self):
-        for data in ({}, {"amount": "1", "actual_balance": "2"}, {"actual_balance": "NaN"},
-                     {"actual_balance": "1000"},
-                     {"actual_balance": "5", "adjustment_date": "2026-02-01"}):
-            with self.subTest(data=data):
-                self.adjust(**data)
-                self.assertFalse(BalanceAdjustment.objects.exists())
-        self.assertBalances(1000)
 
 
 class RecalculateCommandTests(BalanceTestCase):

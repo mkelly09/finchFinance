@@ -1,7 +1,8 @@
 """
-One list of transactions with search and filters (FF-50), shared by Activity and, later, the account page (FF-55).
+One list of transactions with search and filters (FF-50), shared by Activity and the account page (FF-55).
 
     tx = transaction_list.build(request.GET, month)       # month: the first of the selected month
+    tx = transaction_list.build(request.GET, month, account=account)   # locked to one account (FF-55)
     tx.rows        the rows to show, sorted (a page of them when the range is long)
     tx.count       how many match;  tx.spent / tx.money_in: totals of what matches
     tx.filters     what was asked for, to draw the filter bar and its tags
@@ -10,6 +11,11 @@ Filtering runs in the database, so it works over all years, and everything lives
 Back, refresh and bookmarks work. Rows are expenses, income and transfers; a split transfer is one row (its parts
 open in the edit pop-up). Transfers count in neither total, and Business Reimbursement stays out of money in, as on the
 rest of the site (home/month_totals.py).
+
+Locked to an account, amounts are signed by what they do to it, balance adjustments are listed too, and each row
+gets the running balance after it (tx.balances), worked back from the live balance as home/account_ledger.py does.
+A running balance only means something over every row in date order, so it's left out when sorted another way, or
+when a search or any filter but the dates is on.
 """
 from dataclasses import dataclass, field
 from datetime import date
@@ -18,8 +24,8 @@ from decimal import Decimal, InvalidOperation
 from django.db.models import Count, Q, Sum
 from django.urls import reverse
 
-from . import months
-from .models import Expense, Income, Transfer
+from . import account_ledger, months
+from .models import BalanceAdjustment, Expense, Income, Transfer
 from .month_totals import BUSINESS_REIMBURSEMENT
 
 ZERO = Decimal("0.00")
@@ -82,9 +88,10 @@ class Filters:
     taxable: str = ""
     sort: str = "newest"
     show: int = PAGE
+    account: object = None      # the account page's own account (FF-55): every row touches it
 
     @classmethod
-    def from_query(cls, query, month):
+    def from_query(cls, query, month, account=None):
         def one(key, choices, default):
             value = (query.get(key) or "").strip()
             return value if value in choices else default
@@ -96,10 +103,11 @@ class Filters:
             show = max(PAGE, int(query.get("show") or PAGE))
         except ValueError:
             show = PAGE
-        return cls(
+        accounts = {account.pk} if account else _ids(query.getlist("acc"))
+        return cls(account=account,
             month=month, q=(query.get("q") or "").strip()[:100], type=one("type", TYPES, "all"), when=when,
             start=start, end=end, cats=[c for c in query.getlist("cat") if c[:1] in "ei" and c[1:].isdigit()],
-            leave_out=query.get("not") == "1", accounts=_ids(query.getlist("acc")),
+            leave_out=query.get("not") == "1", accounts=accounts,
             min=_money(query.get("min")), max=_money(query.get("max")),
             units=[u for u in query.getlist("unit") if u[:1] in "pu" and u[1:].isdigit()],
             buckets=_ids(query.getlist("bucket")), receipt=one("receipt", RECEIPT, ""),
@@ -130,6 +138,8 @@ class Filters:
     def kinds(self):
         kinds = {"all": {"expense", "income", "transfer"}, "spending": {"expense"}, "income": {"income"},
                  "transfers": {"transfer"}}[self.type]
+        if self.account and self.type == "all" and not (self.cats and not self.leave_out) and self.entered != "imported":
+            kinds.add("adjustment")     # typed in by hand, and with no category, unit, bucket or receipt
         if self.cats and not self.leave_out:
             kinds &= {k for k, p in (("expense", "e"), ("income", "i")) if any(c[0] == p for c in self.cats)}
         if self.units:
@@ -144,10 +154,21 @@ class Filters:
 
     @property
     def active(self):
-        """Is any filter on (besides the month, search and sort)?"""
-        return bool(self.type != "all" or self.when != "month" or self.cats or self.accounts or self.min is not None
+        """Is any filter on (besides the month, search and sort)? An account page's own account doesn't count."""
+        return bool(self.when != "month" or self.narrows)
+
+    @property
+    def narrows(self):
+        """Is a filter on that leaves some of the date range's rows out?"""
+        return bool(self.type != "all" or self.cats or (self.accounts and not self.account) or self.min is not None
                     or self.max is not None or self.units or self.buckets or self.receipt or self.entered
                     or self.taxable)
+
+    @property
+    def runs(self):
+        """Can rows show a running balance? Only every row of the account, in date order."""
+        return bool(self.account and account_ledger.is_tracked(self.account) and self.sort in ("newest", "oldest")
+                    and not self.q and not self.narrows)
 
 
 def _common(qs, f, account_q):
@@ -220,9 +241,10 @@ def incomes(f):
 
 
 def transfers(f):
-    """Whole transfers: a split shows once, as its parent."""
+    """Whole transfers: a split shows once, as its parent. Its parts may move other accounts, so they count too."""
     qs = _common(Transfer.objects.filter(parent_transfer__isnull=True), f,
-                 Q(from_account_id__in=f.accounts) | Q(to_account_id__in=f.accounts))
+                 Q(from_account_id__in=f.accounts) | Q(to_account_id__in=f.accounts)
+                 | Q(splits__from_account_id__in=f.accounts) | Q(splits__to_account_id__in=f.accounts))
     if f.buckets:
         qs = qs.filter(Q(withholding_category_id__in=f.buckets) | Q(splits__withholding_category_id__in=f.buckets))
     if f.q:
@@ -235,9 +257,31 @@ def transfers(f):
     return qs.distinct()
 
 
+def adjustments(f):
+    """The account's balance adjustments (account page only). Amount filters and search use the size, as for the rest."""
+    from django.db.models.functions import Abs
+    qs = BalanceAdjustment.objects.filter(bank_account=f.account).annotate(size=Abs("amount"))
+    first, last = f.dates
+    if first:
+        qs = qs.filter(date__gte=first)
+    if last:
+        qs = qs.filter(date__lte=last)
+    if f.min is not None:
+        qs = qs.filter(size__gte=f.min)
+    if f.max is not None:
+        qs = qs.filter(size__lte=f.max)
+    if f.q:
+        match = Q(reason__icontains=f.q) | Q(notes__icontains=f.q)
+        amount = _search_amount(f.q)
+        if amount is not None:
+            match |= Q(size=amount)
+        qs = qs.filter(match)
+    return qs
+
+
 @dataclass
 class Row:
-    kind: str           # expense, income, transfer
+    kind: str           # expense, income, transfer, adjustment (account page only)
     pk: int
     date: date
     name: str
@@ -248,6 +292,8 @@ class Row:
     unit: str = ""      # rental unit, and note: the wide-screen columns
     note: str = ""
     receipt: bool = False
+    change: Decimal = None   # account page: what it does to the account's balance (+ in, − out)
+    balance: Decimal = None  # account page: the balance after it, when the list shows them
 
     @property
     def edit_url(self):
@@ -255,7 +301,13 @@ class Row:
 
     @property
     def sign(self):
+        if self.change is not None:
+            return "+" if self.change > 0 else ("−" if self.change < 0 else "")
         return {"expense": "−", "income": "+"}.get(self.kind, "")
+
+    @property
+    def is_in(self):
+        return self.sign == "+"
 
 
 def _short(account):
@@ -293,8 +345,14 @@ def _income_row(i):
                unit=_unit(i.rental_unit), note=rest)
 
 
-def _transfer_row(t):
+def _transfer_row(t, account=None):
     ends = " to ".join(n for n in (_short(t.from_account) or "Outside", _short(t.to_account) or "Outside"))
+    if account and t.from_account_id != t.to_account_id:
+        # On the account page: where the money went or came from
+        if t.to_account_id == account.pk:
+            ends = "From " + (_short(t.from_account) or "outside")
+        elif t.from_account_id == account.pk:
+            ends = "To " + (_short(t.to_account) or "outside")
     if t.is_split_parent:
         detail = f"Split into {t.part_count} parts"
     elif t.withholding_category_id:
@@ -305,6 +363,33 @@ def _transfer_row(t):
                note=_one_line(t.notes))
 
 
+def _adjustment_row(a):
+    return Row("adjustment", a.pk, a.date, "Balance adjustment", a.reason, _short(a.bank_account), abs(a.amount), a,
+               note=_one_line(a.notes))
+
+
+def _change(row, account):
+    """What a row does to the account's balance."""
+    if row.kind == "expense":
+        return -row.amount
+    if row.kind in ("income", "adjustment"):
+        return row.amount if row.kind == "income" else row.obj.amount
+    moves = list(row.obj.splits.all()) if row.obj.is_split_parent else [row.obj]
+    return sum((m.amount if m.to_account_id == account.pk else ZERO)
+               - (m.amount if m.from_account_id == account.pk else ZERO) for m in moves)
+
+
+def _fill_balances(rows, f):
+    """The balance after each row, newest row first, from the live balance (as account_ledger.fill_balances)."""
+    account = f.account
+    last = f.dates[1] or date.max
+    balance = account.current_balance - account_ledger.change_after(account, last)
+    for row in (rows if f.sort == "newest" else reversed(rows)):
+        if account_ledger.counts(account, row.date):
+            row.balance = balance
+            balance -= row.change
+
+
 @dataclass
 class TransactionList:
     filters: Filters
@@ -313,6 +398,7 @@ class TransactionList:
     spent: Decimal
     money_in: Decimal
     more: int           # rows not shown yet
+    balances: bool = False   # rows carry a running balance (account page)
 
     @property
     def grouped(self):
@@ -331,35 +417,44 @@ def _total(qs):
     return Decimal(qs.order_by().aggregate(t=Sum("amount"))["t"] or 0).quantize(Decimal("0.01"))
 
 
-def build(query, month, everything=False):
-    """The list for these ?query values. everything=True returns every row (for the CSV), not just a page."""
-    f = Filters.from_query(query, month)
+def build(query, month, everything=False, account=None):
+    """The list for these ?query values. everything=True returns every row (for the CSV), not just a page.
+    With an account, the list is locked to it (the account page, FF-55)."""
+    f = Filters.from_query(query, month, account)
     kinds = f.kinds()
     e = expenses(f) if "expense" in kinds else Expense.objects.none()
     i = incomes(f) if "income" in kinds else Income.objects.none()
     t = transfers(f) if "transfer" in kinds else Transfer.objects.none()
+    a = adjustments(f) if "adjustment" in kinds else BalanceAdjustment.objects.none()
 
     spent = _total(e)
     money_in = _total(i.exclude(income_category__name=BUSINESS_REIMBURSEMENT))
-    count = e.count() + i.count() + t.count()
+    count = e.count() + i.count() + t.count() + a.count()
 
     rows = ([_expense_row(x) for x in e.select_related("category", "bank_account", "rental_unit__property")
              .annotate(receipt_n=Count("attachments", distinct=True))]
             + [_income_row(x) for x in i.select_related("income_category", "bank_account", "rental_unit__property")]
-            + [_transfer_row(x) for x in t.select_related("from_account", "to_account", "withholding_category")
-               .annotate(part_count=Count("splits", distinct=True))])
-    order = {"expense": 0, "income": 1, "transfer": 2}
+            + [_transfer_row(x, account) for x in t.select_related("from_account", "to_account", "withholding_category")
+               .annotate(part_count=Count("splits", distinct=True)).prefetch_related("splits")]
+            + [_adjustment_row(x) for x in a.select_related("bank_account")])
+    order = {"expense": 0, "income": 1, "transfer": 2, "adjustment": 3}
     if f.sort == "newest":
         rows.sort(key=lambda r: (r.date, -order[r.kind], r.pk), reverse=True)
     elif f.sort == "oldest":
-        rows.sort(key=lambda r: (r.date, order[r.kind], r.pk))
+        rows.sort(key=lambda r: (r.date, -order[r.kind], r.pk))     # exactly newest's order, backwards
     elif f.sort == "largest":
         rows.sort(key=lambda r: (-r.amount, r.date))
     else:
         rows.sort(key=lambda r: (r.name.lower(), r.date))
 
+    if account:
+        for row in rows:
+            row.change = _change(row, account)
+    if f.runs:
+        _fill_balances(rows, f)
+
     shown = rows if everything or f.is_one_month else rows[:f.show]
-    return TransactionList(f, shown, count, spent, money_in, len(rows) - len(shown))
+    return TransactionList(f, shown, count, spent, money_in, len(rows) - len(shown), balances=f.runs)
 
 
 # ----- the filter bar -----
@@ -393,11 +488,14 @@ def _with(query, drop=(), **values):
 
 
 def options(f):
-    """What the dropdowns offer, with how many rows each has in the date range."""
+    """What the dropdowns offer, with how many rows each has in the date range (on an account page, in that account)."""
     from .models import BankAccount, Category, IncomeCategory, RentalProperty, RentalUnit, WithholdingCategory
 
     exp, inc = _in_range(Expense.objects.all(), f), _in_range(Income.objects.all(), f)
     tr = _in_range(Transfer.objects.filter(parent_transfer__isnull=True), f)
+    if f.account:
+        exp, inc = exp.filter(bank_account=f.account), inc.filter(bank_account=f.account)
+        tr = tr.filter(Q(from_account=f.account) | Q(to_account=f.account))
     cat_n, src_n = _counts(exp, "category_id"), _counts(inc, "income_category_id")
     chosen = set(f.cats)
 
@@ -451,7 +549,7 @@ def tags(query, f, opts):
     labels = {o["value"]: o["label"] for o in opts["categories"] + opts["sources"] + opts["units"]}
     for c in f.cats:
         out.append((("Not " if f.leave_out else "") + labels.get(c, "Category"), _with(query, [("cat", c)])))
-    for kind, values, group in (("acc", f.accounts, "accounts"), ("bucket", f.buckets, "buckets")):
+    for kind, values, group in (("acc", set() if f.account else f.accounts, "accounts"), ("bucket", f.buckets, "buckets")):
         names = {o["value"]: o["label"] for o in opts[group]}
         for pk in sorted(values):
             label = names.get(str(pk), "?") + (" bucket" if kind == "bucket" else "")
@@ -474,11 +572,11 @@ def clear_all(query):
     return _with(query, [(k, None) for k in KEYS if k not in ("q", "sort")])
 
 
-def context(request, month):
-    """Everything parts/transaction_list.html needs, as tx_* names."""
+def context(request, month, account=None, query=None):
+    """Everything parts/transaction_list.html needs, as tx_* names. With an account: the account page's list."""
     from .templatetags.finance_filters import MONTHS
-    query = request.GET
-    tx = build(query, month)
+    query = request.GET if query is None else query
+    tx = build(query, month, account=account)
     f = tx.filters
     opts = options(f)
     return {
@@ -488,8 +586,10 @@ def context(request, month):
         "tx_receipt": list(RECEIPT.items()), "tx_entered": list(ENTERED.items()), "tx_taxable": list(TAXABLE.items()),
         "tx_more_count": len(f.units) + len(f.buckets) + bool(f.receipt) + bool(f.entered) + bool(f.taxable),
         "tx_more_href": _with(query, show=str(f.show + PAGE)),
-        "tx_csv_href": reverse("activity_csv") + "?" + _with(query, [("month", None)], month=f"{month:%Y-%m}")[1:],
-        "tx_views": saved_views(request),
+        "tx_csv_href": reverse("activity_csv") + "?" + _with(query, [("month", None)], month=f"{month:%Y-%m}",
+                                                            **({"acc": str(account.pk)} if account else {}))[1:],
+        "tx_account": account,
+        "tx_views": [] if account else saved_views(request),
         "tx_save_query": query_to_save(query),
     }
 
@@ -501,7 +601,7 @@ CSV_HEADER = ["Date", "Type", "Name", "Category", "Account", "Amount", "Bucket",
 
 def csv_rows(tx):
     """The rows of exactly what the list shows (every page of it), for "Download CSV". Money out is negative."""
-    kinds = {"expense": "Expense", "income": "Income", "transfer": "Transfer"}
+    kinds = {"expense": "Expense", "income": "Income", "transfer": "Transfer", "adjustment": "Balance adjustment"}
     for r in tx.rows:
         o = r.obj
         amount = -r.amount if r.kind == "expense" else r.amount
@@ -513,7 +613,7 @@ def csv_rows(tx):
             account = o.bank_account.name if o.bank_account else ""
         yield [r.date.isoformat(), kinds[r.kind], r.name, r.detail.removesuffix(", from bucket"), account,
                f"{amount:.2f}", bucket.name if bucket else "", str(unit) if unit else "", o.notes or "",
-               "Yes" if o.import_batch_id else "No"]
+               "Yes" if getattr(o, "import_batch_id", None) else "No"]
 
 
 SAVED_KEYS = tuple(k for k in KEYS if k != "show")
