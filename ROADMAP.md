@@ -63,7 +63,7 @@ builds on wrong or missing data. The others save rework but can slip.
 | Step | Do these first, one PR each, in this order | Then the UI day, in this order |
 |---|---|---|
 | 1 | FF-10, FF-56, **FF-14**, **FF-13**, **FF-41** | **Day 1, Home and Buckets:** FF-64, FF-52, FF-51, FF-44, FF-42, FF-43, FF-46 |
-| 2 | **FF-35**, FF-37, FF-12, FF-15 | **Day 2, Transactions and accounts:** FF-54, FF-50, FF-55, FF-49, FF-62 |
+| 2 | ~~FF-35~~ (done), FF-37, FF-12, FF-15 | **Day 2, Transactions and accounts:** FF-54, FF-50, FF-55, FF-49, FF-62 |
 | 3 | FF-39, FF-19 | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36**, and **FF-15** and **FF-37** if they slipped | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
@@ -74,7 +74,7 @@ Why each one comes first:
   place to change. FF-44's "Fund these" button sends money to each bucket's account, so the buckets must already point at
   the new Wealthsimple accounts.
 - **FF-41 before FF-42.** It puts the month's totals in one function. Home, the close and FF-21 then read the same one.
-- **FF-35 before FF-55.** Reconcile compares the app's balance with the bank's, so that balance has to be right.
+- **FF-35 before FF-55** (done). Reconcile compares the app's balance with the bank's, so that balance has to be right.
 - **FF-37 before FF-12.** Both change what counts as Liquid. FF-12 then gives the Visa a balance for FF-55 and FF-62.
 - **FF-15 before Day 2** if possible, since FF-49 and FF-48 look up a vendor's past category. It is required for FF-59 and FF-60.
 - **FF-39 after FF-54, not before.** It adds fields to the edit pop-up. There are four copies of that pop-up today and one
@@ -86,12 +86,6 @@ Why each one comes first:
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-35 Account ledger disagrees with the live balance.** *(Bug)* The running balance on `/accounts/<id>/` starts from the
-  Feb 2026 snapshot and counts recorded transactions only, so it misses balances typed in by hand before FF-03. It also
-  lists both a split transfer and its parts. Re-base it on a bank-verified balance per account.
-  "Ending Balance" on the same page is also wrong: `bank_account_detail` stops at the first tracked entry, not the last
-  (TD Chequings on Dec 16: live balance $35,099.06, newest ledger row $40,114.41, Ending Balance $13,245.90). The list
-  runs oldest first, so take the last entry with a balance.
 - [ ] **FF-36 January close leaves out Foxview.** *(Bug)* Foxview's mortgage started Jan 30 but the app treats it as owned
   from Feb 1, so the Jan 2026 net worth snapshot skips it and the history shows a +$348,537 jump into February (really
   about +$47K once Foxview counts from Jan 30). Count Foxview from Jan 30 and rebuild the January snapshot (TFSA/RRSP
@@ -231,8 +225,8 @@ and after each item.
   *Done when:* tests cover each filter alone, several together, leaving a category out, totals and the CSV; at 390px
   nothing scrolls sideways. Ideas 2 and 8 in the Dec 2026 UI review.
   *Design:* `docs/ui/ff-50-activity-list.html` (search and filters work) and `.png`.
-- [ ] **FF-55 Account page: one balance, the transactions, and Reconcile.** *(UI)* Medium. **Needs FF-35 first**, which fixes the
-  running balance. `bank_account_detail.html` shows three different balances today (see FF-35).
+- [ ] **FF-55 Account page: one balance, the transactions, and Reconcile.** *(UI)* Medium. FF-35 (done) fixed the
+  running balance. `bank_account_detail.html` still shows several balance cards, which this item replaces.
   *Top:* the account's name and one large balance, with "Matched the bank on Dec 9, 5 transactions since", then Import and
   Reconcile. The account details, period and inflow cards go away, and the adjustment form moves into Reconcile.
   *Reconcile:* type what the bank shows now and see the difference. If it's zero, save the date and balance as the last
@@ -452,6 +446,10 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-35** Account ledger agrees with the live balance: the running balance on `/accounts/<id>/` works back
+  from the account's live balance (`home/account_ledger.py`), so the newest row matches it and each month's end is the
+  next month's start. Ending Balance is the newest row's; split transfers are listed once, as their parts; untracked
+  accounts show no balance (`b306e06`).
 - 2026-12 **FF-46** Home: categories that need you come first: Over limit, Everyday spending, Homes, Bills not in yet,
   and the rest folded (UI Day 1). `home/category_groups.py` has the groups and `limit_state()`, the colour rule FF-53
   reuses; `Category.group` and `home_property` (migration 0044, with starting values) are set on the Categories page
