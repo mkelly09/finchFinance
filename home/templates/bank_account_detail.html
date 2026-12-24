@@ -315,7 +315,12 @@
                       data-description="{{ e.description }}"
                       data-amount="{{ e.signed_amount }}"
                       data-balance="{{ e.balance }}"
-                      data-notes="{{ e.notes }}">
+                      data-notes="{{ e.notes }}"
+                      {% if e.income_id %}data-edit-url="{% url 'edit_popup' 'income' e.income_id %}"
+                      {% elif e.expense_id %}data-edit-url="{% url 'edit_popup' 'expense' e.expense_id %}"
+                      {% elif e.transfer_id %}data-edit-url="{% url 'edit_popup' 'transfer' e.transfer_id %}"
+                      {% elif e.adjustment_id %}data-edit-url="{% url 'edit_popup' 'adjustment' e.adjustment_id %}"{% endif %}
+                      {% if e.income_id or e.expense_id or e.transfer_id or e.adjustment_id %}tabindex="0"{% endif %}>
                     <td>{{ e.date|day }}</td>
                     <td>
                       {% if e.kind == "income" %}
@@ -351,33 +356,7 @@
                     </td>
                     <td><small>{{ e.notes|truncatewords:10 }}</small></td>
                     <td class="text-center">
-                      {% if e.income_id %}
-                        <a href="{% url 'income_edit' e.income_id %}"
-                           class="btn btn-sm btn-outline-primary finch-btn-sm"
-                           title="Edit income">
-                          ✏️
-                        </a>
-                      {% elif e.expense_id %}
-                        <a href="{% url 'expense_edit' e.expense_id %}"
-                           class="btn btn-sm btn-outline-primary finch-btn-sm"
-                           title="Edit expense">
-                          ✏️
-                        </a>
-                      {% elif e.transfer_id %}
-                        <a href="{% url 'transfer_edit' e.transfer_id %}"
-                           class="btn btn-sm btn-outline-primary finch-btn-sm"
-                           title="Edit transfer">
-                          ✏️
-                        </a>
-                      {% elif e.adjustment_id %}
-                        <a href="{% url 'balance_adjustment_edit' e.adjustment_id %}"
-                           class="btn btn-sm btn-outline-warning finch-btn-sm"
-                           title="Edit adjustment">
-                          ✏️
-                        </a>
-                      {% else %}
-                        <span class="text-muted small">—</span>
-                      {% endif %}
+                      {% if e.income_id or e.expense_id or e.transfer_id or e.adjustment_id %}<span class="ui-edit-hint">Edit</span>{% endif %}
                     </td>
                   </tr>
                 {% endfor %}

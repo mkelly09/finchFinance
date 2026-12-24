@@ -6,7 +6,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, override_settings
 
 from home.models import (
     BalanceAdjustment, BankAccount, Category, Expense, Income, MonthEndClose, NetWorthSnapshot, Transfer, WithholdingCategory, WithholdingTransaction,
@@ -76,21 +76,6 @@ class MonthLockTests(TestCase):
         self.expense.save()
         self.expense.delete()
 
-    def popup_edit(self, **changes):
-        data = {"expense_id": self.expense.pk, "date": "2026-03-10", "vendor_name": "Gardens",
-                "category": "Food", "amount": "40.00", "bank_account": self.account.pk, **changes}
-        return self.client.post("/activity/", data, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
-
-    def test_dashboard_popup_blocks_amount_but_saves_notes(self):
-        response = self.popup_edit(amount="41.00")
-        self.assertEqual(response.status_code, 400)
-        self.assertTrue(response.json()["error"].startswith("March 2026 is closed"))
-        self.assertEqual(self.reload(self.expense).amount, Decimal("40.00"))
-
-        response = self.popup_edit(notes="Client dinner")
-        self.assertTrue(response.json()["success"])
-        self.assertEqual(self.reload(self.expense).notes, "Client dinner")
-
     def test_edit_page_redirects_back_with_a_message(self):
         page = f"/expenses/{self.expense.pk}/edit/"
         response = self.client.post(page, {
@@ -151,22 +136,3 @@ class MonthLockTests(TestCase):
         self.assertEqual(close.reopened_by, "tester")
         self.assertEqual(close.net_worth_snapshot.get().liquid_assets, 500)
         self.assertEqual(close.account_snapshots.get().balance, 500)
-
-
-@override_settings(STORAGES=PLAIN_STORAGES)
-class MonthLockDeleteTests(TransactionTestCase):
-    """Deleting runs in Django's own transaction, so this needs real commits to behave as on the site."""
-
-    def test_dashboard_delete_shows_the_reason(self):
-        food = Category.objects.create(name="Food", monthly_limit=0)
-        expense = Expense.objects.create(date=date(2026, 3, 10), category=food, amount=Decimal("40.00"))
-        MonthEndClose.objects.create(month=date(2026, 3, 1), total_income=0, total_expenses=40, net_savings=-40)
-        self.client.force_login(get_user_model().objects.create_user("tester"))
-
-        response = self.client.post(
-            "/activity/", {"expense_id": expense.pk, "delete_expense": "1"},
-            HTTP_X_REQUESTED_WITH="XMLHttpRequest")
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("March 2026 is closed", response.json()["error"])
-        self.assertTrue(Expense.objects.filter(pk=expense.pk).exists())

@@ -1,0 +1,71 @@
+{% load finance_filters %}
+{% comment %}
+  The edit pop-up's form (FF-54, home/edit_popup.py), loaded into <dialog id="edit-popup"> by static/js/edit-popup.js.
+  Design: docs/ui/ff-54-edit-popup.html.
+{% endcomment %}
+<form method="post" action="{{ action_url }}" enctype="multipart/form-data" class="ui-pop" data-edit-form novalidate>
+  {% csrf_token %}
+  <h2 id="edit-popup-title">{{ title }}</h2>
+
+  {% if close %}
+  <p class="ui-pop-lock">{{ close.month_display }} is closed. You can still change {{ still_editable }}.</p>
+  {% endif %}
+  {% if form.non_field_errors or error %}
+  <div class="ui-pop-error" role="alert" tabindex="-1">{% if error %}<p>{{ error }}</p>{% endif %}{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>
+  {% endif %}
+
+  <div class="ui-pop-grid">
+    {% for field in form %}
+    <label class="ui-pop-field{% if field.name in form.wide %} ui-pop-wide{% endif %}{% if field.name in form.rental_only %} ui-pop-rental{% endif %}"
+           data-field="{{ field.name }}">
+      {{ field.label }}
+      {{ field }}
+      {% for e in field.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}
+    </label>
+    {% endfor %}
+  </div>
+
+  {% if kind == "expense" and attachments %}
+  <p class="ui-pop-receipts">
+    {% for a in attachments %}<a href="{{ a.file.url }}" target="_blank" rel="noopener">{{ a.original_name|default:"Receipt" }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+    · <a href="{{ full_page_url }}">Manage receipts</a>
+  </p>
+  {% endif %}
+
+  {% if kind == "transfer" %}
+  <input type="hidden" name="split_mode" value="{% if parts or split_open %}1{% else %}0{% endif %}" data-split-mode>
+  {% if close %}
+    {% if parts %}
+    <div class="ui-pop-parts">
+      <p class="ui-pop-parts-title">Split into {{ parts|length }} parts</p>
+      {% for p in parts %}<p class="ui-small">{{ p.amount|money }} {% if p.withholding_category %}to {{ p.withholding_category.name }}{% elif p.to_account %}to {{ p.to_account.name }}{% endif %}</p>{% endfor %}
+    </div>
+    {% endif %}
+  {% else %}
+  <button type="button" class="ui-pop-link" data-split-start {% if parts or split_open %}hidden{% endif %}>Split between buckets</button>
+  <div class="ui-pop-parts" data-split {% if not parts and not split_open %}hidden{% endif %}>
+    <div class="ui-pop-parts-head">
+      <p class="ui-pop-parts-title">Parts <span class="ui-soft ui-small" data-split-left></span></p>
+      <button type="button" class="ui-pop-link" data-split-stop>Don't split</button>
+    </div>
+    <div data-split-rows>
+      {% if posted_parts %}
+        {% for p in posted_parts %}{% include "parts/edit_popup_part.html" with i=forloop.counter0 amount=p.amount from_id=p.from_account to_id=p.to_account bucket_id=p.withholding_category notes=p.notes %}{% endfor %}
+      {% else %}
+        {% for p in parts %}{% include "parts/edit_popup_part.html" with i=forloop.counter0 amount=p.amount from_id=p.from_account_id to_id=p.to_account_id bucket_id=p.withholding_category_id notes=p.notes %}{% endfor %}
+      {% endif %}
+    </div>
+    <template data-split-template>{% include "parts/edit_popup_part.html" with i="__i__" amount="" from_id="" to_id="" bucket_id="" notes="" %}</template>
+    <button type="button" class="ui-pop-link" data-split-add>Add a part</button>
+  </div>
+  {% endif %}
+  {% endif %}
+
+  <div class="ui-pop-foot">
+    {% if not close %}<button type="button" class="ui-pop-delete" data-edit-delete>Delete</button>{% endif %}
+    <span class="ui-btns">
+      <button type="button" class="ui-btn" data-edit-cancel>Cancel</button>
+      <button type="submit" class="ui-btn ui-btn-go">Save</button>
+    </span>
+  </div>
+</form>

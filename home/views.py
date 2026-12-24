@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import account_ledger, bucket_funding, card_payments, category_groups, home_card, net_worth, vendors
+from . import account_ledger, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
@@ -259,308 +259,98 @@ def dashboard(request):
         next_month_date = date(year, month + 1, 1)
     next_month = next_month_date.strftime("%Y-%m")
 
-    # Check if this is an AJAX request
-    is_ajax = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
 
     if request.method == "POST":
-        # -------------------------
-        # Expense modal edit/delete
-        # -------------------------
-        if "expense_id" in request.POST:
-            expense = get_object_or_404(Expense, pk=request.POST["expense_id"])
-            if "delete_expense" in request.POST:
-                expense_id = expense.id
-                expense.delete()
+        # Edits and deletes go through the shared edit pop-up (FF-54, home/edit_popup.py);
+        # this page's own form only adds new transactions.
+        form = TransactionForm(request.POST, request.FILES)
+        if form.is_valid():
+            entry_type = form.cleaned_data["entry_type"]
+            entry_date = form.cleaned_data["date"]
 
-                if is_ajax:
-                    return JsonResponse({
-                        'deleted': True,
-                        'transaction_id': expense_id
-                    })
-
-                selected_month_param = f"{today.year:04d}-{today.month:02d}"
-                return redirect(f"/?month={selected_month_param}")
-            else:
-                try:
-                    expense.date = datetime.strptime(request.POST["date"], "%Y-%m-%d").date()
-                    expense.vendor_name = request.POST["vendor_name"]
-
-                    category_name = request.POST["category"]
-                    expense.category = get_object_or_404(Category, name=category_name)
-
-                    expense.location = request.POST.get("location", "Ottawa")
-
-                    amount_str = (request.POST.get("amount") or "").strip()
-                    if amount_str:
-                        try:
-                            expense.amount = Decimal(amount_str)
-                        except (InvalidOperation, ValueError):
-                            if is_ajax:
-                                return JsonResponse({
-                                    'error': 'Invalid amount format'
-                                }, status=400)
-                            pass
-
-                    expense.notes = request.POST.get("notes", "")
-
-                    # Bank account
-                    bank_account_id = (request.POST.get("bank_account") or "").strip()
-                    if bank_account_id:
-                        expense.bank_account = get_object_or_404(BankAccount, pk=bank_account_id)
-                    else:
-                        expense.bank_account = None
-
-                    # Rental + CRA fields
-                    rental_unit_id = (request.POST.get("rental_unit") or "").strip()
-                    if rental_unit_id:
-                        expense.rental_unit = get_object_or_404(RentalUnit, pk=rental_unit_id)
-                    else:
-                        expense.rental_unit = None
-
-                    cra_category_id = (request.POST.get("cra_category") or "").strip()
-                    if cra_category_id:
-                        expense.cra_category = get_object_or_404(
-                            CRARentalExpenseCategory,
-                            pk=cra_category_id
-                        )
-                    else:
-                        expense.cra_category = None
-
-                    pct_str = (request.POST.get("rental_business_use_pct") or "").strip()
-                    if pct_str:
-                        expense.rental_business_use_pct = Decimal(pct_str)
-                    else:
-                        expense.rental_business_use_pct = None
-
-                    expense.save()
-
-                    if is_ajax:
-                        # Format rental unit display
-                        rental_unit_display = None
-                        if expense.rental_unit:
-                            rental_unit_display = f"{expense.rental_unit.property.name} — {expense.rental_unit.name}"
-
-                        return JsonResponse({
-                            'success': True,
-                            'transaction': {
-                                'id': expense.id,
-                                'date': expense.date.strftime('%Y-%m-%d'),
-                                'date_display': format_day(expense.date),
-                                'vendor_name': expense.vendor_name,
-                                'category_name': expense.category.name,
-                                'location': expense.location,
-                                'amount': str(expense.amount),
-                                'amount_display': format_money(expense.amount),
-                                'notes': expense.notes or '',
-                                'bank_account_id': expense.bank_account.id if expense.bank_account else '',
-                                'bank_account_name': expense.bank_account.name if expense.bank_account else '',
-                                'rental_unit_id': expense.rental_unit.id if expense.rental_unit else '',
-                                'rental_unit_display': rental_unit_display or '',
-                                'cra_category_id': expense.cra_category.id if expense.cra_category else '',
-                                'rental_business_use_pct': str(expense.rental_business_use_pct) if expense.rental_business_use_pct else ''
-                            }
-                        })
-                except Exception as e:
-                    if is_ajax:
-                        return JsonResponse({
-                            'error': str(e) if isinstance(e, MonthLockedError) else f'Error updating expense: {str(e)}'
-                        }, status=400)
-                    raise
-
-            selected_month_param = f"{expense.date.year:04d}-{expense.date.month:02d}"
-            return redirect(f"/?month={selected_month_param}")
-
-        # -------------------------
-        # Income modal edit/delete
-        # -------------------------
-        elif "income_id" in request.POST:
-            income = get_object_or_404(Income, pk=request.POST["income_id"])
-            if "delete_income" in request.POST:
-                income_id = income.id
-                income.delete()
-
-                if is_ajax:
-                    return JsonResponse({
-                        'deleted': True,
-                        'transaction_id': income_id
-                    })
-
-                selected_month_param = f"{today.year:04d}-{today.month:02d}"
-                return redirect(f"/?month={selected_month_param}")
-            else:
-                try:
-                    income.date = datetime.strptime(request.POST["date"], "%Y-%m-%d").date()
-
-                    source_id = request.POST.get("source")
-                    income_cat = get_object_or_404(IncomeCategory, pk=source_id) if source_id else None
-
-                    income.income_category = income_cat
-                    if income_cat:
-                        # legacy sync for now
-                        income.category = income_cat.name
-
-                    amount_str = (request.POST.get("amount") or "").strip()
-                    if amount_str:
-                        try:
-                            income.amount = Decimal(amount_str)
-                        except (InvalidOperation, ValueError):
-                            if is_ajax:
-                                return JsonResponse({
-                                    'error': 'Invalid amount format'
-                                }, status=400)
-                            pass
-
-                    taxable = request.POST.get("taxable") == "1"
-                    income.taxable = taxable
-
-                    income.notes = request.POST.get("notes", "")
-
-                    rental_unit_id = (request.POST.get("rental_unit") or "").strip()
-                    if rental_unit_id:
-                        income.rental_unit = get_object_or_404(RentalUnit, pk=rental_unit_id)
-                    else:
-                        income.rental_unit = None
-
-                    bank_account_id = (request.POST.get("bank_account") or "").strip()
-                    if bank_account_id:
-                        income.bank_account = get_object_or_404(BankAccount, pk=bank_account_id)
-                    else:
-                        income.bank_account = None
-
-                    income.save()
-
-                    if is_ajax:
-                        # Format rental unit display
-                        rental_unit_display = None
-                        if income.rental_unit:
-                            rental_unit_display = f"{income.rental_unit.property.name} — {income.rental_unit.name}"
-
-                        return JsonResponse({
-                            'success': True,
-                            'transaction': {
-                                'id': income.id,
-                                'date': income.date.strftime('%Y-%m-%d'),
-                                'date_display': format_day(income.date),
-                                'source_name': income.income_category.name if income.income_category else (income.category or 'Uncategorized'),
-                                'income_category_id': income.income_category.id if income.income_category else '',
-                                'amount': str(income.amount),
-                                'amount_display': format_money(income.amount, plus=True),
-                                'taxable': income.taxable,
-                                'notes': income.notes or '',
-                                'bank_account_id': income.bank_account.id if income.bank_account else '',
-                                'bank_account_name': income.bank_account.name if income.bank_account else '',
-                                'rental_unit_id': income.rental_unit.id if income.rental_unit else '',
-                                'rental_unit_display': rental_unit_display or ''
-                            }
-                        })
-                except Exception as e:
-                    if is_ajax:
-                        return JsonResponse({
-                            'error': str(e) if isinstance(e, MonthLockedError) else f'Error updating income: {str(e)}'
-                        }, status=400)
-                    raise
-
-            selected_month_param = f"{income.date.year:04d}-{income.date.month:02d}"
-            return redirect(f"/?month={selected_month_param}")
-
-        # -------------------------
-        # Transfer modal edit/delete
-        # -------------------------
-        elif "transfer_id" in request.POST:
-            return handle_transfer_edit(request, is_ajax)
-
-        # -------------------------
-        # New transaction (Add Transaction form)
-        # -------------------------
-        else:
-            form = TransactionForm(request.POST, request.FILES)
-            if form.is_valid():
-                entry_type = form.cleaned_data["entry_type"]
-                entry_date = form.cleaned_data["date"]
-
-                if entry_type == "expense":
-                    expense = Expense(
-                        date=entry_date,
-                        vendor_name=form.cleaned_data["vendor_name"],
-                        category=form.cleaned_data["category"],
-                        amount=form.cleaned_data["amount"],
-                        location=form.cleaned_data.get("location") or "Ottawa",
-                        notes=form.cleaned_data.get("notes") or "",
-                        bank_account=form.cleaned_data.get("bank_account"),
-                    )
-
-                    # Rental + CRA extras
-                    expense.rental_unit = form.cleaned_data.get("rental_unit") or None
-                    expense.cra_category = form.cleaned_data.get("cra_category") or None
-                    pct = form.cleaned_data.get("rental_business_use_pct")
-                    expense.rental_business_use_pct = pct if pct is not None else None
-
-                    # Withholding application from expense
-                    if form.cleaned_data.get("apply_to_withholding"):
-                        expense.withholding_category = form.cleaned_data.get("withholding_category")
-                    else:
-                        expense.withholding_category = None
-
-                    expense.save()
-
-                    # Attach receipt if uploaded
-                    receipt_file = request.FILES.get("receipt")
-                    if receipt_file:
-                        ExpenseAttachment.objects.create(
-                            expense=expense,
-                            file=receipt_file,
-                            original_name=receipt_file.name,
-                        )
-                        messages.success(request, "Expense saved with receipt!")
-                    else:
-                        messages.success(request, "Expense saved successfully!")
-
-                elif entry_type == "income":
-                    income = Income(
-                        date=entry_date,
-                        income_category=form.cleaned_data.get("source"),
-                        amount=form.cleaned_data["amount"],
-                        taxable=form.cleaned_data.get("taxable", False),
-                        notes=form.cleaned_data.get("notes") or "",
-                        bank_account=form.cleaned_data.get("bank_account"),
-                    )
-
-                    if income.income_category:
-                        income.category = income.income_category.name
-
-                    income.rental_unit = form.cleaned_data.get("income_rental_unit") or None
-
-                    income.save()
-                    messages.success(request, "Income saved successfully!")
-
-                elif entry_type == "transfer":
-                    transfer = Transfer(
-                        date=entry_date,
-                        from_account=form.cleaned_data.get("from_account"),
-                        to_account=form.cleaned_data.get("to_account"),
-                        amount=form.cleaned_data["amount"],
-                        notes=form.cleaned_data.get("notes") or "",
-                        withholding_category=form.cleaned_data.get("withholding_category") or None,
-                    )
-                    transfer.save()
-                    messages.success(request, "Transfer saved successfully!")
-
-                # Only redirect if form was valid and transaction was saved
-                if entry_type == "expense":
-                    added_id = expense.id
-                elif entry_type == "income":
-                    added_id = income.id
-                elif entry_type == "transfer":
-                    added_id = transfer.id
-                else:
-                    added_id = ""
-                return redirect(
-                    f"{reverse('dashboard')}?month={selected_month_str}"
-                    f"&added={added_id}&added_type={entry_type}"
+            if entry_type == "expense":
+                expense = Expense(
+                    date=entry_date,
+                    vendor_name=form.cleaned_data["vendor_name"],
+                    category=form.cleaned_data["category"],
+                    amount=form.cleaned_data["amount"],
+                    location=form.cleaned_data.get("location") or "Ottawa",
+                    notes=form.cleaned_data.get("notes") or "",
+                    bank_account=form.cleaned_data.get("bank_account"),
                 )
+
+                # Rental + CRA extras
+                expense.rental_unit = form.cleaned_data.get("rental_unit") or None
+                expense.cra_category = form.cleaned_data.get("cra_category") or None
+                pct = form.cleaned_data.get("rental_business_use_pct")
+                expense.rental_business_use_pct = pct if pct is not None else None
+
+                # Withholding application from expense
+                if form.cleaned_data.get("apply_to_withholding"):
+                    expense.withholding_category = form.cleaned_data.get("withholding_category")
+                else:
+                    expense.withholding_category = None
+
+                expense.save()
+
+                # Attach receipt if uploaded
+                receipt_file = request.FILES.get("receipt")
+                if receipt_file:
+                    ExpenseAttachment.objects.create(
+                        expense=expense,
+                        file=receipt_file,
+                        original_name=receipt_file.name,
+                    )
+                    messages.success(request, "Expense saved with receipt!")
+                else:
+                    messages.success(request, "Expense saved successfully!")
+
+            elif entry_type == "income":
+                income = Income(
+                    date=entry_date,
+                    income_category=form.cleaned_data.get("source"),
+                    amount=form.cleaned_data["amount"],
+                    taxable=form.cleaned_data.get("taxable", False),
+                    notes=form.cleaned_data.get("notes") or "",
+                    bank_account=form.cleaned_data.get("bank_account"),
+                )
+
+                if income.income_category:
+                    income.category = income.income_category.name
+
+                income.rental_unit = form.cleaned_data.get("income_rental_unit") or None
+
+                income.save()
+                messages.success(request, "Income saved successfully!")
+
+            elif entry_type == "transfer":
+                transfer = Transfer(
+                    date=entry_date,
+                    from_account=form.cleaned_data.get("from_account"),
+                    to_account=form.cleaned_data.get("to_account"),
+                    amount=form.cleaned_data["amount"],
+                    notes=form.cleaned_data.get("notes") or "",
+                    withholding_category=form.cleaned_data.get("withholding_category") or None,
+                )
+                transfer.save()
+                messages.success(request, "Transfer saved successfully!")
+
+            # Only redirect if form was valid and transaction was saved
+            if entry_type == "expense":
+                added_id = expense.id
+            elif entry_type == "income":
+                added_id = income.id
+            elif entry_type == "transfer":
+                added_id = transfer.id
             else:
-                # Form is invalid - show errors
-                messages.error(request, f"Form validation failed: {form.errors}")
+                added_id = ""
+            return redirect(
+                f"{reverse('dashboard')}?month={selected_month_str}"
+                f"&added={added_id}&added_type={entry_type}"
+            )
+        else:
+            # Form is invalid - show errors
+            messages.error(request, f"Form validation failed: {form.errors}")
     else:
         # Check for prefill from a recently added transaction
         added_id = request.GET.get("added", "")
@@ -712,9 +502,60 @@ def dashboard(request):
         "screenshot_enabled": screenshot_enabled(),
         "screenshot_accounts": screenshot_accounts(),
         "screenshot_default_account": "",
+        # The add form opens after adding one (ready for the next) or when it came back with errors
+        "show_add": bool(request.GET.get("added")) or request.method == "POST",
+        # FF-50: one list of expenses, income and transfers, with search and filters
+        **transaction_list.context(request, selected_date),
     }
 
     return render(request, "dashboard.html", context)
+
+
+def activity_csv(request):
+    """FF-50: "Download CSV" on the transaction list, with exactly the rows its filters show."""
+    from django.http import HttpResponse
+    month = months.selected(request, remember=False)
+    tx = transaction_list.build(request.GET, month, everything=True)
+    first, last = tx.filters.dates
+    span = f"{first or 'start'}-to-{last or date.today()}"
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="transactions-{span}.csv"'
+    response.write("\ufeff")  # so Excel reads the dashes and accents
+    writer = csv.writer(response)
+    writer.writerow(transaction_list.CSV_HEADER)
+    writer.writerows(transaction_list.csv_rows(tx))
+    return response
+
+
+def _back_to_activity(request, query=""):
+    month = request.POST.get("month") or ""
+    sep = "&" if query else ""
+    return redirect(reverse("dashboard") + "?" + query + (f"{sep}month={month}" if month else ""))
+
+
+@require_POST
+def saved_view_save(request):
+    """FF-50: "Save this view" keeps the list's filters under a name, for this profile."""
+    from .models import SavedView, UserProfile
+    name = " ".join(request.POST.get("name", "").split())[:60]
+    from django.http import QueryDict
+    query = transaction_list.query_to_save(QueryDict(request.POST.get("query", "")[:1000]))
+    if not name or not query:
+        messages.error(request, "Give the view a name, with at least one filter on.")
+        return _back_to_activity(request, query)
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    SavedView.objects.update_or_create(profile=profile, name=name, defaults={"query": query})
+    messages.success(request, f"Saved the view \u201c{name}\u201d.")
+    return _back_to_activity(request, query)
+
+
+@require_POST
+def saved_view_delete(request, pk):
+    from .models import SavedView
+    view = get_object_or_404(SavedView, pk=pk, profile__user=request.user)
+    view.delete()
+    messages.success(request, f"Removed the view \u201c{view.name}\u201d.")
+    return _back_to_activity(request)
 
 
 
@@ -1200,63 +1041,6 @@ def category_expense_list(request, category_name):
 
     range_total = sum((r["total"] for r in month_rows), Decimal("0.00"))
 
-    # Handle expense edit/delete from modal
-    if request.method == "POST":
-        if "expense_id" in request.POST:
-            expense = get_object_or_404(Expense, pk=request.POST["expense_id"])
-            if "delete_expense" in request.POST:
-                expense.delete()
-            else:
-                expense.date = datetime.strptime(request.POST["date"], "%Y-%m-%d").date()
-                expense.vendor_name = request.POST["vendor_name"]
-
-                category_name = request.POST["category"]
-                expense.category = get_object_or_404(Category, name=category_name)
-
-                expense.location = request.POST.get("location", "Ottawa")
-
-                amount_str = (request.POST.get("amount") or "").strip()
-                if amount_str:
-                    try:
-                        expense.amount = Decimal(amount_str)
-                    except (InvalidOperation, ValueError):
-                        pass
-
-                expense.notes = request.POST.get("notes", "")
-
-                # Bank account
-                bank_account_id = (request.POST.get("bank_account") or "").strip()
-                if bank_account_id:
-                    expense.bank_account = get_object_or_404(BankAccount, pk=bank_account_id)
-                else:
-                    expense.bank_account = None
-
-                # Rental + CRA fields
-                rental_unit_id = (request.POST.get("rental_unit") or "").strip()
-                if rental_unit_id:
-                    expense.rental_unit = get_object_or_404(RentalUnit, pk=rental_unit_id)
-                else:
-                    expense.rental_unit = None
-
-                cra_category_id = (request.POST.get("cra_category") or "").strip()
-                if cra_category_id:
-                    expense.cra_category = get_object_or_404(
-                        CRARentalExpenseCategory,
-                        pk=cra_category_id
-                    )
-                else:
-                    expense.cra_category = None
-
-                pct_str = (request.POST.get("rental_business_use_pct") or "").strip()
-                if pct_str:
-                    expense.rental_business_use_pct = Decimal(pct_str)
-                else:
-                    expense.rental_business_use_pct = None
-
-                expense.save()
-
-            return redirect("category_expense_list", category_name=category.name)
-
     context = {
         "category": category,
         "selected_range": selected_range,
@@ -1280,52 +1064,6 @@ def income_category_income_list(request, pk):
     selected_range = request.GET.get("range", "12")  # Default: Last 12 months
 
     inc_cat = get_object_or_404(IncomeCategory, pk=pk)
-
-    # Handle POST request for edit/delete
-    if request.method == "POST":
-        if "income_id" in request.POST:
-            income = get_object_or_404(Income, pk=request.POST["income_id"])
-            if "delete_income" in request.POST:
-                income.delete()
-            else:
-                income.date = datetime.strptime(request.POST["date"], "%Y-%m-%d").date()
-
-                source_id = request.POST.get("source")
-                income_cat_obj = get_object_or_404(IncomeCategory, pk=source_id) if source_id else None
-
-                income.income_category = income_cat_obj
-                if income_cat_obj:
-                    # legacy sync for now
-                    income.category = income_cat_obj.name
-
-                amount_str = (request.POST.get("amount") or "").strip()
-                if amount_str:
-                    try:
-                        income.amount = Decimal(amount_str)
-                    except (InvalidOperation, ValueError):
-                        pass
-
-                taxable = request.POST.get("taxable") == "1"
-                income.taxable = taxable
-
-                income.notes = request.POST.get("notes", "")
-
-                rental_unit_id = (request.POST.get("rental_unit") or "").strip()
-                if rental_unit_id:
-                    income.rental_unit = get_object_or_404(RentalUnit, pk=rental_unit_id)
-                else:
-                    income.rental_unit = None
-
-                bank_account_id = (request.POST.get("bank_account") or "").strip()
-                if bank_account_id:
-                    income.bank_account = get_object_or_404(BankAccount, pk=bank_account_id)
-                else:
-                    income.bank_account = None
-
-                income.save()
-
-            # Redirect back to the same page with the same range parameter
-            return redirect(f"{request.path}?range={selected_range}")
 
     # Build range options
     current_year = today.year
@@ -2756,58 +2494,6 @@ def rental_tax_category_detail(request, property_id, cra_category_id):
         year = int(request.GET.get("year") or date.today().year)
     except ValueError:
         year = date.today().year
-
-    # POST: Handle edit/delete
-    if request.method == "POST":
-        expense_id = request.POST.get("expense_id")
-        if expense_id:
-            exp_obj = get_object_or_404(Expense, pk=expense_id)
-
-            # Delete if requested
-            if request.POST.get("delete_expense"):
-                exp_obj.delete()
-                return redirect(f"{reverse('rental_tax_category_detail', args=[property_id, cra_category_id])}?year={year}")
-
-            # Otherwise, update
-            exp_obj.date = request.POST.get("date") or exp_obj.date
-            exp_obj.vendor_name = request.POST.get("vendor_name") or ""
-            exp_obj.location = request.POST.get("location") or ""
-            exp_obj.notes = request.POST.get("notes") or ""
-
-            try:
-                exp_obj.amount = Decimal(request.POST.get("amount", "0"))
-            except (ValueError, InvalidOperation):
-                pass
-
-            # Category
-            cat_name = request.POST.get("category", "").strip()
-            if cat_name:
-                cat_obj, _ = Category.objects.get_or_create(name=cat_name)
-                exp_obj.category = cat_obj
-
-            # Bank account
-            ba_id = request.POST.get("bank_account")
-            if ba_id:
-                exp_obj.bank_account = BankAccount.objects.get(pk=ba_id)
-            else:
-                exp_obj.bank_account = None
-
-            # Rental unit
-            ru_id = request.POST.get("rental_unit")
-            if ru_id:
-                exp_obj.rental_unit = RentalUnit.objects.get(pk=ru_id)
-            else:
-                exp_obj.rental_unit = None
-
-            # CRA category
-            cra_id = request.POST.get("cra_category")
-            if cra_id:
-                exp_obj.cra_category = CRARentalExpenseCategory.objects.get(pk=cra_id)
-            else:
-                exp_obj.cra_category = None
-
-            exp_obj.save()
-            return redirect(f"{reverse('rental_tax_category_detail', args=[property_id, cra_category_id])}?year={year}")
 
     # GET: Display expenses
     qs = (
@@ -4857,119 +4543,6 @@ def withholding_category_detail(request, pk):
         pk=pk,
     )
 
-    # Handle POST requests for editing/deleting expenses and transfers
-    if request.method == "POST":
-        # Handle expense edit/delete
-        if "expense_id" in request.POST:
-            expense_id = request.POST.get("expense_id")
-            expense = get_object_or_404(Expense, pk=expense_id)
-
-            if request.POST.get("delete_expense") == "1":
-                expense.delete()
-                messages.success(request, "Expense deleted successfully.")
-                return redirect("withholding_category_detail", pk=pk)
-
-            # Update expense fields
-            date_str = request.POST.get("date")
-            if date_str:
-                try:
-                    expense.date = datetime.strptime(date_str, "%Y-%m-%d").date()
-                except ValueError:
-                    pass
-
-            expense.vendor_name = request.POST.get("vendor_name", "")
-            expense.location = request.POST.get("location", "")
-            expense.notes = request.POST.get("notes", "")
-
-            amount_str = request.POST.get("amount")
-            if amount_str:
-                try:
-                    expense.amount = Decimal(amount_str)
-                except (ValueError, InvalidOperation):
-                    pass
-
-            # Category
-            category_name = request.POST.get("category")
-            if category_name:
-                cat, _ = Category.objects.get_or_create(name=category_name)
-                expense.category = cat
-
-            # Bank account
-            bank_account_id = request.POST.get("bank_account")
-            if bank_account_id:
-                expense.bank_account_id = bank_account_id
-            else:
-                expense.bank_account = None
-
-            # Rental unit
-            rental_unit_id = request.POST.get("rental_unit")
-            if rental_unit_id:
-                expense.rental_unit_id = rental_unit_id
-            else:
-                expense.rental_unit = None
-
-            # CRA category
-            cra_category_id = request.POST.get("cra_category")
-            if cra_category_id:
-                expense.cra_category_id = cra_category_id
-            else:
-                expense.cra_category = None
-
-            expense.save()
-            messages.success(request, "Expense updated successfully.")
-            return redirect("withholding_category_detail", pk=pk)
-
-        # Handle transfer edit/delete
-        elif "transfer_id" in request.POST:
-            transfer_id = request.POST.get("transfer_id")
-            transfer = get_object_or_404(Transfer, pk=transfer_id)
-
-            if request.POST.get("delete_transfer") == "1":
-                transfer.delete()
-                messages.success(request, "Transfer deleted successfully.")
-                return redirect("withholding_category_detail", pk=pk)
-
-            # Update transfer fields
-            date_str = request.POST.get("date")
-            if date_str:
-                try:
-                    transfer.date = datetime.strptime(date_str, "%Y-%m-%d").date()
-                except ValueError:
-                    pass
-
-            amount_str = request.POST.get("amount")
-            if amount_str:
-                try:
-                    transfer.amount = Decimal(amount_str)
-                except (ValueError, InvalidOperation):
-                    pass
-
-            # From/To accounts
-            from_account_id = request.POST.get("from_account")
-            if from_account_id:
-                transfer.from_account_id = from_account_id
-            else:
-                transfer.from_account = None
-
-            to_account_id = request.POST.get("to_account")
-            if to_account_id:
-                transfer.to_account_id = to_account_id
-            else:
-                transfer.to_account = None
-
-            # Withholding category
-            withholding_category_id = request.POST.get("withholding_category")
-            if withholding_category_id:
-                transfer.withholding_category_id = withholding_category_id
-            else:
-                transfer.withholding_category = None
-
-            transfer.notes = request.POST.get("notes", "")
-
-            transfer.save()
-            messages.success(request, "Transfer updated successfully.")
-            return redirect("withholding_category_detail", pk=pk)
-
     # ---------- Date Range Selection ----------
     today = date.today()
     selected_range = request.GET.get("range", "12")  # Default: Last 12 months
@@ -5061,22 +4634,6 @@ def withholding_category_detail(request, pk):
         # Expense funded from bucket always reduces it
         signed = -e.amount
 
-        # Prepare expense data for JavaScript
-        import json
-        expense_data = {
-            'id': e.id,
-            'date': e.date.strftime('%Y-%m-%d'),
-            'vendor_name': e.vendor_name or '',
-            'category_name': e.category.name if e.category else '',
-            'location': e.location or '',
-            'amount': str(e.amount),
-            'notes': e.notes or '',
-            'rental_unit_id': e.rental_unit_id or '',
-            'cra_category_id': e.cra_category_id or '',
-            'rental_business_use_pct': str(e.rental_business_use_pct) if e.rental_business_use_pct else '',
-            'bank_account_id': e.bank_account_id or '',
-        }
-
         derived_events.append(
             {
                 "kind": "expense",
@@ -5085,7 +4642,6 @@ def withholding_category_detail(request, pk):
                 "description": desc,
                 "transfer_id": None,
                 "expense_id": e.id,
-                "expense_obj": json.dumps(expense_data),
             }
         )
 
@@ -5105,9 +4661,6 @@ def withholding_category_detail(request, pk):
             "transfer_id": ev.get("transfer_id"),
             "expense_id": ev.get("expense_id"),
         }
-        # Add expense_obj if present
-        if "expense_obj" in ev:
-            row_data["expense_obj"] = ev["expense_obj"]
         derived_rows_chron.append(row_data)
 
     # Balance today (all-time, not just the selected range), from home/buckets.py (FF-14)
@@ -5392,207 +4945,6 @@ def balance_adjustment_edit(request, adjustment_id):
         "adjustment": adjustment,
         "form": form,
     })
-
-
-@require_http_methods(['GET'])
-def get_transfer_api(request, transfer_id):
-    """API endpoint to get transfer data as JSON."""
-    try:
-        transfer = Transfer.objects.select_related(
-            'from_account', 'to_account', 'withholding_category', 'parent_transfer'
-        ).prefetch_related('splits').get(id=transfer_id)
-
-        data = {
-            'id': transfer.id,
-            'date': transfer.date.isoformat(),
-            'amount': str(transfer.amount),
-            'description': transfer.description,
-            'notes': transfer.notes,
-            'from_account_id': transfer.from_account_id,
-            'to_account_id': transfer.to_account_id,
-            'withholding_category_id': transfer.withholding_category_id,
-            'is_split_parent': transfer.is_split_parent,
-            'parent_transfer_id': transfer.parent_transfer_id,
-            'split_count': transfer.split_count,
-        }
-
-        if transfer.is_split_parent:
-            data['splits'] = [{
-                'id': s.id,
-                'amount': str(s.amount),
-                'from_account_id': s.from_account_id,
-                'to_account_id': s.to_account_id,
-                'withholding_category_id': s.withholding_category_id,
-                'notes': s.notes,
-                'split_order': s.split_order,
-            } for s in transfer.splits.order_by('split_order')]
-
-        return JsonResponse(data)
-    except Transfer.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
-
-
-@transaction.atomic
-def handle_transfer_edit(request, is_ajax=False):
-    """Handle transfer editing including splits."""
-    transfer_id = request.POST.get('transfer_id')
-    transfer = get_object_or_404(Transfer, pk=transfer_id)
-
-    # Handle delete
-    if 'delete_transfer' in request.POST:
-        transfer_id_save = transfer.id
-        transfer.delete()  # CASCADE deletes children automatically
-
-        if is_ajax:
-            return JsonResponse({
-                'deleted': True,
-                'transaction_id': transfer_id_save
-            })
-
-        return redirect(f"/?month={request.POST.get('month', '')}")
-
-    # Handle split mode
-    if request.POST.get('split_mode') == '1':
-        return handle_transfer_split(request, transfer, is_ajax)
-
-    # Handle normal update (non-split or split child edit)
-    return handle_transfer_update(request, transfer, is_ajax)
-
-
-@transaction.atomic
-def handle_transfer_split(request, transfer, is_ajax=False):
-    """Create or update splits for a transfer."""
-
-    # Collect split data from POST
-    splits = []
-    i = 0
-    while f'split-{i}-amount' in request.POST:
-        try:
-            amount = Decimal(request.POST.get(f'split-{i}-amount', '0'))
-            from_account_id = request.POST.get(f'split-{i}-from_account') or None
-            to_account_id = request.POST.get(f'split-{i}-to_account') or None
-            withholding_id = request.POST.get(f'split-{i}-withholding_category') or None
-            notes = request.POST.get(f'split-{i}-notes', '')
-
-            if amount > 0:
-                splits.append({
-                    'amount': amount,
-                    'from_account_id': from_account_id,
-                    'to_account_id': to_account_id,
-                    'withholding_category_id': withholding_id,
-                    'notes': notes,
-                })
-        except (InvalidOperation, ValueError):
-            continue
-        i += 1
-
-    # Validate sum
-    total = sum(s['amount'] for s in splits)
-    tolerance = Decimal('0.005')
-    if abs(transfer.amount - total) > tolerance:
-        if is_ajax:
-            return JsonResponse({
-                'error': 'Split amounts do not match transfer total'
-            }, status=400)
-        return redirect(f"/?month={request.POST.get('month', '')}")
-
-    # Mark as split parent and delete old splits
-    transfer.is_split_parent = True
-    transfer.save()
-    transfer.splits.all().delete()
-
-    # Create new splits
-    for idx, split_data in enumerate(splits):
-        Transfer.objects.create(
-            date=transfer.date,
-            amount=split_data['amount'],
-            description=transfer.description,
-            notes=split_data['notes'],
-            from_account_id=split_data['from_account_id'],
-            to_account_id=split_data['to_account_id'],
-            withholding_category_id=split_data['withholding_category_id'],
-            parent_transfer=transfer,
-            split_order=idx + 1,
-        )
-
-    if is_ajax:
-        return JsonResponse({
-            'success': True,
-            'message': 'Transfer split successfully'
-        })
-
-    return redirect(f"/?month={request.POST.get('month', '')}")
-
-
-def handle_transfer_update(request, transfer, is_ajax=False):
-    """Update a single transfer (non-split or split child)."""
-    try:
-        # Date
-        transfer.date = datetime.strptime(request.POST["date"], "%Y-%m-%d").date()
-
-        # Amount
-        amount_str = (request.POST.get("amount") or "").strip()
-        if amount_str:
-            try:
-                transfer.amount = Decimal(amount_str)
-            except (InvalidOperation, ValueError):
-                if is_ajax:
-                    return JsonResponse({
-                        'error': 'Invalid amount format'
-                    }, status=400)
-                pass
-
-        # From / To accounts
-        from_account_id = (request.POST.get("from_account") or "").strip()
-        to_account_id = (request.POST.get("to_account") or "").strip()
-
-        transfer.from_account = (
-            get_object_or_404(BankAccount, pk=from_account_id)
-            if from_account_id else None
-        )
-        transfer.to_account = (
-            get_object_or_404(BankAccount, pk=to_account_id)
-            if to_account_id else None
-        )
-
-        # Withholding bucket
-        bucket_id = (request.POST.get("withholding_category") or "").strip()
-        if bucket_id:
-            transfer.withholding_category = get_object_or_404(
-                WithholdingCategory,
-                pk=bucket_id
-            )
-        else:
-            transfer.withholding_category = None
-
-        # Notes
-        transfer.notes = request.POST.get("notes", "")
-
-        transfer.save()
-
-        # If this is a split child, validate parent still sums correctly
-        if transfer.parent_transfer and not transfer.parent_transfer.validate_split_amounts():
-            # Log warning or notify user
-            pass
-
-        if is_ajax:
-            return JsonResponse({
-                'success': True,
-                'message': 'Transfer updated successfully'
-            })
-
-        if transfer.date:
-            selected_month_param = f"{transfer.date.year:04d}-{transfer.date.month:02d}"
-        else:
-            selected_month_param = request.POST.get('month', '')
-
-        return redirect(f"/?month={selected_month_param}")
-    except Exception as e:
-        if is_ajax:
-            return JsonResponse({
-                'error': str(e) if isinstance(e, MonthLockedError) else f'Error updating transfer: {str(e)}'
-            }, status=400)
-        raise
 
 
 # ============================================
