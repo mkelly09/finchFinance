@@ -8,7 +8,11 @@ so the description only decides between several candidates; it isn't required to
 Each existing entry can match only one row, so three identical $1,000 rows against one
 existing entry give one "already entered" and two "new". Exact dates are matched first,
 then 1 day apart, and so on.
+
+The save step runs the same rule again (FF-19, `entered_since_review`), so a row is never
+saved twice by a double-click, but a row you brought back with "Import anyway" is kept.
 """
+from collections import defaultdict
 import re
 from datetime import timedelta
 from difflib import SequenceMatcher
@@ -47,26 +51,18 @@ def _existing_entries(bank_account, start, end):
     return out
 
 
-def mark_already_entered(rows, bank_account):
-    """Set already_entered / already_entered_as / skip on rows that match existing entries.
+def _candidates_for(bank_account, rows):
+    start = min(r["date"] for r in rows) - timedelta(days=MATCH_DAYS)
+    end = max(r["date"] for r in rows) + timedelta(days=MATCH_DAYS)
+    return _existing_entries(bank_account, start, end)
 
-    Each row needs: date, amount, vendor_name and direction ("out" or "in").
-    Returns the number of rows marked.
-    """
-    if not bank_account or not rows:
-        return 0
-    dated = [r for r in rows if r.get("date") and r.get("amount") is not None and r.get("direction")]
-    if not dated:
-        return 0
-    start = min(r["date"] for r in dated) - timedelta(days=MATCH_DAYS)
-    end = max(r["date"] for r in dated) + timedelta(days=MATCH_DAYS)
-    candidates = _existing_entries(bank_account, start, end)
-    used = set()
-    marked = 0
 
+def _match(rows, candidates, used):
+    """Pair rows with unused candidates, closest date first. Returns {id(row): label}."""
+    found = {}
     for gap in range(MATCH_DAYS + 1):
-        for row in dated:
-            if row.get("already_entered"):
+        for row in rows:
+            if id(row) in found:
                 continue
             best, best_score = None, -1.0
             for idx, (direction, d, amount, desc, label) in enumerate(candidates):
@@ -80,11 +76,55 @@ def mark_already_entered(rows, bank_account):
             if best is not None:
                 used.add(best)
                 _, d, _, _, label = candidates[best]
-                row["already_entered"] = True
-                row["already_entered_as"] = f"{label} on {d:%b} {d.day}"
-                row["skip"] = True
-                marked += 1
-    return marked
+                found[id(row)] = f"{label} on {d:%b} {d.day}"
+    return found
+
+
+def _usable(rows):
+    return [r for r in rows if r.get("date") and r.get("amount") is not None and r.get("direction")]
+
+
+def mark_already_entered(rows, bank_account):
+    """Set already_entered / already_entered_as / skip on rows that match existing entries.
+
+    Each row needs: date, amount, vendor_name and direction ("out" or "in").
+    Returns the number of rows marked.
+    """
+    if not bank_account or not rows:
+        return 0
+    dated = [r for r in _usable(rows) if not r.get("already_entered")]
+    if not dated:
+        return 0
+    found = _match(dated, _candidates_for(bank_account, dated), set())
+    for row in dated:
+        if id(row) in found:
+            row["already_entered"] = True
+            row["already_entered_as"] = found[id(row)]
+            row["skip"] = True
+    return len(found)
+
+
+def entered_since_review(rows):
+    """The rows about to be saved that are already in the books, though the review didn't say so (FF-19).
+
+    That happens when the same import is saved twice (a double-click, or a second tab). Each row needs:
+    account, date, amount, vendor_name, direction, and already_entered (the review marked it). Rows the
+    review marked claim their matches first, whether you skipped them or clicked "Import anyway", so a
+    new row isn't blamed for an entry the review already paired with another row.
+    Returns [(row, "matches ...")] for the unmarked rows that match.
+    """
+    by_account = defaultdict(list)
+    for row in _usable(rows):
+        if row.get("account"):
+            by_account[row["account"]].append(row)
+    out = []
+    for account, account_rows in by_account.items():
+        candidates, used = _candidates_for(account, account_rows), set()
+        _match([r for r in account_rows if r.get("already_entered")], candidates, used)
+        fresh = [r for r in account_rows if not r.get("already_entered")]
+        found = _match(fresh, candidates, used)
+        out.extend((r, found[id(r)]) for r in fresh if id(r) in found)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -103,8 +143,13 @@ def _overlap_key(row):
     )
 
 
-def merge_overlapping(screens):
-    """Combine the rows of several screenshots of the same account, dropping the overlap.
+def csv_overlap_key(row):
+    """The same line in two CSV files of one account (FF-19). TD's files carry the running balance."""
+    return (row["date"], _norm(row.get("description")), row.get("withdrawal"), row.get("deposit"), row.get("balance"))
+
+
+def merge_overlapping(screens, key_of=_overlap_key):
+    """Combine the rows of several screenshots (or CSV files) of the same account, dropping the overlap.
 
     A line that appears in two screenshots is kept once; a line that appears twice in one
     screenshot is kept twice. Returns (rows, number_dropped).
@@ -114,7 +159,7 @@ def merge_overlapping(screens):
     for rows in screens:
         seen_here = {}
         for row in rows:
-            key = _overlap_key(row)
+            key = key_of(row)
             seen_here[key] = seen_here.get(key, 0) + 1
             if seen_here[key] <= kept_counts.get(key, 0):
                 dropped += 1

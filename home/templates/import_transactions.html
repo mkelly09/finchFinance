@@ -60,7 +60,8 @@
                         {{ upload_form.csv_file.label_tag }}
                         {{ upload_form.csv_file }}
                         <div class="form-text">
-                            After selecting a file, it may take a few seconds to analyze larger CSVs.
+                            You can pick several files for one account (say, one per month); a row that's in two
+                            files is shown once. Larger files can take a few seconds to read.
                         </div>
                     </div>
 
@@ -68,7 +69,7 @@
                         {{ upload_form.bank_account.label_tag }}
                         {{ upload_form.bank_account }}
                         <div class="form-text">
-                            Choose which bank account this CSV belongs to.
+                            Choose which bank account the file(s) belong to.
                         </div>
                     </div>
 
@@ -325,6 +326,7 @@
                             </div>
 
                             {{ form.skip }}
+                            {{ form.already_entered }}
                             {{ form.split_group_id }}
                             {{ form.is_split_child }}
                             {{ form.location.as_hidden }}

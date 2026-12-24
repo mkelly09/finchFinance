@@ -23,14 +23,29 @@ class MultipleFileInput(forms.FileInput):
     allow_multiple_selected = True
 
 
+class MultipleFileField(forms.FileField):
+    """A file box that takes several files; cleans to a list (empty when none were chosen)."""
+    widget = MultipleFileInput
+
+    def clean(self, data, initial=None):
+        if isinstance(data, (list, tuple)):
+            files = [super(MultipleFileField, self).clean(d, initial) for d in data if d]
+        else:
+            files = [super().clean(data, initial)] if data else []
+        if self.required and not files:
+            raise forms.ValidationError(self.error_messages["required"], code="required")
+        return files
+
+
 
 
 
 class CSVUploadForm(forms.Form):
     """
-    Simple form to upload a CSV file from the bank and select which bank account it belongs to.
+    Upload one or more CSV files from the bank and pick the bank account they belong to.
+    Several files (e.g. one per month) are read as one import (FF-19).
     """
-    csv_file = forms.FileField(label="Bank CSV file")
+    csv_file = MultipleFileField(label="Bank CSV file(s)", widget=MultipleFileInput(attrs={"accept": ".csv,text/csv"}))
     bank_account = forms.ModelChoiceField(
         queryset=BankAccount.objects.all(),
         label="Bank account",
@@ -60,6 +75,9 @@ class TransactionImportForm(forms.Form):
 
     # Hidden flag used when you click "Skip" in the UI (wired in the template)
     skip = forms.BooleanField(required=False, widget=forms.HiddenInput())
+    # The review marked this row "Already entered" (FF-19). If it isn't skipped when saved, you clicked
+    # "Import anyway", so the save step keeps it even though it matches an entry in the books.
+    already_entered = forms.BooleanField(required=False, widget=forms.HiddenInput())
 
     # Hidden split metadata (used by JS & potentially the backend later)
     split_group_id = forms.CharField(required=False, widget=forms.HiddenInput())
