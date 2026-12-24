@@ -205,9 +205,9 @@ class ActivityPageTests(TestCase):
         self.assertContains(self.client.get("/activity/?month=2026-01"), "Nothing recorded for January 2026 yet.")
 
     def test_add_form_opens_after_adding(self):
-        self.assertContains(self.client.get("/activity/?month=2026-12"), 'id="add-transaction-card" hidden')
+        self.assertFalse(self.client.get("/activity/?month=2026-12").context["show_add"])
         page = self.client.get(f"/activity/?month=2026-12&added={self.expense.pk}&added_type=expense")
-        self.assertNotContains(page, 'id="add-transaction-card" hidden')
+        self.assertTrue(page.context["show_add"])
         self.assertContains(page, f'data-transaction-id="{self.expense.pk}" data-transaction-type="expense"')
 
 

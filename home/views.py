@@ -29,12 +29,12 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import months
-from . import account_ledger, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
+from . import account_ledger, add_form, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
 from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
-from .forms import TransactionForm, CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
+from .forms import CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
     CategoryMonthDone,
     Expense,
@@ -260,137 +260,13 @@ def dashboard(request):
     next_month = next_month_date.strftime("%Y-%m")
 
 
-    if request.method == "POST":
-        # Edits and deletes go through the shared edit pop-up (FF-54, home/edit_popup.py);
-        # this page's own form only adds new transactions.
-        form = TransactionForm(request.POST, request.FILES)
-        if form.is_valid():
-            entry_type = form.cleaned_data["entry_type"]
-            entry_date = form.cleaned_data["date"]
-
-            if entry_type == "expense":
-                expense = Expense(
-                    date=entry_date,
-                    vendor_name=form.cleaned_data["vendor_name"],
-                    category=form.cleaned_data["category"],
-                    amount=form.cleaned_data["amount"],
-                    location=form.cleaned_data.get("location") or "Ottawa",
-                    notes=form.cleaned_data.get("notes") or "",
-                    bank_account=form.cleaned_data.get("bank_account"),
-                )
-
-                # Rental + CRA extras
-                expense.rental_unit = form.cleaned_data.get("rental_unit") or None
-                expense.cra_category = form.cleaned_data.get("cra_category") or None
-                pct = form.cleaned_data.get("rental_business_use_pct")
-                expense.rental_business_use_pct = pct if pct is not None else None
-
-                # Withholding application from expense
-                if form.cleaned_data.get("apply_to_withholding"):
-                    expense.withholding_category = form.cleaned_data.get("withholding_category")
-                else:
-                    expense.withholding_category = None
-
-                expense.save()
-
-                # Attach receipt if uploaded
-                receipt_file = request.FILES.get("receipt")
-                if receipt_file:
-                    ExpenseAttachment.objects.create(
-                        expense=expense,
-                        file=receipt_file,
-                        original_name=receipt_file.name,
-                    )
-                    messages.success(request, "Expense saved with receipt!")
-                else:
-                    messages.success(request, "Expense saved successfully!")
-
-            elif entry_type == "income":
-                income = Income(
-                    date=entry_date,
-                    income_category=form.cleaned_data.get("source"),
-                    amount=form.cleaned_data["amount"],
-                    taxable=form.cleaned_data.get("taxable", False),
-                    notes=form.cleaned_data.get("notes") or "",
-                    bank_account=form.cleaned_data.get("bank_account"),
-                )
-
-                if income.income_category:
-                    income.category = income.income_category.name
-
-                income.rental_unit = form.cleaned_data.get("income_rental_unit") or None
-
-                income.save()
-                messages.success(request, "Income saved successfully!")
-
-            elif entry_type == "transfer":
-                transfer = Transfer(
-                    date=entry_date,
-                    from_account=form.cleaned_data.get("from_account"),
-                    to_account=form.cleaned_data.get("to_account"),
-                    amount=form.cleaned_data["amount"],
-                    notes=form.cleaned_data.get("notes") or "",
-                    withholding_category=form.cleaned_data.get("withholding_category") or None,
-                )
-                transfer.save()
-                messages.success(request, "Transfer saved successfully!")
-
-            # Only redirect if form was valid and transaction was saved
-            if entry_type == "expense":
-                added_id = expense.id
-            elif entry_type == "income":
-                added_id = income.id
-            elif entry_type == "transfer":
-                added_id = transfer.id
-            else:
-                added_id = ""
-            return redirect(
-                f"{reverse('dashboard')}?month={selected_month_str}"
-                f"&added={added_id}&added_type={entry_type}"
-            )
-        else:
-            # Form is invalid - show errors
-            messages.error(request, f"Form validation failed: {form.errors}")
-    else:
-        # Check for prefill from a recently added transaction
-        added_id = request.GET.get("added", "")
-        added_type = request.GET.get("added_type", "")
-        initial = {"date": selected_date}
-        if added_id and added_type:
-            try:
-                if added_type == "expense":
-                    last = Expense.objects.get(pk=added_id)
-                    initial = {
-                        "date": last.date,
-                        "entry_type": "expense",
-                        "category": last.category,
-                        "bank_account": last.bank_account,
-                        "location": last.location,
-                        "rental_unit": last.rental_unit,
-                        "apply_to_withholding": bool(last.withholding_category),
-                        "withholding_category": last.withholding_category,
-                    }
-                elif added_type == "income":
-                    last = Income.objects.get(pk=added_id)
-                    initial = {
-                        "date": last.date,
-                        "entry_type": "income",
-                        "source": last.income_category_id,
-                        "bank_account": last.bank_account,
-                        "income_rental_unit": last.rental_unit,
-                    }
-                elif added_type == "transfer":
-                    last = Transfer.objects.get(pk=added_id)
-                    initial = {
-                        "date": last.date,
-                        "entry_type": "transfer",
-                        "from_account": last.from_account,
-                        "to_account": last.to_account,
-                        "withholding_category": last.withholding_category,
-                    }
-            except (Expense.DoesNotExist, Income.DoesNotExist, Transfer.DoesNotExist):
-                pass
-        form = TransactionForm(initial=initial)
+    # FF-49: the short add form (home/add_form.py). Edits and deletes go through the edit pop-up (FF-54).
+    add, saved = add_form.handle(request, selected_date)
+    if saved is not None:
+        kind = add["chosen"]
+        what = saved.vendor_name if kind == "expense" else kind.capitalize()
+        messages.success(request, f"Saved {what}, {format_money(saved.amount)} on {format_day(saved.date)}.")
+        return redirect(f"{reverse('dashboard')}?month={saved.date:%Y-%m}&added={saved.pk}&added_type={kind}")
 
     # -------------------------
     # Query transactions for month
@@ -455,7 +331,8 @@ def dashboard(request):
         Q(is_archived=False) | Q(incomes__date__range=(first_day, last_day))).distinct().order_by("name"))
 
     context = {
-        "form": form,
+        "add": add,
+        "add_vendors": add_form.vendor_categories(),
         "selected_month": f"{year:04d}-{month:02d}",
         "selected_month_display": selected_month_display,
         "prev_month": prev_month,
