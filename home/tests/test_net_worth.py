@@ -68,6 +68,7 @@ class BalanceOnTests(TestCase):
         self.assertEqual(net_worth.balance_on(account, date(2026, 6, 30)), D(500))
 
 
+@override_settings(STORAGES=PLAIN_STORAGES)  # pages render without collectstatic (as on GitHub)
 class PagesAgreeTests(TestCase):
     def setUp(self):
         log_in(self.client)
@@ -90,7 +91,6 @@ class PagesAgreeTests(TestCase):
         self.assertEqual([a["balance"] for a in step3["regular_accounts"]], [D(1000)])
         self.assertEqual([a["name"] for a in step3["retirement_accounts"]], [" - TFSA"])
 
-    @override_settings(STORAGES=PLAIN_STORAGES)
     def test_close_records_month_end_balances(self):
         with mock.patch("home.views.create_comprehensive_backup",
                         return_value=("backup.zip", {"zip_size": 0, "components": []})), \
@@ -105,6 +105,7 @@ class PagesAgreeTests(TestCase):
         self.assertEqual(totals.investment_assets, D(5000))
 
 
+@override_settings(STORAGES=PLAIN_STORAGES)
 class ValuationLabelTests(TestCase):
     def setUp(self):
         log_in(self.client)
