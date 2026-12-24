@@ -245,6 +245,9 @@ class Row:
     account: str
     amount: Decimal     # always positive; the kind gives the sign
     obj: object = None
+    unit: str = ""      # rental unit, and note: the wide-screen columns
+    note: str = ""
+    receipt: bool = False
 
     @property
     def edit_url(self):
@@ -263,15 +266,31 @@ def _short(account):
     return name.split(" – ", 1)[1] if " – " in name else name
 
 
+def _unit(unit):
+    """'Arnprior – MAIN'; the shared part of a property reads as just 'Arnprior'."""
+    if not unit:
+        return ""
+    return unit.property.name if unit.name == "Shared/Common" else f"{unit.property.name} – {unit.name}"
+
+
+def _one_line(text):
+    return " ".join((text or "").split())
+
+
 def _expense_row(e):
     detail = e.category.name + (", from bucket" if e.withholding_category_id else "")
-    return Row("expense", e.pk, e.date, e.vendor_name, detail, _short(e.bank_account), e.amount, e)
+    return Row("expense", e.pk, e.date, e.vendor_name, detail, _short(e.bank_account), e.amount, e,
+               unit=_unit(e.rental_unit), note=_one_line(e.notes), receipt=bool(e.receipt_n))
 
 
 def _income_row(i):
     source = i.income_category.name if i.income_category else (i.category or "Income")
-    name = i.notes.splitlines()[0][:60] if i.notes.strip() else source
-    return Row("income", i.pk, i.date, name, source, _short(i.bank_account), i.amount, i)
+    lines = [line for line in i.notes.splitlines() if line.strip()]
+    name = lines[0].strip()[:60] if lines else source
+    # The note's first line is already the name; the Note column shows the rest
+    rest = _one_line(" ".join(lines[1:]) if len(lines[0].strip()) <= 60 else i.notes) if lines else ""
+    return Row("income", i.pk, i.date, name, source, _short(i.bank_account), i.amount, i,
+               unit=_unit(i.rental_unit), note=rest)
 
 
 def _transfer_row(t):
@@ -282,7 +301,8 @@ def _transfer_row(t):
         detail = f"{t.withholding_category.name} bucket"
     else:
         detail = t.description or "Transfer"
-    return Row("transfer", t.pk, t.date, ends, detail, _short(t.from_account or t.to_account), t.amount, t)
+    return Row("transfer", t.pk, t.date, ends, detail, _short(t.from_account or t.to_account), t.amount, t,
+               note=_one_line(t.notes))
 
 
 @dataclass
@@ -323,8 +343,9 @@ def build(query, month, everything=False):
     money_in = _total(i.exclude(income_category__name=BUSINESS_REIMBURSEMENT))
     count = e.count() + i.count() + t.count()
 
-    rows = ([_expense_row(x) for x in e.select_related("category", "bank_account")]
-            + [_income_row(x) for x in i.select_related("income_category", "bank_account")]
+    rows = ([_expense_row(x) for x in e.select_related("category", "bank_account", "rental_unit__property")
+             .annotate(receipt_n=Count("attachments", distinct=True))]
+            + [_income_row(x) for x in i.select_related("income_category", "bank_account", "rental_unit__property")]
             + [_transfer_row(x) for x in t.select_related("from_account", "to_account", "withholding_category")
                .annotate(part_count=Count("splits", distinct=True))])
     order = {"expense": 0, "income": 1, "transfer": 2}

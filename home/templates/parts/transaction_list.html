@@ -150,10 +150,12 @@
       {% for r in rows %}
       <div class="ui-tx-row" data-edit-url="{{ r.edit_url }}" tabindex="0"
            data-transaction-id="{{ r.pk }}" data-transaction-type="{{ r.kind }}">
-        <span class="ui-tx-name">{{ r.name }}</span>
-        <span class="ui-tx-detail">{{ r.detail }}</span>
+        <span class="ui-tx-name" title="{{ r.name }}">{{ r.name }}</span>
+        <span class="ui-tx-detail" title="{{ r.detail }}">{{ r.detail }}</span>
+        <span class="ui-tx-unit"{% if r.unit %} title="{{ r.unit }}"{% endif %}>{{ r.unit }}</span>
         <span class="ui-tx-acc">{{ r.account }}{% if not day %}, {{ r.date|day }}{% endif %}</span>
-        <b class="ui-tx-amt{% if r.kind == 'income' %} ui-tx-in{% endif %}">{{ r.sign }}{{ r.amount|money }}</b>
+        <span class="ui-tx-note"{% if r.note %} title="{{ r.note }}"{% endif %}>{{ r.note }}</span>
+        <b class="ui-tx-amt{% if r.kind == 'income' %} ui-tx-in{% endif %}">{% if r.receipt %}<span class="ui-tx-clip" title="Has a receipt" aria-label="Has a receipt">📎</span>{% endif %}{{ r.sign }}{{ r.amount|money }}</b>
       </div>
       {% endfor %}
     {% empty %}

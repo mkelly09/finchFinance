@@ -71,6 +71,19 @@ class FilterTests(TestCase):
         self.assertEqual(rows["Animal Clinic"].detail, "Groceries, from bucket")
         self.assertEqual(rows["Rent from MAIN"].detail, "Pay")
 
+    def test_rental_unit_note_and_receipt_for_wide_screens(self):
+        rows = {r.name: r for r in build().rows}
+        self.assertEqual((rows["Gas Station"].unit, rows["Gas Station"].note), ("Cottage – LOFT", ""))
+        self.assertEqual((rows["Animal Clinic"].note, rows["Animal Clinic"].receipt), ("Yearly checkup", True))
+        self.assertFalse(rows["Corner Grocer"].receipt)
+        # an income's first note line is its name, so the note column doesn't repeat it
+        self.assertEqual((rows["Rent from MAIN"].unit, rows["Rent from MAIN"].note), ("Cottage – MAIN", ""))
+
+    def test_the_shared_unit_reads_as_the_property(self):
+        common = make_unit(self.prop)   # "Shared/Common"
+        make_expense(5, self.gas, day=date(2026, 12, 9), vendor_name="Snow", rental_unit=common)
+        self.assertEqual({r.name: r.unit for r in build().rows}["Snow"], "Cottage")
+
     def test_type(self):
         self.assertEqual(names(build("type=spending")), ["Animal Clinic", "Corner Grocer", "Gas Station"])
         self.assertEqual(names(build("type=income")), ["Business Reimbursement", "Pay", "Rent from MAIN"])
@@ -176,6 +189,8 @@ class ActivityPageTests(TestCase):
         self.assertIn("−$37.48", html)
         self.assertIn("+$4,000.00", html)
         self.assertIn(f'data-edit-url="/edit/expense/{self.expense.pk}/"', html)
+        self.assertIn('class="ui-tx-unit"', html)
+        self.assertIn('class="ui-tx-note"', html)
         for gone in ("expense-table", "income-table", "transfer-table", "toggleSection"):
             self.assertNotIn(gone, html)
 

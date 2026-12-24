@@ -1196,6 +1196,16 @@ tr[data-edit-url]:hover > td, tr[data-edit-url]:focus-visible > td { background:
 .ui-tx-acc { color: var(--ui-soft); }
 .ui-tx-amt { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ui-tx-in { color: var(--ui-go); }
+.ui-tx-unit, .ui-tx-note { display: none; color: var(--ui-soft); }
+.ui-tx-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-tx-clip { font-weight: 400; margin-right: 6px; }
+/* Wide screens have room for the rental unit and the note */
+@media (min-width: 1200px) {
+    .ui-tx-row { grid-template-columns: 1.5fr 1.2fr .8fr .9fr 1fr 140px; }
+    .ui-tx-unit, .ui-tx-note { display: block; }
+    /* one line each; the full text shows on hover */
+    .ui-tx-name, .ui-tx-detail, .ui-tx-unit, .ui-tx-acc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 .ui-tx-empty { margin: 0; color: var(--ui-soft); }
 .ui-tx-more { margin-top: 12px; }
 @keyframes ui-just-added { 0%, 70% { background: var(--ui-go-soft); } 100% { background: transparent; } }
