@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import edit_popup, views
 
 urlpatterns = [
     path("", views.category_progress, name="category_progress"),
@@ -17,6 +17,7 @@ urlpatterns = [
     path("accounts/<int:account_id>/adjust-balance/", views.create_balance_adjustment, name="create_balance_adjustment"),
     path("accounts/<int:account_id>/start-tracking/", views.start_balance_tracking, name="start_balance_tracking"),
     path("vendors/", views.vendor_list, name="vendor_list"),
+    path("edit/<str:kind>/<int:pk>/", edit_popup.edit_popup, name="edit_popup"),
 
     path("import-transactions/", views.import_transactions, name="import_transactions"),
     path("import-batch/<int:batch_id>/", views.import_batch_detail, name="import_batch_detail"),
@@ -46,7 +47,6 @@ urlpatterns = [
     path("unassigned-transactions/", views.unassigned_transactions, name="unassigned_transactions",),
 
     # Transfer API
-    path('api/transfer/<int:transfer_id>/', views.get_transfer_api, name='get_transfer_api'),
 
     # Month-End Close Wizard
     path('month-end-close/', views.month_end_wizard, name='month_end_wizard'),

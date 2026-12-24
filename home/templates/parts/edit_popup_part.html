@@ -1,0 +1,17 @@
+{# One part of a split transfer in the edit pop-up (FF-54). Needs i, amount, from_id, to_id, bucket_id, notes, accounts, buckets. #}
+<div class="ui-pop-part" data-split-row>
+  <label>Amount<input type="number" step="0.01" name="split-{{ i }}-amount" value="{{ amount }}" data-split-amount></label>
+  <label>From<select name="split-{{ i }}-from_account">
+    <option value="">Outside</option>
+    {% for a in accounts %}<option value="{{ a.pk }}"{% if a.pk|stringformat:"s" == from_id|stringformat:"s" %} selected{% endif %}>{{ a.name }}</option>{% endfor %}
+  </select></label>
+  <label>To<select name="split-{{ i }}-to_account">
+    <option value="">Outside</option>
+    {% for a in accounts %}<option value="{{ a.pk }}"{% if a.pk|stringformat:"s" == to_id|stringformat:"s" %} selected{% endif %}>{{ a.name }}</option>{% endfor %}
+  </select></label>
+  <label>Bucket<select name="split-{{ i }}-withholding_category">
+    <option value="">None</option>
+    {% for b in buckets %}<option value="{{ b.pk }}"{% if b.pk|stringformat:"s" == bucket_id|stringformat:"s" %} selected{% endif %}>{{ b.name }}</option>{% endfor %}
+  </select></label>
+  <label class="ui-pop-part-note">Note<input type="text" name="split-{{ i }}-notes" value="{{ notes }}"></label>
+</div>

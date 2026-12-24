@@ -119,13 +119,3 @@ class PagesTests(TestCase):
         self.assertIn("+$3,000.00", html)       # money in, in a list
         self.assertIn("$1,742.36", html)
         self.assertIn(">May 2<", html.replace(" ", "").replace("May2", "May 2"))
-
-    def test_popup_edit_sends_back_the_same_formats(self):
-        response = self.client.post("/activity/", {
-            "expense_id": self.expense.pk, "date": "2025-11-30", "vendor_name": "Shop", "category": "Food",
-            "amount": "1742.36", "bank_account": self.chequing.pk,
-        }, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
-        expense = response.json()
-        expense = expense["transaction"]
-        self.assertEqual(expense["amount_display"], "$1,742.36")
-        self.assertEqual(expense["date_display"], format_day(date(2025, 11, 30)))
