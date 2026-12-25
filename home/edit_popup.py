@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from . import transfer_splits
-from .forms import MultipleFileInput
+from .forms import MultipleFileField
 from .split_form import SplitMixin
 from .month_lock import LOCKED_FIELDS, MonthLockedError, locked_close_for
 from .models import (
@@ -25,15 +25,6 @@ from .models import (
     WithholdingCategory,
 )
 from .templatetags.finance_filters import format_day, format_money
-
-
-class MultipleFileField(forms.FileField):
-    widget = MultipleFileInput
-
-    def clean(self, data, initial=None):
-        if isinstance(data, (list, tuple)):
-            return [super(MultipleFileField, self).clean(d, initial) for d in data if d]
-        return [super().clean(data, initial)] if data else []
 
 
 class PopupForm(forms.ModelForm):

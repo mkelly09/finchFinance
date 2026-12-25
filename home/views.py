@@ -33,7 +33,9 @@ from . import account_ledger, accounts_page, add_form, bucket_funding, card_paym
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
-from .import_matching import mark_already_entered, merge_overlapping, pair_transfers
+from .import_matching import (
+    csv_overlap_key, entered_since_review, mark_already_entered, merge_overlapping, pair_transfers,
+)
 from .forms import CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
     CategoryMonthDone,
@@ -3465,6 +3467,7 @@ def _read_csv_rows(csv_file):
             "description": row[1].strip() if len(row) > 1 else "",
             "withdrawal": row[2].strip() if len(row) > 2 else "",
             "deposit": row[3].strip() if len(row) > 3 else "",
+            "balance": row[4].strip() if len(row) > 4 else "",
         })
     return rows
 
@@ -3643,15 +3646,20 @@ def import_transactions(request):
         if not upload_form.is_valid():
             return _render_import_upload(request, upload_form=upload_form)
 
-        csv_file = upload_form.cleaned_data["csv_file"]
+        csv_files = upload_form.cleaned_data["csv_file"]
         bank_account = upload_form.cleaned_data["bank_account"]
 
-        initial_rows = _build_import_review_rows(request, _read_csv_rows(csv_file), bank_account)
+        # Several files of one account are read as one import; a row in two files is kept once (FF-19).
+        raw_rows, overlap = merge_overlapping([_read_csv_rows(f) for f in csv_files], key_of=csv_overlap_key)
+        initial_rows = _build_import_review_rows(request, raw_rows, bank_account)
         if not initial_rows:
             messages.warning(request, "No valid transactions were found in the CSV (check the file format).")
             return _render_import_upload(request)
+        if overlap:
+            messages.info(request, f"{overlap} row(s) were in more than one file and are shown once.")
         _announce_already_entered(request, initial_rows)
-        return _render_import_review(request, initial_rows, bank_account, csv_file.name)
+        filename = ", ".join(f.name for f in csv_files)
+        return _render_import_review(request, initial_rows, bank_account, filename[:255])
 
     if step == "screenshot":
         if not screenshot_enabled():
@@ -3762,7 +3770,6 @@ def import_transactions(request):
         created_expenses = 0
         created_incomes = 0
         created_transfers = 0
-        skipped_duplicates = 0
 
         earliest_date = None
         latest_date = None
@@ -3773,22 +3780,31 @@ def import_transactions(request):
         income_objs = []
         transfer_objs = []
 
-        # Identical rows in one import are all real (e.g. three $1,000 transfers on one day).
-        # A row is a duplicate only while there are still unclaimed matching entries in the
-        # database: each existing entry can account for one row.
-        claimed = defaultdict(int)
+        # The duplicate check (FF-19) uses the review's own rule: same account, amount and direction,
+        # within a few days. A row the review marked and you brought back ("Import anyway") is kept.
+        checks = []
 
-        def _is_duplicate(key, queryset):
-            if claimed[key] < queryset.count():
-                claimed[key] += 1
-                return True
-            return False
+        def _check(cd, obj=None):
+            entry_type = cd.get("entry_type")
+            account, direction = cd.get("bank_account") or bank_account, "out"
+            if entry_type == "income":
+                direction = "in"
+            elif entry_type == "transfer":
+                if cd.get("from_account"):
+                    account = cd["from_account"]
+                else:
+                    account, direction = cd.get("to_account"), "in"
+            checks.append({"account": account, "direction": direction, "date": cd.get("date"),
+                           "amount": cd.get("amount"), "vendor_name": cd.get("vendor_name"),
+                           "already_entered": bool(cd.get("already_entered")), "obj": obj})
 
         for form in formset:
             cd = form.cleaned_data
             if not cd:
                 continue
             if cd.get("skip"):
+                if cd.get("already_entered"):
+                    _check(cd)  # still claims its match, so another row isn't taken for it
                 continue
 
             entry_type = cd.get("entry_type")
@@ -3817,17 +3833,6 @@ def import_transactions(request):
                 if not (vendor_name and expense_category):
                     continue
 
-                exp_key = (date_val, vendor_name, amount, expense_category.id)
-
-                if _is_duplicate(("expense",) + exp_key, Expense.objects.filter(
-                    date=date_val,
-                    vendor_name=vendor_name,
-                    amount=amount,
-                    category=expense_category,
-                )):
-                    skipped_duplicates += 1
-                    continue
-
                 exp = Expense(
                     date=date_val,
                     vendor_name=vendor_name,
@@ -3841,22 +3846,13 @@ def import_transactions(request):
                     withholding_category=withholding_category if apply_to_withholding else None,
                 )
                 exp._import_account = row_account
+                _check(cd, exp)
                 expense_objs.append(exp)
                 total_expense_amount += amount
                 created_expenses += 1
 
             elif entry_type == "income":
                 if not income_source:
-                    continue
-
-                inc_key = (date_val, amount, income_source.id)
-
-                if _is_duplicate(("income",) + inc_key, Income.objects.filter(
-                    date=date_val,
-                    amount=amount,
-                    income_category=income_source,
-                )):
-                    skipped_duplicates += 1
                     continue
 
                 inc = Income(
@@ -3876,6 +3872,7 @@ def import_transactions(request):
                 elif income_source and income_source.default_rental_unit_id:
                     inc.rental_unit = income_source.default_rental_unit
 
+                _check(cd, inc)
                 income_objs.append(inc)
                 total_income_amount += amount
                 created_incomes += 1
@@ -3889,28 +3886,6 @@ def import_transactions(request):
                 if not from_account and not to_account:
                     continue
 
-                # Create duplicate detection key
-                transfer_key = (
-                    date_val,
-                    from_account.id if from_account else None,
-                    to_account.id if to_account else None,
-                    amount
-                )
-
-                # Check database for existing transfer
-                transfer_exists = Transfer.objects.filter(
-                    date=date_val,
-                    amount=amount,
-                )
-                if from_account:
-                    transfer_exists = transfer_exists.filter(from_account=from_account)
-                if to_account:
-                    transfer_exists = transfer_exists.filter(to_account=to_account)
-
-                if _is_duplicate(("transfer",) + transfer_key, transfer_exists):
-                    skipped_duplicates += 1
-                    continue
-
                 # Create Transfer object
                 transfer = Transfer(
                     date=date_val,
@@ -3922,8 +3897,24 @@ def import_transactions(request):
                     withholding_category=withholding_category,
                 )
                 transfer._import_account = row_account
+                _check(cd, transfer)
                 transfer_objs.append(transfer)
                 created_transfers += 1
+
+        # Rows that reached the books after the review (the same import saved twice) are left out.
+        duplicates = [(c["obj"], label) for c, label in entered_since_review(checks) if c["obj"] is not None]
+        if duplicates:
+            dup_ids = {id(obj) for obj, _ in duplicates}
+            expense_objs = [o for o in expense_objs if id(o) not in dup_ids]
+            income_objs = [o for o in income_objs if id(o) not in dup_ids]
+            transfer_objs = [o for o in transfer_objs if id(o) not in dup_ids]
+            created_expenses, created_incomes = len(expense_objs), len(income_objs)
+            created_transfers = len(transfer_objs)
+            total_expense_amount = sum((e.amount for e in expense_objs), Decimal("0.00"))
+            total_income_amount = sum((i.amount for i in income_objs), Decimal("0.00"))
+            kept_dates = [o.date for o in expense_objs + income_objs + transfer_objs]
+            earliest_date = min(kept_dates) if kept_dates else None
+            latest_date = max(kept_dates) if kept_dates else None
 
         # Rows dated in a closed month are left out (the month lock would refuse them).
         closed_months = locked_months()
@@ -3982,9 +3973,18 @@ def import_transactions(request):
             return _render_import_upload(request)
 
         msg = f"Imported {created_expenses} expense(s), {created_incomes} income, and {created_transfers} transfer transaction(s)."
-        if skipped_duplicates:
-            msg += f" Skipped {skipped_duplicates} duplicate(s)."
         messages.success(request, msg)
+        if duplicates:
+            listed = "; ".join(
+                f"{getattr(obj, 'vendor_name', None) or getattr(obj, 'description', '') or getattr(obj, 'category', '')} "
+                f"${obj.amount:,.2f} ({label})" for obj, label in duplicates[:5]
+            )
+            more = f" and {len(duplicates) - 5} more" if len(duplicates) > 5 else ""
+            messages.warning(
+                request,
+                f"Left out {len(duplicates)} row(s) already in the books: {listed}{more}. "
+                f"If one really is new, add it by hand."
+            )
         if skipped_closed:
             messages.warning(
                 request,

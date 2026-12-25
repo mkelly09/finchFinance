@@ -96,3 +96,75 @@ class AllOrNothingTests(TestCase):
         self.assertEqual(Expense.objects.count(), 0)
         self.assertEqual(ImportBatch.objects.count(), 0)
         self.assertContains(response, "Nothing was imported")
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class DuplicateCheckTests(TestCase):
+    """The save step uses the review's own rule: account, amount and direction within 3 days (FF-19)."""
+
+    def setUp(self):
+        self.chequing = BankAccount.objects.create(name="Chequing")
+        self.visa = BankAccount.objects.create(name="Visa")
+        self.food = Category.objects.create(name="Food", monthly_limit=0)
+        self.client.force_login(get_user_model().objects.create_user("tester"))
+
+    def post_rows(self, rows):
+        data = {"step": "review", "bank_account_id": self.chequing.pk,
+                "form-TOTAL_FORMS": len(rows), "form-INITIAL_FORMS": 0,
+                "form-MIN_NUM_FORMS": 0, "form-MAX_NUM_FORMS": 1000}
+        for i, row in enumerate(rows):
+            for key, value in row.items():
+                data[f"form-{i}-{key}"] = value
+        return self.client.post(reverse("import_transactions"), data, follow=True)
+
+    def row(self, vendor="COSTCO", day="2026-12-03", amount="50.00", **extra):
+        return {"entry_type": "expense", "date": day, "vendor_name": vendor, "amount": amount,
+                "expense_category": self.food.pk, "location": "Ottawa", **extra}
+
+    def existing(self, vendor="COSTCO", day=date(2026, 12, 3), account=None):
+        return Expense.objects.create(date=day, vendor_name=vendor, amount=Decimal("50.00"), category=self.food,
+                                      location="Ottawa", bank_account=account or self.chequing)
+
+    def test_import_anyway_is_saved(self):
+        self.existing()
+        self.post_rows([self.row(already_entered="True")])  # marked by the review, then brought back
+        self.assertEqual(Expense.objects.filter(vendor_name="COSTCO").count(), 2)
+
+    def test_saving_twice_saves_once(self):
+        rows = [self.row(), self.row("METRO", amount="12.00")]
+        self.post_rows(rows)
+        response = self.post_rows(rows)
+        self.assertEqual(Expense.objects.count(), 2)
+        self.assertContains(response, "Left out 2 row(s) already in the books")
+        self.assertContains(response, "COSTCO $50.00 (expense &quot;COSTCO&quot; on Dec 3)")
+
+    def test_a_different_name_a_day_later_still_matches(self):
+        self.existing("AMZN Mktp CA", day=date(2026, 12, 1))
+        self.post_rows([self.row("Amazon.ca*5483P3ET1")])
+        self.assertEqual(Expense.objects.count(), 1)
+
+    def test_four_days_apart_is_new(self):
+        self.existing(day=date(2026, 11, 29))
+        self.post_rows([self.row()])
+        self.assertEqual(Expense.objects.count(), 2)
+
+    def test_same_purchase_on_another_account_is_new(self):
+        self.existing(account=self.visa)
+        self.post_rows([self.row()])
+        self.assertEqual(Expense.objects.count(), 2)
+
+    def test_a_skipped_marked_row_keeps_its_match(self):
+        # One $50 already in the books, two in the file: the review marked the first; the second is new.
+        self.existing()
+        self.post_rows([self.row(already_entered="True", skip="True"), self.row()])
+        self.assertEqual(Expense.objects.count(), 2)
+
+    def test_transfer_already_in_from_the_other_account(self):
+        Transfer.objects.create(date=date(2026, 12, 3), amount=Decimal("300.00"),
+                                from_account=self.chequing, to_account=self.visa)
+        transfer = {"entry_type": "transfer", "date": "2026-12-04", "vendor_name": "PAYMENT THANK YOU",
+                    "amount": "300.00", "from_account": self.chequing.pk, "to_account": self.visa.pk,
+                    "location": "Ottawa"}
+        self.post_rows([transfer])
+        self.assertEqual(Transfer.objects.count(), 1)
+

@@ -37,7 +37,7 @@ and a few management commands.
 | Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
 | Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename; each links to its expenses on Activity | `/vendors/` |
 | Accounts | Bank/credit accounts in Everyday, Savings and Investments with totals; closed accounts and ones that only label transfers are hidden (`home/accounts_page.py`); each account's page has one balance, when it last matched the bank, Reconcile (match, or an adjustment for the difference) and its transactions in the shared list with a running balance | `/bank-accounts/`, `/accounts/<id>/`, `/accounts/<id>/reconcile/` |
-| Import | TD chequing / TD Aeroplan Visa CSV import, or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
+| Import | TD chequing / TD Aeroplan Visa CSV import (several files at once), or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
 | Withholdings | Bucket balances derived from transfers and bucket-funded expenses (one function, `home/buckets.py`), bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
 | Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
 | Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate | `/month-forecast/` |
@@ -66,7 +66,7 @@ builds on wrong or missing data. The others save rework but can slip.
 |---|---|---|
 | 1 | ~~FF-10~~, ~~FF-56~~, ~~FF-14~~, ~~FF-13~~, ~~FF-41~~ (done) | **Day 1, Home and Buckets:** ~~FF-64~~, ~~FF-52~~, ~~FF-51~~, ~~FF-44~~, ~~FF-42~~, ~~FF-43~~, ~~FF-46~~ (done) |
 | 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, ~~FF-49~~, ~~FF-62~~ (done) |
-| 3 | ~~FF-39~~, FF-19 (part 1 done) | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
+| 3 | ~~FF-39~~, ~~FF-19~~ (done) | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
 | 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
 
@@ -126,11 +126,6 @@ Why each one comes first:
   move with contributions now (Sunlife and Manulife unchanged Oct to Nov, WS RRSP exactly +$1,000 a month).
   The update form goes in step 2 of FF-53's close, and "update due" on FF-62's accounts page links to it. The result
   replaces the simpler "What changed" card in FF-58.
-- [ ] **FF-19 Import hygiene.** *(Data safety)* ~~`transaction.atomic` around import save, decode CSV up front~~ (done,
-  `f23eeec`); still to do: duplicate match on date + amount + account with a confirm step; multi-file upload. (The CIBC
-  joint parser moved to FF-67.)
-  (FF-38 already added the "Already entered" marking in the review table and stopped identical rows in one file
-  being dropped; the save step's own duplicate check is still exact date + vendor + amount + category.)
 - **FF-20 Month-end checklist step:** merged into FF-53 (UI days).
 - [ ] **FF-21 Real savings figure.** *(Insight)* Dashboard + close show income minus true spending (excluding mortgage
   principal and bucket-funded bills), $ and %, 12-month trend. The current net savings was negative 8 of 11 months.
@@ -341,6 +336,11 @@ and after each item.
   full edit page shows "Use rule (0/50/50)" or "Set by hand" with the dollar amounts (`home/split_form.py`). The tax
   summary, CRA drilldown, export and properties page follow it; a hand-set expense gets its own breakdown line.
   Replaces `rental_business_use_pct` (migration 0049; every Dec 2026 value was 100%, so nothing moved) (`a286037`).
+- 2026-12 **FF-19 (part 2)** The save step's duplicate check is the review's own rule (same account, amount and
+  direction within 3 days, `entered_since_review` in `home/import_matching.py`), so saving the same import twice
+  can't double it. "Import anyway" on an "Already entered" row always saves it, and the same purchase on another
+  account is no longer dropped. Rows left out are listed. The CSV upload takes several files for one account; a row
+  in two files is shown once. (The CIBC joint parser moved to FF-67.) (`1f0efd1`)
 - 2026-12 **FF-19 (part 1)** Imports save all or nothing: if a row fails, nothing from the file is saved and the page
   says so. A CSV's text is read before its rows: UTF-8 (a byte-order mark no longer hides the first row), then
   Windows-1252, so an accented vendor name no longer stops an import partway (`f23eeec`).

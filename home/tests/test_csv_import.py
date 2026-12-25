@@ -134,3 +134,38 @@ class EncodingTests(TestCase):
         rows = self.rows(text.encode("cp1252"))
         self.assertEqual(rows[0]["vendor_name"], "CAF\u00c9 D\u00c9PANNEUR")
         self.assertEqual(len(rows), 2)
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class SeveralFilesTests(TestCase):
+    """Several CSV files of one account are read as one import (FF-19)."""
+
+    def setUp(self):
+        log_in(self.client)
+        self.account = make_account("TD Chequing")
+
+    def upload(self, *texts):
+        files = [SimpleUploadedFile(f"part{n}.csv", t.encode("utf-8"), content_type="text/csv")
+                 for n, t in enumerate(texts, start=1)]
+        return self.client.post("/import-transactions/", {"step": "upload", "csv_file": files,
+                                                         "bank_account": self.account.pk})
+
+    def test_a_row_in_both_files_is_shown_once(self):
+        november = "11/29/2026,SHOP A,10.00,,500.00\n12/01/2026,SHOP B,20.00,,480.00\n"
+        december = "12/01/2026,SHOP B,20.00,,480.00\n12/02/2026,SHOP C,30.00,,450.00\n"
+        response = self.upload(november, december)
+        rows = response.context["formset"].initial
+        self.assertEqual([r["vendor_name"] for r in rows], ["SHOP A", "SHOP B", "SHOP C"])
+        self.assertContains(response, "1 row(s) were in more than one file")
+        self.assertEqual(response.context["uploaded_filename"], "part1.csv, part2.csv")
+
+    def test_a_repeat_inside_one_file_is_kept(self):
+        # Same shop, same amount, same day, but a different running balance: two real purchases.
+        text = "12/01/2026,TIM HORTONS,2.50,,100.00\n12/01/2026,TIM HORTONS,2.50,,97.50\n"
+        rows = self.upload(text, "12/05/2026,OTHER,1.00,,96.50\n").context["formset"].initial
+        self.assertEqual([r["vendor_name"] for r in rows], ["TIM HORTONS", "TIM HORTONS", "OTHER"])
+
+    def test_no_file_chosen(self):
+        response = self.client.post("/import-transactions/", {"step": "upload", "bank_account": self.account.pk})
+        self.assertEqual(response.context["step"], "upload")
+
