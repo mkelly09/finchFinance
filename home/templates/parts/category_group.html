@@ -1,0 +1,12 @@
+{# One group of rows on Categories and limits (FF-63), folded unless group.open. #}
+<section class="ui-card ui-cats-group">
+  <button type="button" class="ui-cats-gh" aria-expanded="{% if group.open %}true{% else %}false{% endif %}" data-cats-fold>
+    <span>{{ group.name }}</span>
+    <small>{{ group.rows|length }} {% if group.rows|length == 1 %}{% if group.rows.0.kind == "bucket" %}bucket{% else %}category{% endif %}{% else %}{% if group.rows.0.kind == "bucket" %}buckets{% else %}categories{% endif %}{% endif %}{% if group.over_count %}, {{ group.over_count }} over the limit{% endif %}
+      <i aria-hidden="true">{% if group.open %}▾{% else %}▸{% endif %}</i></small>
+  </button>
+  <div class="ui-cats-rows"{% if not group.open %} hidden{% endif %}>
+    <div class="ui-cats-r ui-cats-h" aria-hidden="true"><span></span><span>{{ amount_label }}</span><span>{{ second_label }}</span><span></span></div>
+    {% for row in group.rows %}{% include "parts/category_row.html" %}{% endfor %}
+  </div>
+</section>

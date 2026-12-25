@@ -16,7 +16,7 @@ from django.contrib import messages
 from django.db.models import Sum, F, Value, DecimalField, Case, When, Count
 from django import forms
 from django.forms import ModelForm, formset_factory
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST
@@ -33,7 +33,7 @@ from . import account_ledger, accounts_page, add_form, bucket_funding, card_paym
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
-from . import category_rules
+from . import categories_page, category_rules, limits
 from .import_review import missing_category, review_context
 from .import_matching import (
     csv_overlap_key, entered_since_review, mark_already_entered, merge_overlapping, pair_transfers,
@@ -2323,14 +2323,22 @@ def rental_tax_category_detail(request, property_id, cra_category_id):
 class CategoryForm(ModelForm):
     class Meta:
         model = Category
-        fields = ["name", "monthly_limit", "group", "home_property"]
-        labels = {"group": "On Home", "home_property": "Property"}
+        fields = ["name", "monthly_limit", "group", "home_property", "savings_target_per_paycheque"]
+        labels = {"group": "On Home", "home_property": "Property",
+                  "savings_target_per_paycheque": "Savings target per paycheque"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["group"].widget.attrs["class"] = "form-select"
         self.fields["home_property"].widget.attrs["class"] = "form-select"
         self.fields["home_property"].empty_label = "None"
+        self.fields["monthly_limit"].required = False  # empty means no limit (saved as 0)
+
+    def clean_monthly_limit(self):
+        value = self.cleaned_data.get("monthly_limit")
+        if value is not None and value < 0:
+            raise forms.ValidationError("A limit can't be below zero.")
+        return value or Decimal("0.00")
 
     def clean(self):
         data = super().clean()
@@ -2343,7 +2351,14 @@ class CategoryForm(ModelForm):
 class IncomeCategoryForm(ModelForm):
     class Meta:
         model = IncomeCategory
-        fields = ["name", "monthly_target", "taxable_default"]
+        fields = ["name", "monthly_target", "taxable_default", "default_rental_unit"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["monthly_target"].required = False
+
+    def clean_monthly_target(self):
+        return self.cleaned_data.get("monthly_target") or Decimal("0.00")
 
 class WithholdingCategoryForm(ModelForm):
     class Meta:
@@ -2352,6 +2367,13 @@ class WithholdingCategoryForm(ModelForm):
         widgets = {
             "next_due_date": forms.DateInput(attrs={"type": "date"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["target_amount"].required = False
+
+    def clean_target_amount(self):
+        return self.cleaned_data.get("target_amount") or Decimal("0.00")
 
 def _delete_or_explain(request, obj, alternative):
     """Delete obj unless transactions or month-end history still use it; then say why and what to do."""
@@ -2377,119 +2399,93 @@ def _delete_or_explain(request, obj, alternative):
         messages.error(request, f"{obj} can't be deleted because it is still used by {uses}. {alternative}")
 
 
+TAB_OF = {"expense": "spending", "income": "income", "bucket": "buckets"}
+KIND_MODELS = {"expense": Category, "income": IncomeCategory, "bucket": WithholdingCategory}
+KIND_FORMS = {"expense": CategoryForm, "income": IncomeCategoryForm, "bucket": WithholdingCategoryForm}
+KIND_NOUN = {"expense": "category", "income": "income category", "bucket": "bucket"}
+# The amount in each row's box: a category's limit, an income category's or a bucket's monthly target.
+KIND_AMOUNT = {"expense": "monthly_limit", "income": "monthly_target", "bucket": "monthly_target"}
+
+
 def category_list(request):
-    expense_categories = Category.objects.filter(is_archived=False).select_related("home_property").order_by("name")
-    archived_categories = Category.objects.filter(is_archived=True).order_by("name")
-    income_categories = IncomeCategory.objects.filter(is_archived=False).order_by("name")
-    archived_income_categories = IncomeCategory.objects.filter(is_archived=True).order_by("name")
-    withholding_categories = (
-        WithholdingCategory.objects.select_related("account").filter(is_archived=False).order_by("name"))
-    archived_withholding_categories = (
-        WithholdingCategory.objects.select_related("account").filter(is_archived=True).order_by("name"))
+    """Categories and limits (FF-63, home/categories_page.py): Spending, Income and Buckets tabs.
 
+    A limit box saves on its own (category_amount). The ⋯ menu's Rename / Move to a group / Edit open the
+    tab's pop-up, which posts here with action "<kind>_save"; Archive, Unarchive and Delete post here too.
+    """
     if request.method == "POST":
-        action = request.POST.get("action")
+        action = request.POST.get("action", "")
+        kind, _, verb = action.partition("_")
+        kind = "bucket" if kind == "withholding" else kind
+        if kind in KIND_MODELS:
+            back = f"{reverse('category_list')}?tab={TAB_OF[kind]}"
+            model, noun = KIND_MODELS[kind], KIND_NOUN[kind]
+            if verb in ("archive", "unarchive"):
+                obj = get_object_or_404(model, pk=request.POST.get("id"))
+                obj.is_archived = verb == "archive"
+                obj.save(update_fields=["is_archived"])
+                messages.success(request, f"{obj} {'archived' if obj.is_archived else 'is back'}.")
+                return redirect(back)
+            if verb == "delete":
+                _delete_or_explain(request, get_object_or_404(model, pk=request.POST.get("id")),
+                                   "Archive it instead to hide it from menus.")
+                return redirect(back)
+            if verb == "save":
+                item_id = request.POST.get("id") or ""
+                instance = get_object_or_404(model, pk=item_id) if item_id else None
+                form = KIND_FORMS[kind](request.POST, instance=instance)
+                if form.is_valid():
+                    try:
+                        with transaction.atomic():
+                            saved = form.save()
+                    except IntegrityError:
+                        messages.error(request, f"There's already a {noun} with that name.")
+                    else:
+                        categories_page.set_pin(request.user, kind, saved, request.POST.get("pinned") == "on")
+                        messages.success(request, f"{saved} saved.")
+                else:
+                    problems = "; ".join(e for errors in form.errors.values() for e in errors)
+                    messages.error(request, f"The {noun} wasn't saved: {problems}")
+                return redirect(back)
 
-        archive_actions = {
-            "income_archive": (IncomeCategory, True), "income_unarchive": (IncomeCategory, False),
-            "withholding_archive": (WithholdingCategory, True), "withholding_unarchive": (WithholdingCategory, False),
-        }
-        if action in archive_actions:
-            model, archived = archive_actions[action]
-            obj = get_object_or_404(model, pk=request.POST.get("id"))
-            obj.is_archived = archived
-            obj.save(update_fields=["is_archived"])
-            return redirect("category_list")
-
-        if action == "expense_archive":
-            cat = get_object_or_404(Category, pk=request.POST.get("id"))
-            cat.is_archived = True
-            cat.save()
-            return redirect("category_list")
-
-        if action == "expense_unarchive":
-            cat = get_object_or_404(Category, pk=request.POST.get("id"))
-            cat.is_archived = False
-            cat.save()
-            return redirect("category_list")
-
-        if action == "expense_delete":
-            cat = get_object_or_404(Category, pk=request.POST.get("id"))
-            _delete_or_explain(request, cat, "Archive it instead to hide it from menus.")
-            return redirect("category_list")
-
-        if action == "expense_save":
-            category_id = request.POST.get("id") or ""
-            instance = get_object_or_404(Category, pk=category_id) if category_id else None
-            form = CategoryForm(request.POST, instance=instance)
-
-            if form.is_valid():
-                try:
-                    form.save()
-                    return redirect("category_list")
-                except IntegrityError:
-                    messages.error(request, "An expense category with that name already exists.")
-            else:
-                problems = "; ".join(e for errors in form.errors.values() for e in errors)
-                messages.error(request, f"Please correct the expense category form: {problems}")
-
-        if action == "income_delete":
-            inc = get_object_or_404(IncomeCategory, pk=request.POST.get("id"))
-            _delete_or_explain(request, inc, "Archive it instead to hide it from menus.")
-            return redirect("category_list")
-
-        if action == "income_save":
-            income_id = request.POST.get("id") or ""
-            instance = get_object_or_404(IncomeCategory, pk=income_id) if income_id else None
-            form = IncomeCategoryForm(request.POST, instance=instance)
-
-            if form.is_valid():
-                try:
-                    form.save()
-                    return redirect("category_list")
-                except IntegrityError:
-                    messages.error(request, "An income category with that name already exists.")
-            else:
-                messages.error(request, "Please correct the errors in the income category form.")
-
-        if action == "withholding_delete":
-            wh = get_object_or_404(WithholdingCategory, pk=request.POST.get("id"))
-            _delete_or_explain(request, wh, "Archive it instead to hide it from menus.")
-            return redirect("category_list")
-
-        if action == "withholding_save":
-            withholding_id = request.POST.get("id") or ""
-            instance = get_object_or_404(WithholdingCategory, pk=withholding_id) if withholding_id else None
-            form = WithholdingCategoryForm(request.POST, instance=instance)
-
-            if form.is_valid():
-                try:
-                    form.save()
-                    return redirect("category_list")
-                except IntegrityError:
-                    messages.error(request, "A withholding category with that name already exists.")
-            else:
-                messages.error(request, "Please correct the errors in the withholding category form.")
-
-    expense_form = CategoryForm()
-    income_form = IncomeCategoryForm()
-    withholding_form = WithholdingCategoryForm()
-    withholding_accounts = BankAccount.objects.filter(is_withholding_account=True).order_by("name")
-
+    tab = request.GET.get("tab")
     return render(request, "category_list.html", {
-        "expense_categories": expense_categories,
-        "archived_categories": archived_categories,
-        "income_categories": income_categories,
-        "archived_income_categories": archived_income_categories,
-        "withholding_categories": withholding_categories,
-        "archived_withholding_categories": archived_withholding_categories,
-        "expense_form": expense_form,
-        "income_form": income_form,
-        "withholding_form": withholding_form,
-        "withholding_accounts": withholding_accounts,
+        **categories_page.build(request.user),
+        "tab": tab if tab in ("spending", "income", "buckets") else "spending",
         "category_groups": Category.GROUPS,
         "properties": RentalProperty.objects.order_by("name"),
+        "rental_units": RentalUnit.objects.select_related("property").order_by("property__name", "name"),
+        "withholding_accounts": BankAccount.objects.filter(is_withholding_account=True).order_by("name"),
     })
+
+
+@require_http_methods(["POST"])
+def category_amount(request, kind, pk):
+    """Save one row's limit or monthly target from its box (FF-63). Empty means no limit and saves as 0
+    (a bucket's target saves as none). Closed months keep the limits in their own snapshots."""
+    if kind not in KIND_MODELS:
+        raise Http404
+    item = get_object_or_404(KIND_MODELS[kind], pk=pk)
+    value = limits.parse_amount(request.POST.get("value"))
+    if value is None:
+        return JsonResponse({"error": "Type an amount like 400 or $1,250.50, or leave it empty for no limit."},
+                            status=400)
+    field = KIND_AMOUNT[kind]
+    previous = getattr(item, field)
+    if kind == "bucket" and value == 0:
+        value = None
+    setattr(item, field, value)
+    item.save(update_fields=[field])
+    shown = categories_page.box_value(value)
+    word = "limit" if kind == "expense" else "target"
+    said = f"{item}: {shown or 'no ' + word}{' a month' if shown else ''} saved"
+    out = {"box": shown, "message": said, "previous": "" if previous is None else str(previous)}
+    if kind == "expense":
+        average = limits.spending_averages().get(item.pk, Decimal("0.00"))
+        out["over"] = limits.is_over(average, value)
+        out["over_text"] = f"{format_money(average - value, cents=False)} over your limit" if out["over"] else ""
+    return JsonResponse(out)
+
 
 class BankAccountForm(ModelForm):
     class Meta:
