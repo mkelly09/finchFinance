@@ -510,219 +510,40 @@
 
 {{ property_charts_json|json_script:"property-charts-data" }}
 
-<!-- Chart.js -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
-
+{% include "parts/charts.html" %}
 <script>
-  // Asset Allocation Pie Chart
-  const allocationCtx = document.getElementById('allocationChart');
-  if (allocationCtx) {
-    new Chart(allocationCtx, {
-      type: 'doughnut',
-      data: {
-        labels: ['Liquid Assets', 'Investments', 'Real Estate'],
-        datasets: [{
-          data: [
-            {{ liquid_assets|default:0 }},
-            {{ retirement_assets|default:0 }},
-            {{ total_property_value|default:0 }}
-          ],
-          backgroundColor: [
-            '#36a2eb',
-            '#ff6384',
-            '#ffce56'
-          ],
-          borderWidth: 2,
-          borderColor: '#fff'
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: true,
-        plugins: {
-          legend: {
-            display: false
-          }
-        }
-      }
-    });
-  }
-
-  // Net Worth Over Time Chart
-  {% if historical_data %}
-  const netWorthCtx = document.getElementById('netWorthChart');
-  if (netWorthCtx) {
-    new Chart(netWorthCtx, {
-      type: 'line',
-      data: {
-        labels: {{ chart_labels|safe }},
-        datasets: [{
-          label: 'Net Worth',
-          data: {{ chart_net_worth|safe }},
-          borderColor: '#11998e',
-          backgroundColor: 'rgba(17, 153, 142, 0.1)',
-          borderWidth: 3,
-          fill: true,
-          tension: 0.4
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: false
-          }
-        },
-        scales: {
-          y: {
-            beginAtZero: false,
-            ticks: {
-              callback: function(value) {
-                return '$' + value.toLocaleString();
-              }
-            }
-          }
-        }
-      }
-    });
-  }
-
-  // Asset Breakdown Stacked Area Chart
-  const assetBreakdownCtx = document.getElementById('assetBreakdownChart');
-  if (assetBreakdownCtx) {
-    new Chart(assetBreakdownCtx, {
-      type: 'line',
-      data: {
-        labels: {{ chart_labels|safe }},
-        datasets: [
-          {
-            label: 'Liquid Assets',
-            data: {{ chart_liquid|safe }},
-            borderColor: '#2a78d6',
-            backgroundColor: 'rgba(42, 120, 214, 0.45)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.4
-          },
-          {
-            label: 'Investment Assets',
-            data: {{ chart_investment|safe }},
-            borderColor: '#1baf7a',
-            backgroundColor: 'rgba(27, 175, 122, 0.45)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.4
-          },
-          {
-            label: 'Property (Market Value)',
-            data: {{ chart_property|safe }},
-            borderColor: '#eda100',
-            backgroundColor: 'rgba(237, 161, 0, 0.45)',
-            borderWidth: 2,
-            fill: true,
-            tension: 0.4
-          },
-          {
-            label: 'Liabilities',
-            data: {{ chart_liabilities|safe }},
-            borderColor: '#e34948',
-            backgroundColor: 'rgba(227, 73, 72, 0.3)',
-            borderWidth: 2,
-            borderDash: [5, 5],
-            fill: false,
-            tension: 0.4
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: {
-          mode: 'index',
-          intersect: false
-        },
-        plugins: {
-          legend: {
-            position: 'top'
-          }
-        },
-        scales: {
-          y: {
-            stacked: false,
-            beginAtZero: true,
-            ticks: {
-              callback: function(value) {
-                return '$' + value.toLocaleString();
-              }
-            }
-          }
-        }
-      }
-    });
-  }
-  {% endif %}
-
-  // Per-Property Progress Charts
   (function () {
-    const dataEl = document.getElementById('property-charts-data');
-    if (!dataEl) return;
-    let propertyCharts = [];
-    try { propertyCharts = JSON.parse(dataEl.textContent) || []; } catch (e) { return; }
-
-    const money = function (value) { return '$' + Number(value).toLocaleString(); };
-
-    function lineChart(id, labels, series) {
-      const ctx = document.getElementById(id);
-      if (!ctx) return;
-      new Chart(ctx, {
-        type: 'line',
-        data: {
-          labels: labels,
-          datasets: series.map(function (s) {
-            return {
-              label: s.label,
-              data: s.data,
-              borderColor: s.color,
-              backgroundColor: s.color,
-              borderWidth: 2,
-              spanGaps: true,
-              tension: 0.3
-            };
-          })
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          interaction: { mode: 'index', intersect: false },
-          plugins: {
-            legend: { position: 'top' },
-            tooltip: {
-              callbacks: {
-                label: function (c) {
-                  return c.dataset.label + ': ' + (c.parsed.y == null ? 'n/a' : money(c.parsed.y));
-                }
-              }
-            }
-          },
-          scales: {
-            y: {
-              beginAtZero: false,
-              ticks: { callback: function (v) { return money(v); } }
-            }
-          }
-        }
-      });
-    }
-
+    var C = FinchCharts.color;
+    FinchCharts.share('allocationChart', {
+      label: 'Assets: cash, investments and homes',
+      labels: ['Liquid Assets', 'Investments', 'Real Estate'],
+      values: [{{ liquid_assets|default:0 }}, {{ retirement_assets|default:0 }}, {{ total_property_value|default:0 }}],
+      colors: [C.cash, C.investments, C.homes]
+    });
+    {% if historical_data %}
+    var labels = {{ chart_labels|safe }};
+    FinchCharts.line('netWorthChart', {
+      label: 'Net worth by month', labels: labels,
+      series: [{ name: 'Net Worth', color: C.total, data: {{ chart_net_worth|safe }} }]
+    });
+    FinchCharts.line('assetBreakdownChart', {
+      label: 'Assets and liabilities by month', labels: labels, zero: true,
+      series: [
+        { name: 'Liquid Assets', color: C.cash, data: {{ chart_liquid|safe }} },
+        { name: 'Investment Assets', color: C.investments, data: {{ chart_investment|safe }} },
+        { name: 'Property (Market Value)', color: C.homes, data: {{ chart_property|safe }} },
+        { name: 'Liabilities', color: C.debt, data: {{ chart_liabilities|safe }} }
+      ]
+    });
+    {% endif %}
+    var dataEl = document.getElementById('property-charts-data');
+    var propertyCharts = dataEl ? JSON.parse(dataEl.textContent) || [] : [];
     propertyCharts.forEach(function (pc, i) {
       // Equity gets its own scale: next to a mortgage of $400k+ its growth looks flat.
-      lineChart('equityChart' + (i + 1), pc.labels, [
-        { label: 'Equity', data: pc.equity, color: '#1baf7a' }
-      ]);
-      lineChart('propertyChart' + (i + 1), pc.labels, [
-        { label: 'Mortgage Balance', data: pc.mortgage, color: '#2a78d6' }
-      ]);
+      FinchCharts.line('equityChart' + (i + 1), { small: true, label: 'Equity by month', labels: pc.labels,
+        series: [{ name: 'Equity', color: C.homes, data: pc.equity }] });
+      FinchCharts.line('propertyChart' + (i + 1), { small: true, label: 'Mortgage balance by month', labels: pc.labels,
+        series: [{ name: 'Mortgage Balance', color: C.debt, data: pc.mortgage }] });
     });
   })();
 </script>

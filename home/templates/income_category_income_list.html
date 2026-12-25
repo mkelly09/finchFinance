@@ -111,7 +111,7 @@
         </div>
       </div>
     </div>
-      <canvas id="incomeTrendChart" height="90"></canvas>
+      <div class="ui-chart"><canvas id="incomeTrendChart"></canvas></div>
   </div>
 
   <!-- Buttons directly under chart -->
@@ -120,37 +120,12 @@
     <a class="btn btn-outline-secondary finch-btn ms-2" href="{% url 'dashboard' %}">← Back to Dashboard</a>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  {% include "parts/charts.html" %}
   <script>
     document.addEventListener("DOMContentLoaded", () => {
-      const labels = JSON.parse(document.getElementById("trend-labels").textContent);
-      const values = JSON.parse(document.getElementById("trend-values").textContent);
-
-      const ctx = document.getElementById("incomeTrendChart").getContext("2d");
-
-      new Chart(ctx, {
-        type: "line",
-        data: {
-          labels: labels,
-          datasets: [{
-            label: "Monthly total",
-            data: values,
-            tension: 0,          // <-- straight lines
-            pointRadius: 3
-          }]
-        },
-        options: {
-          responsive: true,
-          plugins: {
-            legend: { display: true },
-            tooltip: { mode: "index", intersect: false }
-          },
-          interaction: { mode: "index", intersect: false },
-          scales: {
-            y: { beginAtZero: true }
-          }
-        }
-      });
+      const read = (id) => JSON.parse(document.getElementById(id).textContent);
+      FinchCharts.line("incomeTrendChart", { label: "Received by month", labels: read("trend-labels"), zero: true,
+        series: [{ name: "Monthly total", color: FinchCharts.color.total, data: read("trend-values") }] });
     });
   </script>
 

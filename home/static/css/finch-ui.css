@@ -1593,3 +1593,10 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
     body:has(.ui-tabbar) { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
     body:has(.ui-tabbar) .ui-toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }  /* above the bar */
 }
+
+/* ----- Graphs (FF-57): a box with a set height; js/finch-charts.js draws into it. ----- */
+.ui-chart { position: relative; height: 260px; }
+.ui-chart-small { height: 200px; }
+.ui-chart canvas:focus-visible, .chart-container canvas:focus-visible, .allocation-pie canvas:focus-visible {
+    outline: 2px solid var(--ui-go); outline-offset: 4px; border-radius: 4px;
+}

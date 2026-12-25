@@ -190,10 +190,9 @@
 
               {% if panel.chart_labels %}
                 <h6 class="mb-2">Balance timeline ({{ selected_month|slice:":4" }})</h6>
-                <div class="mb-3">
+                <div class="mb-3 ui-chart ui-chart-small">
                   <canvas
                     id="mortgageBalanceChart-{{ m.id }}"
-                    height="70"
                     data-labels="{{ panel.chart_labels|join:',' }}"
                     data-balances="{{ panel.chart_balances|join:',' }}">
                   </canvas>
@@ -326,10 +325,9 @@
                 <p class="text-muted small mb-1">
                   Principal and interest paid per calendar year across all recorded transactions.
                 </p>
-                <div class="mb-2">
+                <div class="mb-2 ui-chart ui-chart-small">
                   <canvas
                     id="mortgageHistoryChart-{{ m.id }}"
-                    height="80"
                     data-years="{{ panel.history_years|join:',' }}"
                     data-principal="{{ panel.history_principal|join:',' }}"
                     data-interest="{{ panel.history_interest|join:',' }}">
@@ -442,7 +440,7 @@
         </div>
       </div>
     </div>
-      <canvas id="rentalTrendChart" height="90"></canvas>
+      <div class="ui-chart"><canvas id="rentalTrendChart"></canvas></div>
   </div>
 
   <!-- Edit value modal -->
@@ -486,115 +484,39 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  {% include "parts/charts.html" %}
   <script>
     document.addEventListener("DOMContentLoaded", () => {
-      // Cashflow chart
-      const labelsCF = JSON.parse(document.getElementById("rp-trend-labels").textContent);
-      const income = JSON.parse(document.getElementById("rp-trend-income").textContent);
-      const expenses = JSON.parse(document.getElementById("rp-trend-expenses").textContent);
-      const net = JSON.parse(document.getElementById("rp-trend-net").textContent);
-
-      const ctxCF = document.getElementById("rentalTrendChart").getContext("2d");
-      new Chart(ctxCF, {
-        type: "line",
-        data: {
-          labels: labelsCF,
-          datasets: [
-            { label: "Rental Income", data: income, tension: 0, pointRadius: 3 },
-            { label: "Rental Expenses", data: expenses, tension: 0, pointRadius: 3 },
-            { label: "Net", data: net, tension: 0, pointRadius: 3 },
-          ]
-        },
-        options: {
-          responsive: true,
-          plugins: {
-            legend: { display: true },
-            tooltip: { mode: "index", intersect: false }
-          },
-          interaction: { mode: "index", intersect: false },
-          scales: {
-            y: { beginAtZero: false }
-          }
-        }
+      const C = FinchCharts.color;
+      const read = (id) => JSON.parse(document.getElementById(id).textContent);
+      FinchCharts.line("rentalTrendChart", {
+        label: "Rental income, expenses and net by month", labels: read("rp-trend-labels"),
+        series: [
+          { name: "Rental Income", color: C.moneyIn, data: read("rp-trend-income") },
+          { name: "Rental Expenses", color: C.moneyOut, data: read("rp-trend-expenses") },
+          { name: "Net", color: C.total, data: read("rp-trend-net") },
+        ],
       });
 
       // Mortgage balance charts
       document.querySelectorAll("canvas[id^='mortgageBalanceChart-']").forEach((canvas) => {
-        const labelsStr = canvas.getAttribute("data-labels") || "";
-        const balancesStr = canvas.getAttribute("data-balances") || "";
-        if (!labelsStr || !balancesStr) return;
-
-        const labels = labelsStr.split(",");
-        const balances = balancesStr.split(",").map(parseFloat);
-
-        const ctx = canvas.getContext("2d");
-        new Chart(ctx, {
-          type: "line",
-          data: {
-            labels: labels,
-            datasets: [
-              {
-                label: "Balance",
-                data: balances,
-                tension: 0,
-                pointRadius: 2,
-              },
-            ],
-          },
-          options: {
-            responsive: true,
-            plugins: {
-              legend: { display: false },
-              tooltip: { mode: "index", intersect: false },
-            },
-            interaction: { mode: "index", intersect: false },
-            scales: {
-              y: { beginAtZero: false },
-            },
-          },
-        });
+        const labels = canvas.dataset.labels || "", balances = canvas.dataset.balances || "";
+        if (!labels || !balances) return;
+        FinchCharts.line(canvas, { small: true, label: "Mortgage balance", labels: labels.split(","),
+          series: [{ name: "Balance", color: C.debt, data: balances.split(",").map(parseFloat) }] });
       });
 
-      // Mortgage history charts (principal vs interest by year)
+      // Mortgage history charts (principal and interest by year)
       document.querySelectorAll("canvas[id^='mortgageHistoryChart-']").forEach((canvas) => {
-        const yearsStr = canvas.getAttribute("data-years") || "";
-        const principalStr = canvas.getAttribute("data-principal") || "";
-        const interestStr = canvas.getAttribute("data-interest") || "";
-        if (!yearsStr || !principalStr) return;
-
-        const labels = yearsStr.split(",");
-        const principal = principalStr.split(",").map(parseFloat);
-        const interest = interestStr ? interestStr.split(",").map(parseFloat) : [];
-
-        const ctx = canvas.getContext("2d");
-        new Chart(ctx, {
-          type: "bar",
-          data: {
-            labels: labels,
-            datasets: [
-              {
-                label: "Principal",
-                data: principal,
-              },
-              {
-                label: "Interest",
-                data: interest,
-              },
-            ],
-          },
-          options: {
-            responsive: true,
-            plugins: {
-              legend: { display: true },
-              tooltip: { mode: "index", intersect: false },
-            },
-            interaction: { mode: "index", intersect: false },
-            scales: {
-              y: { beginAtZero: true },
-            },
-          },
-        });
+        const years = canvas.dataset.years || "", principal = canvas.dataset.principal || "";
+        const interest = canvas.dataset.interest || "";
+        if (!years || !principal) return;
+        FinchCharts.stackedBar(canvas, { label: "Principal and interest paid by year", labels: years.split(","),
+          total: "Paid",
+          series: [
+            { name: "Principal", color: C.homes, data: principal.split(",").map(parseFloat) },
+            { name: "Interest", color: C.debt, data: interest ? interest.split(",").map(parseFloat) : [] },
+          ] });
       });
 
       // Prepayment impact simulator
