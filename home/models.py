@@ -1467,6 +1467,8 @@ class MonthEndClose(models.Model):
         help_text="Path to backup file created during close"
     )
     notes = models.TextField(blank=True)
+    # FF-53: what the close's Check step still found when the month was closed ([{key, title, detail}])
+    open_checks = models.JSONField(default=list, blank=True)
 
     # Financial summary at time of close
     total_income = models.DecimalField(max_digits=12, decimal_places=2)

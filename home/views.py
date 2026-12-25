@@ -33,7 +33,7 @@ from . import account_ledger, accounts_page, add_form, bucket_funding, card_paym
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
-from . import categories_page, category_rules, limits
+from . import categories_page, category_rules, limits, month_check
 from .import_review import missing_category, review_context
 from .import_matching import (
     csv_overlap_key, entered_since_review, mark_already_entered, merge_overlapping, pair_transfers,
@@ -4636,7 +4636,7 @@ def create_comprehensive_backup(month_str, description="Month-end close"):
         backup_info['zip_size'] = os.path.getsize(zip_path)
         backup_info['zip_path'] = zip_path
 
-        print(f"[BACKUP] ✅ Backup complete: {backup_info['zip_size']/1024/1024:.1f} MB")
+        print(f"[BACKUP] OK: backup complete: {backup_info['zip_size']/1024/1024:.1f} MB")
         print(f"[BACKUP] Location: {zip_path}")
 
         return zip_filename, backup_info
@@ -4870,12 +4870,11 @@ def month_end_reopen(request):
 
 def month_end_wizard(request):
     """
-    Multi-step wizard for closing a month:
-    Step 1: Select month
-    Step 2: Review financial summary
-    Step 3: Review account snapshots
-    Step 4: Review/edit net worth
-    Step 5: Confirm and execute
+    Closing a month (FF-53): pick the month, then three steps.
+      check   what needs a look first (home/month_check.py); never blocks
+      totals  the month's totals, account balances and net worth on one page; investment balances are typed in here
+      lock    confirm, then the close itself (backup, snapshots, lock), which saves what was still open
+    Old links (step=2..5) still work: 2 to 4 open totals, 5 is lock.
     """
     import os
     import json
@@ -4909,8 +4908,9 @@ def month_end_wizard(request):
             })
         return property_value, property_mortgage, rows
 
-    step = request.GET.get('step', '1')
     month_str = request.GET.get('month', '')
+    step = request.GET.get('step') or ('check' if month_str else '1')
+    step = {'2': 'totals', '3': 'totals', '4': 'totals', '5': 'lock'}.get(step, step)
 
     # Step 1: Select Month
     if step == '1':
@@ -4936,6 +4936,7 @@ def month_end_wizard(request):
                     'display': d.strftime('%B %Y'),
                     'is_closed': is_closed,
                     'reopened': close if close and not close.is_locked else None,
+                    'open_checks': close.open_checks if close and close.is_locked else [],  # FF-53
                     'can_close': month_first < date.today() and not is_closed
                 }
 
@@ -4977,9 +4978,8 @@ def month_end_wizard(request):
     net_savings = totals.net_savings
     transaction_count = totals.transaction_count
 
-    # Step 2: Review Enhanced Financial Summary
-    # (A surplus is reported for information only — the wizard does not move money.)
-    if step == '2':
+    # The month's summary (a surplus is reported for information only: the close does not move money)
+    def _summary():
         # Income breakdown by category (exclude Business Reimbursement)
         income_breakdown = []
         business_reimbursement_total = Decimal('0.00')
@@ -5182,10 +5182,10 @@ def month_end_wizard(request):
             'planned_under_spend': planned_under_spend,
             'deficit_amount': deficit_amount,
         }
-        return render(request, 'month_end_wizard.html', context)
+        return context
 
-    # Step 3: Review Account Snapshots
-    elif step == '3':
+    # Account balances on the month's last day
+    def _balances():
         # Get previous month's close for comparison
         prev_close = MonthEndClose.objects.filter(
             month__lt=month_first_day
@@ -5248,10 +5248,10 @@ def month_end_wizard(request):
             'retirement_increase': retirement_increase,
             'prev_close_month': prev_close.month_display if prev_close else None,
         }
-        return render(request, 'month_end_wizard.html', context)
+        return context
 
-    # Step 4: Review/Edit Net Worth
-    elif step == '4':
+    # Net worth on the month's last day
+    def _net_worth():
         # Calculate net worth components as of the month's last day (FF-37, home/net_worth.py)
         totals = net_worth.Totals(month_last_day)
         liquid_assets = totals.liquid
@@ -5281,10 +5281,34 @@ def month_end_wizard(request):
             'liabilities': total_liabilities,
             'total_net_worth': total_net_worth,
         }
-        return render(request, 'month_end_wizard.html', context)
+        return context
 
     # Step 5: Confirm and Execute
-    elif step == '5' and request.method == 'POST':
+    # Step 1: what needs a look (FF-53)
+    if step == 'check':
+        found, fine = month_check.run(month_first_day)
+        return render(request, 'month_end_wizard.html', {
+            'step': 'check', 'month': month_str, 'month_display': month_display, 'found': found, 'fine': fine,
+            'reopened': existing_close,
+        })
+
+    # Step 2: totals and balances; investment balances are typed in here
+    if step == 'totals':
+        investments = _investment_rows(month_last_day)
+        if request.method == 'POST':
+            changed = _save_investment_balances(request, investments, month_last_day)
+            if changed is None:
+                messages.error(request, 'Type each balance as an amount, like 25,400.50.')
+            else:
+                messages.success(request, f"Saved {changed} investment balance{'s' if changed != 1 else ''} "
+                                          f"for {format_day(month_last_day)}.")
+            return redirect(f"{reverse('month_end_wizard')}?step=totals&month={month_str}#investments")
+        context = {**_summary(), **_balances(), **_net_worth()}
+        context.update(step='totals', investments=investments, month_last_day=month_last_day)
+        return render(request, 'month_end_wizard.html', context)
+
+    # Step 3: lock
+    if step == 'lock' and request.method == 'POST':
         print(f"\n{'='*60}")
         print(f"[MONTH-END] Starting month-end close for {month_str}")
         print(f"{'='*60}\n")
@@ -5387,6 +5411,8 @@ def month_end_wizard(request):
                     withholding_target_total=total_withholding_target,
                     withholding_actual_total=total_withholding_actual,
                     excess_saved=excess_saved,
+                    # FF-53: what the Check step still finds; closing never waits for it
+                    open_checks=[item.as_saved() for item in month_check.run(month_first_day)[0]],
                 )
 
                 # Account snapshots
@@ -5494,7 +5520,7 @@ def month_end_wizard(request):
             component_count = len(backup_info['components'])
 
             print(f"\n{'='*60}")
-            print(f"[MONTH-END] ✅ Month-end close completed successfully!")
+            print(f"[MONTH-END] OK: month-end close completed")  # plain text: a Windows console can't print emoji
             print(f"[MONTH-END] Total time: see timestamps above")
             print(f"{'='*60}\n")
 
@@ -5509,10 +5535,11 @@ def month_end_wizard(request):
             messages.error(request, f'Error closing month: {str(e)}')
             return redirect('month_end_wizard')
 
-    # Step 5 GET: Show confirmation
-    elif step == '5':
+    # Step 3: confirm
+    if step == 'lock':
         context = {
-            'step': 5,
+            'step': 'lock',
+            'open_items': month_check.run(month_first_day)[0],
             'month': month_str,
             'month_display': month_display,
             'total_income': totals.income,
@@ -5523,8 +5550,63 @@ def month_end_wizard(request):
         }
         return render(request, 'month_end_wizard.html', context)
 
-    # Default: redirect to step 1
     return redirect('month_end_wizard')
+
+
+def _investment_rows(month_last_day):
+    """Investment accounts on the close's Totals step (FF-53), where their month-end balances are typed in.
+
+    An account that follows its transactions gets an adjustment for the difference on the month's last day (the
+    market's change, as Reconcile does), and that counts as matching the bank then. One typed in by hand gets the new
+    balance, unless it was already updated after the month ended (that would go backwards)."""
+    rows = []
+    for account in BankAccount.objects.filter(is_active=True, labels_only=False).order_by('name'):
+        if net_worth.kind(account) != net_worth.INVESTMENT:
+            continue
+        tracked = account_ledger.is_tracked(account)
+        checked = account.last_matched_on if tracked else account.last_updated
+        rows.append({
+            'account': account,
+            'tracked': tracked,
+            'balance': net_worth.balance_on(account, month_last_day),
+            'checked': checked,
+            'up_to_date': month_check.investment_up_to_date(account, month_last_day),
+            'editable': tracked or checked is None or checked <= month_last_day,
+        })
+    return rows
+
+
+def _save_investment_balances(request, rows, month_last_day):
+    """Save the month-end balances typed in. How many were saved, or None if one isn't an amount (nothing saved)."""
+    typed = []
+    for row in rows:
+        if not row['editable']:
+            continue
+        text = (request.POST.get(f"balance_{row['account'].pk}") or '').strip()
+        if not text:
+            continue
+        value = limits.parse_amount(text)
+        if value is None:
+            return None
+        typed.append((row, value))
+    with transaction.atomic():
+        for row, value in typed:
+            account = row['account']
+            if row['tracked']:
+                difference = value - row['balance']
+                if difference:
+                    BalanceAdjustment.objects.create(
+                        bank_account=account, date=month_last_day, amount=difference,
+                        reason='Month-end balance', notes='Typed in at the month-end close (market change).',
+                        created_by=request.user.username if request.user.is_authenticated else 'System')
+                if not account.last_matched_on or account.last_matched_on <= month_last_day:
+                    BankAccount.objects.filter(pk=account.pk).update(
+                        last_matched_on=month_last_day, last_matched_balance=value)
+            else:
+                account.current_balance = value
+                account.last_updated = month_last_day
+                account.save(update_fields=['current_balance', 'last_updated'])
+    return len(typed)
 
 
 def net_worth_tracker(request):
