@@ -1371,3 +1371,60 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
 .ui .ui-split .ui-split-pct input { flex: 1; min-width: 0; }
 .ui-split [data-split-left]:empty { display: none; }
 .ui-split [data-split-left] { color: var(--ui-warn); }
+
+/* ----- Import review (FF-48): Needs you, Sorted for you, Already entered ----- */
+.ui-imp { max-width: 900px; display: grid; gap: 14px; padding-bottom: 48px; }
+.ui-imp form { display: grid; gap: 14px; }
+.ui-imp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ui-imp-head .ui-page-title { margin: 0; }
+.ui-imp-head small { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.ui-imp-go { min-height: 46px; padding: 0 20px; font-size: 16px; }
+.ui-imp-card { padding: 16px 20px; }
+.ui-imp-card .ui-section-title { margin: 0 0 6px; }
+.ui-imp-item { border-top: 1px solid var(--ui-line); padding: 8px 0; }
+.ui-imp-item.is-missing { box-shadow: inset 4px 0 0 var(--ui-warn); padding-left: 12px; }
+.ui-imp-top { display: grid; grid-template-columns: 230px 1fr auto; gap: 14px; align-items: center; }
+.ui-imp-name { border: 0; background: none; padding: 4px 0; min-height: 44px; text-align: left; font: inherit;
+    color: inherit; cursor: pointer; }
+.ui-imp-name b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.ui-imp-name small { display: block; color: var(--ui-soft); font-size: 13px; }
+.ui-imp-name:hover b { text-decoration: underline; }
+.ui-imp-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.ui-imp-chips [hidden] { display: none; }
+.ui-imp-amt { font-weight: 600; text-align: right; }
+.ui-imp-notes { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; color: var(--ui-soft); font-size: 13px;
+    padding: 0 0 4px; }
+.ui-imp .badge { font: 600 12px var(--ui-font); border-radius: 20px; padding: 3px 9px; color: var(--ui-ink) !important;
+    background: var(--ui-go-soft) !important; }
+.ui-imp .badge.bg-warning { background: #f6e7c8 !important; color: var(--ui-warn) !important; }
+.ui-imp-check, .ui-imp-splitnote.ui-warn { color: var(--ui-warn); font-weight: 600; }
+.ui-imp-splitnote { font-size: 13px; color: var(--ui-soft); padding-bottom: 4px; }
+.ui-imp-acct { font-weight: 600; color: var(--ui-ink); }
+.ui-imp-edit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; background: var(--ui-page);
+    border-radius: 10px; padding: 14px; margin: 8px 0; }
+.ui-imp-edit[hidden] { display: none; }
+.ui-imp-edit .ui-pop-field select, .ui-imp-edit .ui-pop-field input { width: 100%; margin-top: 2px; }
+.ui-imp-edit .ui-pop-error { grid-column: 1 / -1; }
+.ui-imp-check-box { display: flex; align-items: center; gap: 8px; font-size: 14px; min-height: 44px; align-self: end; }
+.ui-imp-check-box[hidden] { display: none; }
+.ui-imp-check-box input { width: 22px; height: 22px; accent-color: var(--ui-go); }
+.ui-imp-acts { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; }
+.ui-imp-acts [hidden] { display: none; }
+.ui-imp-fold { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ui-imp-skipped { padding-top: 6px; padding-bottom: 6px; }
+.ui-imp-skipped .ui-imp-list { padding-bottom: 8px; }
+.ui-imp-skipped .ui-imp-item { opacity: .85; }
+.ui-imp-show { border: 0; background: none; color: var(--ui-go); text-decoration: underline; min-height: 44px;
+    font: inherit; cursor: pointer; }
+.ui-imp-item.is-skipped [data-imp-pick], .ui-imp-item.is-skipped [data-imp-other],
+.ui-imp-item.is-skipped [data-imp-chosen] { display: none; }
+[data-imp-group=sorted] [data-imp-other] { display: none; }   /* a sorted row shows its pick; click it to change */
+.ui-imp-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ui-imp-problem p { margin: 0; }
+@media (max-width: 600px) {
+    .ui-imp-top { grid-template-columns: 1fr auto; }
+    .ui-imp-chips { grid-column: 1 / -1; grid-row: 2; }
+    .ui-imp-edit { grid-template-columns: 1fr 1fr; }
+    .ui-imp-go { width: 100%; }
+    .ui-imp-foot .ui-btn { flex: 1 1 100%; }
+}

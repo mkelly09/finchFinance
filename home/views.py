@@ -33,6 +33,7 @@ from . import account_ledger, accounts_page, add_form, bucket_funding, card_paym
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
+from .import_review import missing_category, review_context
 from .import_matching import (
     csv_overlap_key, entered_since_review, mark_already_entered, merge_overlapping, pair_transfers,
 )
@@ -229,17 +230,6 @@ def get_foxview_shared_unit_id():
         or qs.filter(name__icontains="common").order_by("name").first()
     )
     return unit.id if unit else None
-
-def build_income_rental_unit_map():
-    """
-    Used by import review UI to display inferred rental unit for an IncomeCategory.
-    Returns: { "<income_category_id>": "Property — Unit" }
-    """
-    m = {}
-    for ic in IncomeCategory.objects.select_related("default_rental_unit__property").all():
-        if ic.default_rental_unit_id:
-            m[str(ic.id)] = f"{ic.default_rental_unit.property.name} — {ic.default_rental_unit.name}"
-    return m
 
 def dashboard(request):
     today = date.today()
@@ -3409,16 +3399,22 @@ def screenshot_accounts():
     return BankAccount.objects.filter(is_active=True).order_by("institution", "name")
 
 
-def _render_import_review(request, initial_rows, bank_account, filename, multi_account=False, account_names=None):
+def _review_page(request, formset, bank_account, filename, multi_account=False, account_names=None):
+    """The review step in three cards: Needs you, Sorted for you, Already entered (FF-48, home/import_review.py)."""
     return render(request, "import_transactions.html", {
         "step": "review",
-        "formset": TransactionImportFormSet(initial=initial_rows),
+        "formset": formset,
         "selected_bank_account": bank_account,
         "account_names": account_names,
         "uploaded_filename": filename,
         "multi_account": multi_account,
-        "income_rental_unit_map": build_income_rental_unit_map(),
+        **review_context(formset),
     })
+
+
+def _render_import_review(request, initial_rows, bank_account, filename, multi_account=False, account_names=None):
+    return _review_page(request, TransactionImportFormSet(initial=initial_rows), bank_account, filename,
+                        multi_account=multi_account, account_names=account_names)
 
 
 def _announce_already_entered(request, rows):
@@ -3426,8 +3422,8 @@ def _announce_already_entered(request, rows):
     if marked:
         messages.info(
             request,
-            f"{marked} row(s) look already entered and are greyed out. "
-            f"Click \"Import anyway\" on a row if it really is new."
+            f"{marked} row(s) look already entered, so they're folded away at the bottom. "
+            f"Click \"Import anyway\" on one if it really is new."
         )
 
 
@@ -3753,19 +3749,15 @@ def import_transactions(request):
         multi_account = request.POST.get("multi_account") == "1"
 
         if not formset.is_valid():
-            messages.error(request, "There were errors in the form. Please correct them.")
-            income_rental_unit_map = build_income_rental_unit_map()
-
-
-            return render(request, "import_transactions.html", {
-                "step": "review",
-                "formset": formset,
-                "selected_bank_account": bank_account,
-                "multi_account": multi_account,
-                "account_names": "several accounts (see the Account column)" if multi_account else None,
-                "uploaded_filename": uploaded_filename,
-                "income_rental_unit_map": income_rental_unit_map,  # ✅ add this
-            })
+            missing = missing_category(formset)
+            if missing:
+                listed = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+                messages.error(request, f"Nothing was imported: {len(missing)} row(s) still need a category "
+                                        f"({listed}). They're under Needs you.")
+            else:
+                messages.error(request, "Nothing was imported: fix the rows marked under Needs you.")
+            return _review_page(request, formset, bank_account, uploaded_filename, multi_account=multi_account,
+                                account_names="several accounts (each row shows its account)" if multi_account else None)
 
         created_expenses = 0
         created_incomes = 0
