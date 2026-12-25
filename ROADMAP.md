@@ -31,18 +31,19 @@ and a few management commands.
 
 | Area | What exists | Main views/URLs |
 |---|---|---|
-| Budget dashboard | Category targets vs spending, progress bars, withholding bucket balances, monthly health card | `/` (`category_progress`) |
+| Home | Category targets vs spending, progress bars, withholding bucket balances, monthly health card | `/` (`category_progress`) |
 | Activity | One list of expenses, income and transfers with search, filters (including by vendor), sorting, CSV and saved views; a one-line add form behind Add (`home/add_form.py`); receipt uploads; highlighted new row | `/activity/` (`dashboard`), `home/transaction_list.py`, `/activity/csv/` |
 | Edit pop-up | One pop-up edits or deletes any expense, income, transfer (with split) or balance adjustment from any list | `/edit/<kind>/<id>/` (`home/edit_popup.py`) |
-| Categories | Expense, income and withholding categories; archiving; pinned income/withholding categories on profile | `/categories/` |
+| Categories and limits | Spending, Income and Buckets tabs; each limit saves in place beside the 3-month average (`home/limits.py`); rename, group, archive, pin in a pop-up; links to Profile and Vendors | `/categories/` (`home/categories_page.py`) |
 | Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename; each links to its expenses on Activity | `/vendors/` |
 | Accounts | Bank/credit accounts in Everyday, Savings and Investments with totals; closed accounts and ones that only label transfers are hidden (`home/accounts_page.py`); each account's page has one balance, when it last matched the bank, Reconcile (match, or an adjustment for the difference) and its transactions in the shared list with a running balance | `/bank-accounts/`, `/accounts/<id>/`, `/accounts/<id>/reconcile/` |
-| Import | TD chequing / TD Aeroplan Visa CSV import (several files at once), or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); vendor-to-category rules, transfer detection, review table with Pending / Already entered badges, import batches, unassigned-transaction cleanup | `/import-transactions/`, `/unassigned-transactions/` |
+| Import | TD chequing / TD Aeroplan Visa CSV import (several files at once), or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); category rules learned from your picks (`CategoryRule`, `home/category_rules.py`), transfer detection, review sorted into Needs you / Sorted for you / Already entered, import batches; the old unassigned-transaction cleanup is off the menu | `/import-transactions/`, `/unassigned-transactions/` |
 | Withholdings | Bucket balances derived from transfers and bucket-funded expenses (one function, `home/buckets.py`), bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
-| Month-end close | 5-step wizard (select month, review summary, account snapshots, net worth, confirm); closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
-| Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate | `/month-forecast/` |
+| Month-end close | Pick a month, then 1. Check (what needs a look, `home/month_check.py`), 2. Totals and balances (investment balances typed in here), 3. Lock; what was open is saved on the month; closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
+| Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate; off the menu, replaced by FF-18 | `/month-forecast/` |
 | Net worth | Live net worth, history from close snapshots, 1M/3M/6M/YTD/1Y trend tiles, per-property mortgage paydown and equity charts | `/net-worth/` |
 | Rental properties | Properties, units, mortgages (amortization, historical balance by year), CRA expense categories, three-way allocation rules (business / personal / rental), or a split set by hand on one expense, tax summary, CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
+| Menu | Home, Activity, Buckets, More and Add: a top bar on desktop, a bar at the bottom on a phone (`home/context_processors.py`) | `/more/` |
 | Auth & profile | Login required everywhere, passkeys, user profile | `/profile/`, `/webauthn/...` |
 | Mobile | Responsive tables, PWA install, camera capture for receipts | |
 | Backups | Month-end zips (`BACKUP_DIR`); encrypted off-server copy to Cloudflare R2 every two weeks, last 26 kept, status on Profile and a warning banner (`BACKUPS.md`) | `manage.py backup_offsite`, `restore_offsite` |
@@ -66,7 +67,7 @@ builds on wrong or missing data. The others save rework but can slip.
 |---|---|---|
 | 1 | ~~FF-10~~, ~~FF-56~~, ~~FF-14~~, ~~FF-13~~, ~~FF-41~~ (done) | **Day 1, Home and Buckets:** ~~FF-64~~, ~~FF-52~~, ~~FF-51~~, ~~FF-44~~, ~~FF-42~~, ~~FF-43~~, ~~FF-46~~ (done) |
 | 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, ~~FF-49~~, ~~FF-62~~ (done) |
-| 3 | ~~FF-39~~, ~~FF-19~~ (done) | **Day 3, Import, settings, close and menu:** FF-48, FF-16, FF-63, FF-53, FF-47 |
+| 3 | ~~FF-39~~, ~~FF-19~~ (done) | **Day 3, Import, settings, close and menu:** ~~FF-48~~, ~~FF-16~~, ~~FF-63~~, ~~FF-53~~, ~~FF-47~~ (done) |
 | 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
 
@@ -96,9 +97,6 @@ Why each one comes first:
 
 ### Next: correct numbers, less typing
 
-- [ ] **FF-16 Learn category rules from edits.** *(Feature)* When a category is changed during import review, save a
-  vendor→category rule; replace the hardcoded `EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES` and rent bands with
-  that table (Notion). Builds on FF-15. Do it straight after FF-48, on the new import page.
 - **FF-17 One-click bucket funding:** merged into FF-44 (UI days).
 - [ ] **FF-18 Month-end cash plan (replaces Forecast).** *(Feature)* The Forecast tab goes unused; Mike runs this
   spreadsheet instead (screenshots shared 2026-12-20). Rebuild it in the app, one page per month, saved:
@@ -150,56 +148,6 @@ and after each item.
 - **FF-45 Show the amount on the phone:** merged into FF-50 (Activity) and FF-55 (account pages).
 
 **Day 3: Import, settings, close and menu**
-
-- [ ] **FF-48 Import: only show the rows that need you.** *(UI)* Medium. The review table has 9 controls a row (117 for a 13-row
-  import), its dropdowns are cut to a letter or two, and on a phone it is 1,242px wide. In `import_transactions.html`,
-  sort the rows into three cards: **Needs you** (no category found, "check this amount", or pending), **Sorted for you**
-  (category found; still changeable) and **Already entered, skipped**, folded away with "Show" and "Import anyway". The
-  button counts them: "Import 4 transactions". A row shows vendor, date, amount and category buttons: up to two guesses
-  from that vendor's past entries, plus "Other…" for the full list.
-  *Keep every field:* clicking the vendor opens type, date, vendor, amount, rental unit, bucket contribution or payout,
-  Split and Skip. Keep the transfer pairing notes, From and To accounts, and the account choice for multi-account
-  screenshots. *Watch out:* this is a Django formset, so every row, folded or not, must still be posted, and split adds
-  rows. Rows still missing a category stop the import with a clear message. *Done when:* existing import tests pass
-  unchanged, and new ones cover the three groups, a split and "Import anyway". Idea 6 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-48-import-review.html` and `.png`.
-- [ ] **FF-63 Settings: set limits beside real spending.** *(UI)* Medium. Builds on FF-46's groups. `category_list.html` has 387 input
-  boxes, a red Delete on every row, and nothing to say whether a limit is realistic. Rename it "Categories and limits".
-  *Spending tab:* FF-46's groups, with Everyday open and the rest folded with a count. A row has the name, a limit box and
-  the 3-month average beside it, in red with "$85 over your limit" when the average is higher. Changing a limit saves when
-  you leave the box or press Enter, and says "saved" with Undo. The "⋯" menu has Use the average, Rename, Move to a group,
-  Archive and Delete.
-  *Average:* the last three finished months, counting spending as Home does (without what a bucket paid). Months with
-  nothing spent count as $0. FF-59 shows its limit and average from the same functions.
-  *Income and Buckets tabs:* the same rows with their own fields. *Keep:* the per-paycheque savings target, taxable default,
-  default rental unit, archived items and pins, all inside the row's edit pop-up.
-  *Watch out:* an empty box means no limit and saves as 0, as today. A new limit must not change closed months, which keep
-  their own. *Done when:* tests cover saving, undo, an empty and a bad value, the average with a bucket-paid expense, moving
-  a group and a closed month. Idea 19 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-63-limits.html` (change a limit, open a menu) and `.png`.
-- [ ] **FF-53 Month-end close starts with what's wrong.** *(UI)* Medium. Includes FF-20. The close shows every figure for the month
-  but not whether anything needs fixing first. Go from five steps to three: **1. Check, 2. Totals and balances** (today's
-  steps 2 to 4 on one page, without the coloured bars) **and 3. Lock**. The Check step lists only what needs a look, each
-  with a button that goes straight there: pay not received (expected minus received), buckets not funded (FF-44's list),
-  rental expenses without a receipt, Miscellaneous items over $100, categories over their limit (FF-44's 1% rule, each
-  mortgage as one line), possible duplicates (same date and amount) and accounts that don't match the bank (FF-55).
-  What passes is listed under "Already fine". Buttons open FF-50 with the right filters set.
-  Leave out "reimbursements still owed" until FF-22 can work it out.
-  *Investments:* step 2 is where their month-end balances get typed in, so it can become FF-27's update form later.
-  *Never blocks:* you can close with things open, and the open ones are saved on the closed month.
-  *Watch out:* the snapshot saved at closing must not change, nor picking and reopening a month. *Done when:* tests cover
-  each check found and not found, and a close before and after this change saves the same figures.
-  Idea 12 in the Dec 2026 UI review. *Design:* `docs/ui/ff-53-month-close.html` and `.png`.
-- [ ] **FF-47 Cut the menu from nine tabs to four.** *(UI)* Medium. Last of the day: `base.html` touches every page.
-  *Desktop:* a top bar with
-  Home, Activity, Buckets and a More menu, plus an Add button that opens FF-49's form. *Phone:* the same four in a bar
-  fixed at the bottom with a large + in the middle; More is its own page. *Under More:* Net worth, Properties, Accounts,
-  Import, Close the month (with its open or closed state; today it is only linked from inside Activity), Settings
-  including profile, and Log out. *Goes away:* the Forecast tab, which Mike never uses (FF-18's cash plan replaces it and
-  removes the old page), and Unassigned Transactions, a finished one-time cleanup.
-  *Watch out:* log out stays a POST form; keep the backup warning and profile switch; leave room at the bottom of phone
-  pages so the bar covers nothing. *Done when:* every page is reachable by keyboard and phone, and the current tab is
-  marked. Idea 5 in the Dec 2026 UI review. *Design:* `docs/ui/ff-47-navigation.html` and `.png`.
 
 **Day 4: Graphs and reports**
 
@@ -331,6 +279,38 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-47** The menu has four places and Add. Desktop: a light top bar with Home, Activity, Buckets, a More menu
+  and Add. Phone: the same in a bar at the bottom with a large + in the middle; More is its own page (`/more/`). More
+  lists Net worth (the last close's figure), Properties, Accounts, Import, Close the month (whether last month is
+  closed; opens its check when not), Settings and Log out (still a POST form); `home/context_processors.py` (`nav`)
+  works them out. Add opens Activity with the add form open (`?add=1`). Forecast and Unassigned Transactions are out of
+  the menu, their pages still at their addresses; Profile and Vendors are linked from Settings (`1c99b4c`).
+- 2026-12 **FF-53** The month-end close is three steps: 1. Check, 2. Totals and balances, 3. Lock. The check
+  (`home/month_check.py`) lists only what needs a look, each with a button straight there: expected income not
+  arrived, buckets not funded, rental expenses without a receipt, Miscellaneous over $100, categories over limit
+  (Home's 1% rule, a property's mortgage as one line), possible duplicates, accounts not matched with the bank since the
+  month ended, and investment balances to type in; the rest is under "Already fine". Step 2 is the old summary, balances
+  and net worth on one page, and where investment balances are typed in: for an account that follows its transactions
+  the difference is an adjustment on the month's last day (the market's change) and counts as a match, ready for FF-27.
+  Closing never waits; what is open is saved on the month (`open_checks`, migration 0051) and shown in the month list.
+  The close itself is unchanged and old `step=2..5` links still work. Also: links styled as buttons keep the button's
+  colours, and the close no longer prints an emoji that failed on a Windows console (`aa490ce`).
+- 2026-12 **FF-63** Settings is "Categories and limits": Spending (FF-46's groups, Everyday open, the rest folded with
+  "N categories, M over the limit"), Income and Buckets tabs. Each limit box saves on leaving it or Enter, with "saved,
+  Undo"; beside it the 3-month average (`home/limits.py`, for FF-59 too: the last three finished months without what a
+  bucket paid, empty months as $0), red with "$X over your limit" or green "$X under your limit". The ⋯ menu has Use the
+  average (rounded up to $5), Rename or edit, Move to a group, Archive, Delete; the edit pop-up keeps the per-paycheque
+  target, taxable default, default rental unit and the Home pin. Closed months keep their own limits
+  (`9f23750`, `1b5738f`).
+- 2026-12 **FF-16** Category rules live in a table (`CategoryRule`, migration 0050, seeded with the old keyword list and
+  rent bands; editable in the admin) and `home/category_rules.py` applies them. Changing a suggested category on the
+  import page saves a vendor rule, used next time ("Learned for next time: …"); e-transfers and transfers are never
+  learned. Checked against the old code on every prod expense and income: no difference (`6921756`).
+- 2026-12 **FF-48** The import review sorts rows into Needs you, Sorted for you, and Already entered (folded, with Import
+  anyway). A row shows vendor, date, amount and up to two category guesses from the vendor's past entries plus Other…;
+  clicking the vendor opens every field (type, account, date, amount, rental unit, bucket, split, skip). The button
+  counts what will be saved, and missing categories stop the import with the vendors named
+  (`home/import_review.py`, `js/import-review.js`) (`b659dc8`).
 - 2026-12 **FF-39** Set the CRA split by hand on one expense: business / personal / rental, each a percent of the whole
   expense, beating every rule (`home/allocation.py`). A "CRA split" control in the edit pop-up, the add form and the
   full edit page shows "Use rule (0/50/50)" or "Set by hand" with the dollar amounts (`home/split_form.py`). The tax
