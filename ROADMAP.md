@@ -68,7 +68,7 @@ builds on wrong or missing data. The others save rework but can slip.
 | 1 | ~~FF-10~~, ~~FF-56~~, ~~FF-14~~, ~~FF-13~~, ~~FF-41~~ (done) | **Day 1, Home and Buckets:** ~~FF-64~~, ~~FF-52~~, ~~FF-51~~, ~~FF-44~~, ~~FF-42~~, ~~FF-43~~, ~~FF-46~~ (done) |
 | 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, ~~FF-49~~, ~~FF-62~~ (done) |
 | 3 | ~~FF-39~~, ~~FF-19~~ (done) | **Day 3, Import, settings, close and menu:** ~~FF-48~~, ~~FF-16~~, ~~FF-63~~, ~~FF-53~~, ~~FF-47~~ (done) |
-| 4 | **FF-36** | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
+| 4 | ~~FF-36~~ (done) | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
 
 Why each one comes first:
@@ -89,11 +89,7 @@ Why each one comes first:
 
 ### Now: safe and trustworthy
 
-- [ ] **FF-36 January close leaves out Foxview.** *(Bug)* Foxview's mortgage started Jan 30 but the app treats it as owned
-  from Feb 1, so the Jan 2026 net worth snapshot skips it and the history shows a +$348,537 jump into February (really
-  about +$47K once Foxview counts from Jan 30). Count Foxview from Jan 30 and rebuild the January snapshot (TFSA/RRSP
-  also need moving from Liquid to Investments there). Also fix the Mar, Apr, Jun and Jul snapshots, whose property
-  totals are about $1,150 too high (e.g. $1,626,151.81 instead of $1,625,000).
+Nothing left here: FF-36 is done.
 
 ### Next: correct numbers, less typing
 
@@ -283,6 +279,11 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-36** The January 2026 close counts Foxview: its mortgage starts Jan 30 (was Feb 1), January's net worth
+  adds its $950,000 value and $650,000 mortgage ($995,700.02), so February's change is +$49,682 instead of +$349,682.
+  January's TFSA and retirement accounts moved from Liquid to Investments. The Mar to Jul "$1,150 too high" was only
+  in each close's notes text (another month's Arnprior figures); the saved totals were right, and the notes are now
+  rewritten from them. Data migration 0052, which acts only on data that looks like this (`810b363`).
 - 2026-12 **FF-47** The menu has four places and Add. Desktop: a light top bar with Home, Activity, Buckets, a More menu
   and Add. Phone: the same in a bar at the bottom with a large + in the middle; More is its own page (`/more/`). More
   lists Net worth (the last close's figure), Properties, Accounts, Import, Close the month (whether last month is
