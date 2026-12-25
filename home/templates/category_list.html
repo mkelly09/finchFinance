@@ -12,6 +12,7 @@
 <div class="ui ui-cats" data-cats data-tab="{{ tab }}">
   <div class="ui-cats-head">
     <h1 class="ui-page-title">Categories and limits</h1>
+    <nav class="ui-cats-links" aria-label="More settings"><a href="{% url 'profile' %}">Your profile and backups</a> <a href="{% url 'vendor_list' %}">Vendors</a></nav>
     <button type="button" class="ui-btn" data-cats-add="expense" data-on-tab="spending">Add category</button>
     <button type="button" class="ui-btn" data-cats-add="income" data-on-tab="income" hidden>Add income category</button>
     <button type="button" class="ui-btn" data-cats-add="bucket" data-on-tab="buckets" hidden>Add bucket</button>

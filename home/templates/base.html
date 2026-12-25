@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <title>Finch Finance</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#212529">
+  <meta name="theme-color" content="#fdfefe">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Finch Finance">
@@ -22,128 +22,29 @@
 </head>
 <body{% block body_attrs %}{% endblock %}>
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-  <div class="container-fluid">
-    <a class="navbar-brand" href="{% url 'category_progress' %}">
-      🐦 Finch Finance
-    </a>
-
-    <button
-      class="navbar-toggler"
-      type="button"
-      data-bs-toggle="collapse"
-      data-bs-target="#navbarNav"
-      aria-controls="navbarNav"
-      aria-expanded="false"
-      aria-label="Toggle navigation"
-    >
-      <span class="navbar-toggler-icon"></span>
-    </button>
-
-    <div class="collapse navbar-collapse" id="navbarNav">
-      <ul class="navbar-nav me-auto">
-        <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.url_name == 'category_progress' %}active{% endif %}"
-             href="{% url 'category_progress' %}{% if selected_month %}?month={{ selected_month }}{% endif %}">
-            📊 Dashboard
-          </a>
-        </li>
-
-        <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"
-             href="{% url 'dashboard' %}">
-            📋 Activity
-          </a>
-        </li>
-
-        <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.url_name == 'month_forecast_worksheet' %}active{% endif %}"
-             href="{% url 'month_forecast_worksheet' %}">
-            📈 Forecast
-          </a>
-        </li>
-
-        <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.url_name == 'rental_properties' or 'rental' in request.path %}active{% endif %}"
-             href="{% url 'rental_properties' %}{% if selected_month %}?month={{ selected_month }}{% endif %}">
-            🏠 Properties
-          </a>
-        </li>
-
-        <li class="nav-item">
-          <a class="nav-link {% if 'bank_account' in request.path %}active{% endif %}"
-             href="{% url 'bank_accounts' %}">
-            💳 Accounts
-          </a>
-        </li>
-
-        <li class="nav-item">
-          <a class="nav-link {% if 'withholding' in request.path %}active{% endif %}"
-             href="{% url 'withholding_overview' %}">
-            🪣 Withholdings
-          </a>
-        </li>
-
-        <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.url_name == 'net_worth_tracker' %}active{% endif %}"
-             href="{% url 'net_worth_tracker' %}">
-            💰 Net Worth
-          </a>
-        </li>
-
-        <li class="nav-item">
-          <a class="nav-link {% if request.resolver_match.url_name == 'category_list' %}active{% endif %}"
-             href="{% url 'category_list' %}">
-            ⚙️ Settings
-          </a>
-        </li>
-
-        <li class="nav-item">
-          <a class="nav-link {% if 'import' in request.path %}active{% endif %}"
-             href="{% url 'import_transactions' %}">
-            📥 Import
-          </a>
-        </li>
-      </ul>
-
-      <!-- User Menu -->
-      <ul class="navbar-nav ms-auto">
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button"
-             data-bs-toggle="dropdown" aria-expanded="false">
-            👤 {{ user.username|default:"User" }}
-          </a>
-          <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
-            <li>
-              <a class="dropdown-item" href="{% url 'profile' %}">
-                👤 My Profile
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="{% url 'unassigned_transactions' %}">
-                📋 Unassigned Transactions
-              </a>
-            </li>
-            <li>
-              <a class="dropdown-item" href="{% url 'vendor_list' %}">
-                🏷️ Vendors
-              </a>
-            </li>
-            <li><hr class="dropdown-divider"></li>
-            <li>
-              <form method="post" action="{% url 'logout' %}" style="margin: 0;">
-                {% csrf_token %}
-                <button type="submit" class="dropdown-item" style="border: none; background: none; width: 100%; text-align: left; cursor: pointer; padding: 0.25rem 1rem; color: inherit;">
-                  🚪 Logout
-                </button>
-              </form>
-            </li>
-          </ul>
-        </li>
-      </ul>
-    </div>
-  </div>
+{% if user.is_authenticated %}
+{# FF-47: four places and Add. Desktop: a top bar with a More menu. Phone: a bar at the bottom; More is its own page. #}
+{% with on=nav.current %}
+<nav class="ui ui-nav" aria-label="Main">
+  <a class="ui-nav-brand" href="{% url 'category_progress' %}">Finch Finance</a>
+  <a href="{% url 'category_progress' %}{% if selected_month %}?month={{ selected_month }}{% endif %}"{% if on == 'home' %} aria-current="page"{% endif %}>Home</a>
+  <a href="{% url 'dashboard' %}"{% if on == 'activity' %} aria-current="page"{% endif %}>Activity</a>
+  <a href="{% url 'withholding_overview' %}"{% if on == 'buckets' %} aria-current="page"{% endif %}>Buckets</a>
+  <details class="ui-nav-more" data-nav-more>
+    <summary{% if on == 'more' %} aria-current="page"{% endif %}>More</summary>
+    <div class="ui-card ui-nav-list">{% include "parts/more_list.html" %}</div>
+  </details>
+  <a class="ui-btn ui-btn-go ui-nav-add" href="{% url 'dashboard' %}?add=1" data-nav-add>Add</a>
 </nav>
+<nav class="ui ui-tabbar" aria-label="Main">
+  <a href="{% url 'category_progress' %}{% if selected_month %}?month={{ selected_month }}{% endif %}"{% if on == 'home' %} aria-current="page"{% endif %}>Home</a>
+  <a href="{% url 'dashboard' %}"{% if on == 'activity' %} aria-current="page"{% endif %}>Activity</a>
+  <a class="ui-tabbar-add" href="{% url 'dashboard' %}?add=1" aria-label="Add" data-nav-add><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg></a>
+  <a href="{% url 'withholding_overview' %}"{% if on == 'buckets' %} aria-current="page"{% endif %}>Buckets</a>
+  <a href="{% url 'more' %}"{% if on == 'more' %} aria-current="page"{% endif %}>More</a>
+</nav>
+{% endwith %}
+{% endif %}
 
 <div class="container-fluid">
   {% if offsite_backup.problem %}
@@ -174,6 +75,7 @@
 <script src="{% static 'js/split-control.js' %}"></script>
 <script src="{% static 'js/edit-popup.js' %}"></script>
 <script src="{% static 'js/transaction-list.js' %}"></script>
+<script src="{% static 'js/nav.js' %}"></script>
 
 </body>
 </html>

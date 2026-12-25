@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{# More, as its own page (FF-47): the phone's More tab. Design: docs/ui/ff-47-navigation.html #}
+{% block body_attrs %} class="ui-body"{% endblock %}
+{% block content %}
+<div class="ui ui-more">
+  <h1 class="ui-page-title">More</h1>
+  <nav class="ui-card ui-nav-list" aria-label="More">{% include "parts/more_list.html" %}</nav>
+</div>
+{% endblock %}

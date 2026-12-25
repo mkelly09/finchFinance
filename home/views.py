@@ -269,7 +269,7 @@ def dashboard(request):
         "screenshot_accounts": screenshot_accounts(),
         "screenshot_default_account": "",
         # The add form opens after adding one (ready for the next) or when it came back with errors
-        "show_add": bool(request.GET.get("added")) or request.method == "POST",
+        "show_add": bool(request.GET.get("added") or request.GET.get("add")) or request.method == "POST",  # add: the menu's Add (FF-47)
         # FF-50: one list of expenses, income and transfers, with search and filters
         **transaction_list.context(request, selected_date),
     }
@@ -2397,6 +2397,11 @@ def _delete_or_explain(request, obj, alternative):
             counts[label] += 1
         uses = ", ".join(f"{n} {one if n == 1 else many}" for (one, many), n in sorted(counts.items()))
         messages.error(request, f"{obj} can't be deleted because it is still used by {uses}. {alternative}")
+
+
+def more(request):
+    """More, as its own page (FF-47): the phone's More tab. Desktop shows the same list in the top bar's menu."""
+    return render(request, "more.html")
 
 
 TAB_OF = {"expense": "spending", "income": "income", "bucket": "buckets"}

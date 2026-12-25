@@ -1539,3 +1539,57 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
     .ui-close-steps a { padding: 9px 11px; }
     .ui-close-box { width: 130px; }
 }
+
+/* ----- The menu (FF-47): docs/ui/ff-47-navigation.html. Desktop: a top bar. Phone (below 992px): a bar at the bottom. ----- */
+.ui-nav {
+    display: flex; align-items: center; gap: 6px; padding: 8px 20px;
+    background: var(--ui-card); border-bottom: 1px solid var(--ui-line); position: relative; z-index: 1030;
+}
+.ui-nav > a, .ui-nav-more > summary {
+    padding: 11px 14px; border-radius: 9px; font: 500 16px var(--ui-font); color: var(--ui-ink);
+    text-decoration: none; cursor: pointer; list-style: none;
+}
+.ui-nav > a:hover, .ui-nav-more > summary:hover { background: var(--ui-page); }
+.ui-nav-more > summary::-webkit-details-marker { display: none; }
+.ui-nav > a[aria-current], .ui-nav-more > summary[aria-current], .ui-nav-more[open] > summary {
+    background: #dcebe5; color: var(--ui-go); font-weight: 600;
+}
+.ui-nav > a.ui-nav-brand { font-size: 18px; font-weight: 700; margin-right: 18px; padding-left: 0; background: none; }
+.ui-nav > a.ui-nav-add { margin-left: auto; color: var(--ui-card); background: var(--ui-go); font-weight: 600; }
+.ui-nav > a.ui-nav-add:hover { background: #185a4a; }
+.ui-nav-more { position: relative; }
+.ui-nav-more > .ui-nav-list { position: absolute; top: 50px; left: 0; width: 300px; z-index: 1040;
+    box-shadow: 0 6px 18px rgba(29, 42, 47, .17); }
+.ui-nav-list { padding: 6px 20px; }
+.ui-nav-list form { margin: 0; }
+.ui-nav-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 60px;
+    padding: 8px 0; border: 0; border-top: 1px solid var(--ui-line); background: none; text-align: left;
+    color: var(--ui-ink); text-decoration: none; font: 16px var(--ui-font); cursor: pointer;
+}
+.ui-nav-list > .ui-nav-item:first-child { border-top: 0; }
+.ui .ui-nav-item, .ui .ui-nav-item:hover { color: var(--ui-ink); }
+.ui-nav-item:hover b { text-decoration: underline; }
+.ui-nav-item b { font-weight: 600; }
+.ui-nav-item small { display: block; color: var(--ui-soft); font-size: 13px; }
+.ui-nav-item i { flex: none; width: 9px; height: 9px; border: solid var(--ui-soft); border-width: 2px 2px 0 0;
+    transform: rotate(45deg); margin-right: 4px; }
+.ui-tabbar { display: none; }
+.ui-more { max-width: 640px; margin: 0 auto; padding: 20px 16px; }
+.ui-cats-links { display: flex; gap: 16px; font-size: 14px; }
+@media (max-width: 991px) {
+    .ui-nav { display: none; }
+    .ui-tabbar {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 1030;
+        display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; text-align: center;
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+        background: var(--ui-card); border-top: 1px solid var(--ui-line);
+    }
+    .ui-tabbar a { min-height: 52px; display: grid; place-items: center; color: var(--ui-soft); text-decoration: none;
+        font: 500 14px var(--ui-font); }
+    .ui-tabbar a[aria-current] { color: var(--ui-go); font-weight: 700; }
+    .ui-tabbar-add svg { width: 52px; height: 52px; padding: 14px; border-radius: 50%; background: var(--ui-go);
+        fill: none; stroke: var(--ui-card); stroke-width: 3; stroke-linecap: round; }
+    body:has(.ui-tabbar) { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+    body:has(.ui-tabbar) .ui-toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }  /* above the bar */
+}
