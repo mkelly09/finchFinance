@@ -16,7 +16,7 @@ from django.contrib import messages
 from django.db.models import Sum, F, Value, DecimalField, Case, When, Count
 from django import forms
 from django.forms import ModelForm, formset_factory
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST
@@ -33,6 +33,8 @@ from . import account_ledger, accounts_page, add_form, bucket_funding, card_paym
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
+from . import categories_page, category_rules, limits, month_check
+from .import_review import missing_category, review_context
 from .import_matching import (
     csv_overlap_key, entered_since_review, mark_already_entered, merge_overlapping, pair_transfers,
 )
@@ -78,48 +80,7 @@ logger = logging.getLogger(__name__)
 
 TransactionImportFormSet = formset_factory(TransactionImportForm, extra=0)
 
-# --- Auto-mapping rules ---
-
-EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES = {
-    "GORE MUTUAL": "Subaru Insurance",
-    "TD INS": "Arnprior Insurance",
-    "FIDO MOBILE": "Cell Phone",
-    "BELL CANADA": "Arnprior Internet",
-    "LOBLAWS": "Groceries",
-    "FOODLAND": "Groceries",
-    "COSTCO": "Groceries",
-    "ULTRAMAR": "Gas",
-    "TIM HORTONS": "Restaurants",
-    "STARBUCKS": "Restaurants",
-    "TST-HUNTERS": "Restaurants",
-    "WAL-MART": "Groceries",
-    "PIZZA": "Restaurants",
-    "MCDONALD": "Restaurants",
-    "NO GO COFFEE": "Restaurants",
-    "SHAWARMA": "Restaurants",
-    "STINSON": "Foxview Heat",      # covers "STINSON AND SON"
-    "FAT LES": "Restaurants",
-    "ENBRIDGE": "Arnprior Heat",
-
-    # New mappings requested
-    "NETFLIX": "Digital Subscriptions",
-    "CHATGPT": "Digital Subscriptions",
-    "SPOTIFY": "Digital Subscriptions",
-    "NOTION": "Digital Subscriptions",
-    # Only the golf club is Golf; other Carletons (the vet, "UPS CARLETON") aren't. The bank sometimes drops the space.
-    "CARLETON GOLF": "Golf",
-    "CARLETONGOLF": "Golf",
-    "CARLETONVET": "Jazz Dog",      # vets are also matched by VET_PATTERN below
-    "FARM BOY": "Groceries",
-    "AMAZON": "Miscellaneous",
-}
-
-EXACT_ETFR_SNOW_REMOVAL_AMOUNT = Decimal("180.80")
-
-# Any vet is Jazz Dog: "VETERINAR..." anywhere (even run together, as in CARLETONVETERINARYSERV), or VET / VETS
-# as a word of its own. Not "VET" inside other words, which would catch CORVETTE or VETERAN.
-VET_PATTERN = re.compile(r"VETERINAR|\bVETS?\b")
-VET_CATEGORY_NAME = "Jazz Dog"
+# --- Auto-mapping rules: home/category_rules.py and the CategoryRule table (FF-16) ---
 
 
 def get_category_cached(name, cache, missing_set):
@@ -139,71 +100,6 @@ def get_category_cached(name, cache, missing_set):
         missing_set.add(name)
         return None
 
-
-def apply_income_rules(desc_upper, amount, entry_type_default, parsed_date=None):
-    """
-    Income inference rules used only during import parsing.
-
-    Important safety constraints:
-    - Only runs when entry_type_default is already 'income' (deposit column)
-    - E-TRANSFER heuristic triggers only when 'E-TRANSFER' is in description
-    - GLOBALIZATION is always Employment Income
-    """
-    entry_type = entry_type_default
-    income_source = ""
-
-    # Employment income (explicit)
-    if "GLOBALIZATION" in desc_upper:
-        return "income", "Employment Income"
-
-    # Only infer rental income on deposits that contain E-TRANSFER (substring match; unique codes ok)
-    if "E-TRANSFER" in desc_upper and entry_type_default == "income":
-        # If we have a date, enforce "around the 1st of month" window (± ~1.5 weeks)
-        in_window = True
-        if parsed_date:
-            first_of_month = date(parsed_date.year, parsed_date.month, 1)
-            in_window = abs((parsed_date - first_of_month).days) <= 11  # ~1.5 weeks
-
-        if in_window:
-            # Amount heuristics (±5%)
-            main_target = Decimal("2500")
-            loft_target = Decimal("1600")
-
-            main_low = main_target * Decimal("0.95")
-            main_high = main_target * Decimal("1.05")
-
-            loft_low = loft_target * Decimal("0.95")
-            loft_high = loft_target * Decimal("1.05")
-
-            if main_low <= amount <= main_high:
-                return "income", "Arnprior Rental Income (MAIN)"
-            if loft_low <= amount <= loft_high:
-                return "income", "Arnprior Rental Income (LOFT)"
-
-        # Fallback (your existing loose thresholds) — still only for E-TRANSFER deposits
-        if Decimal("2000") <= amount <= Decimal("2700"):
-            return "income", "Arnprior Rental Income (MAIN)"
-        elif amount < Decimal("2000"):
-            return "income", "Arnprior Rental Income (LOFT)"
-
-    return entry_type, income_source
-
-def apply_expense_rules(desc_upper, amount, category_cache, missing_categories):
-    if "E-TFR" in desc_upper and amount == EXACT_ETFR_SNOW_REMOVAL_AMOUNT:
-        return get_category_cached("Arnprior Snow Removal", category_cache, missing_categories)
-
-    if VET_PATTERN.search(desc_upper):
-        cat = get_category_cached(VET_CATEGORY_NAME, category_cache, missing_categories)
-        if cat:
-            return cat
-
-    for keyword, cat_name in EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES.items():
-        if keyword in desc_upper:
-            cat = get_category_cached(cat_name, category_cache, missing_categories)
-            if cat:
-                return cat
-
-    return None
 
 def get_arnprior_shared_unit_id():
     """
@@ -229,17 +125,6 @@ def get_foxview_shared_unit_id():
         or qs.filter(name__icontains="common").order_by("name").first()
     )
     return unit.id if unit else None
-
-def build_income_rental_unit_map():
-    """
-    Used by import review UI to display inferred rental unit for an IncomeCategory.
-    Returns: { "<income_category_id>": "Property — Unit" }
-    """
-    m = {}
-    for ic in IncomeCategory.objects.select_related("default_rental_unit__property").all():
-        if ic.default_rental_unit_id:
-            m[str(ic.id)] = f"{ic.default_rental_unit.property.name} — {ic.default_rental_unit.name}"
-    return m
 
 def dashboard(request):
     today = date.today()
@@ -384,7 +269,7 @@ def dashboard(request):
         "screenshot_accounts": screenshot_accounts(),
         "screenshot_default_account": "",
         # The add form opens after adding one (ready for the next) or when it came back with errors
-        "show_add": bool(request.GET.get("added")) or request.method == "POST",
+        "show_add": bool(request.GET.get("added") or request.GET.get("add")) or request.method == "POST",  # add: the menu's Add (FF-47)
         # FF-50: one list of expenses, income and transfers, with search and filters
         **transaction_list.context(request, selected_date),
     }
@@ -2438,14 +2323,22 @@ def rental_tax_category_detail(request, property_id, cra_category_id):
 class CategoryForm(ModelForm):
     class Meta:
         model = Category
-        fields = ["name", "monthly_limit", "group", "home_property"]
-        labels = {"group": "On Home", "home_property": "Property"}
+        fields = ["name", "monthly_limit", "group", "home_property", "savings_target_per_paycheque"]
+        labels = {"group": "On Home", "home_property": "Property",
+                  "savings_target_per_paycheque": "Savings target per paycheque"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["group"].widget.attrs["class"] = "form-select"
         self.fields["home_property"].widget.attrs["class"] = "form-select"
         self.fields["home_property"].empty_label = "None"
+        self.fields["monthly_limit"].required = False  # empty means no limit (saved as 0)
+
+    def clean_monthly_limit(self):
+        value = self.cleaned_data.get("monthly_limit")
+        if value is not None and value < 0:
+            raise forms.ValidationError("A limit can't be below zero.")
+        return value or Decimal("0.00")
 
     def clean(self):
         data = super().clean()
@@ -2458,7 +2351,14 @@ class CategoryForm(ModelForm):
 class IncomeCategoryForm(ModelForm):
     class Meta:
         model = IncomeCategory
-        fields = ["name", "monthly_target", "taxable_default"]
+        fields = ["name", "monthly_target", "taxable_default", "default_rental_unit"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["monthly_target"].required = False
+
+    def clean_monthly_target(self):
+        return self.cleaned_data.get("monthly_target") or Decimal("0.00")
 
 class WithholdingCategoryForm(ModelForm):
     class Meta:
@@ -2467,6 +2367,13 @@ class WithholdingCategoryForm(ModelForm):
         widgets = {
             "next_due_date": forms.DateInput(attrs={"type": "date"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["target_amount"].required = False
+
+    def clean_target_amount(self):
+        return self.cleaned_data.get("target_amount") or Decimal("0.00")
 
 def _delete_or_explain(request, obj, alternative):
     """Delete obj unless transactions or month-end history still use it; then say why and what to do."""
@@ -2492,119 +2399,97 @@ def _delete_or_explain(request, obj, alternative):
         messages.error(request, f"{obj} can't be deleted because it is still used by {uses}. {alternative}")
 
 
+def more(request):
+    """More, as its own page (FF-47): the phone's More tab. Desktop shows the same list in the top bar's menu."""
+    return render(request, "more.html")
+
+
+TAB_OF = {"expense": "spending", "income": "income", "bucket": "buckets"}
+KIND_MODELS = {"expense": Category, "income": IncomeCategory, "bucket": WithholdingCategory}
+KIND_FORMS = {"expense": CategoryForm, "income": IncomeCategoryForm, "bucket": WithholdingCategoryForm}
+KIND_NOUN = {"expense": "category", "income": "income category", "bucket": "bucket"}
+# The amount in each row's box: a category's limit, an income category's or a bucket's monthly target.
+KIND_AMOUNT = {"expense": "monthly_limit", "income": "monthly_target", "bucket": "monthly_target"}
+
+
 def category_list(request):
-    expense_categories = Category.objects.filter(is_archived=False).select_related("home_property").order_by("name")
-    archived_categories = Category.objects.filter(is_archived=True).order_by("name")
-    income_categories = IncomeCategory.objects.filter(is_archived=False).order_by("name")
-    archived_income_categories = IncomeCategory.objects.filter(is_archived=True).order_by("name")
-    withholding_categories = (
-        WithholdingCategory.objects.select_related("account").filter(is_archived=False).order_by("name"))
-    archived_withholding_categories = (
-        WithholdingCategory.objects.select_related("account").filter(is_archived=True).order_by("name"))
+    """Categories and limits (FF-63, home/categories_page.py): Spending, Income and Buckets tabs.
 
+    A limit box saves on its own (category_amount). The ⋯ menu's Rename / Move to a group / Edit open the
+    tab's pop-up, which posts here with action "<kind>_save"; Archive, Unarchive and Delete post here too.
+    """
     if request.method == "POST":
-        action = request.POST.get("action")
+        action = request.POST.get("action", "")
+        kind, _, verb = action.partition("_")
+        kind = "bucket" if kind == "withholding" else kind
+        if kind in KIND_MODELS:
+            back = f"{reverse('category_list')}?tab={TAB_OF[kind]}"
+            model, noun = KIND_MODELS[kind], KIND_NOUN[kind]
+            if verb in ("archive", "unarchive"):
+                obj = get_object_or_404(model, pk=request.POST.get("id"))
+                obj.is_archived = verb == "archive"
+                obj.save(update_fields=["is_archived"])
+                messages.success(request, f"{obj} {'archived' if obj.is_archived else 'is back'}.")
+                return redirect(back)
+            if verb == "delete":
+                _delete_or_explain(request, get_object_or_404(model, pk=request.POST.get("id")),
+                                   "Archive it instead to hide it from menus.")
+                return redirect(back)
+            if verb == "save":
+                item_id = request.POST.get("id") or ""
+                instance = get_object_or_404(model, pk=item_id) if item_id else None
+                form = KIND_FORMS[kind](request.POST, instance=instance)
+                if form.is_valid():
+                    try:
+                        with transaction.atomic():
+                            saved = form.save()
+                    except IntegrityError:
+                        messages.error(request, f"There's already a {noun} with that name.")
+                    else:
+                        categories_page.set_pin(request.user, kind, saved, request.POST.get("pinned") == "on")
+                        messages.success(request, f"{saved} saved.")
+                else:
+                    problems = "; ".join(e for errors in form.errors.values() for e in errors)
+                    messages.error(request, f"The {noun} wasn't saved: {problems}")
+                return redirect(back)
 
-        archive_actions = {
-            "income_archive": (IncomeCategory, True), "income_unarchive": (IncomeCategory, False),
-            "withholding_archive": (WithholdingCategory, True), "withholding_unarchive": (WithholdingCategory, False),
-        }
-        if action in archive_actions:
-            model, archived = archive_actions[action]
-            obj = get_object_or_404(model, pk=request.POST.get("id"))
-            obj.is_archived = archived
-            obj.save(update_fields=["is_archived"])
-            return redirect("category_list")
-
-        if action == "expense_archive":
-            cat = get_object_or_404(Category, pk=request.POST.get("id"))
-            cat.is_archived = True
-            cat.save()
-            return redirect("category_list")
-
-        if action == "expense_unarchive":
-            cat = get_object_or_404(Category, pk=request.POST.get("id"))
-            cat.is_archived = False
-            cat.save()
-            return redirect("category_list")
-
-        if action == "expense_delete":
-            cat = get_object_or_404(Category, pk=request.POST.get("id"))
-            _delete_or_explain(request, cat, "Archive it instead to hide it from menus.")
-            return redirect("category_list")
-
-        if action == "expense_save":
-            category_id = request.POST.get("id") or ""
-            instance = get_object_or_404(Category, pk=category_id) if category_id else None
-            form = CategoryForm(request.POST, instance=instance)
-
-            if form.is_valid():
-                try:
-                    form.save()
-                    return redirect("category_list")
-                except IntegrityError:
-                    messages.error(request, "An expense category with that name already exists.")
-            else:
-                problems = "; ".join(e for errors in form.errors.values() for e in errors)
-                messages.error(request, f"Please correct the expense category form: {problems}")
-
-        if action == "income_delete":
-            inc = get_object_or_404(IncomeCategory, pk=request.POST.get("id"))
-            _delete_or_explain(request, inc, "Archive it instead to hide it from menus.")
-            return redirect("category_list")
-
-        if action == "income_save":
-            income_id = request.POST.get("id") or ""
-            instance = get_object_or_404(IncomeCategory, pk=income_id) if income_id else None
-            form = IncomeCategoryForm(request.POST, instance=instance)
-
-            if form.is_valid():
-                try:
-                    form.save()
-                    return redirect("category_list")
-                except IntegrityError:
-                    messages.error(request, "An income category with that name already exists.")
-            else:
-                messages.error(request, "Please correct the errors in the income category form.")
-
-        if action == "withholding_delete":
-            wh = get_object_or_404(WithholdingCategory, pk=request.POST.get("id"))
-            _delete_or_explain(request, wh, "Archive it instead to hide it from menus.")
-            return redirect("category_list")
-
-        if action == "withholding_save":
-            withholding_id = request.POST.get("id") or ""
-            instance = get_object_or_404(WithholdingCategory, pk=withholding_id) if withholding_id else None
-            form = WithholdingCategoryForm(request.POST, instance=instance)
-
-            if form.is_valid():
-                try:
-                    form.save()
-                    return redirect("category_list")
-                except IntegrityError:
-                    messages.error(request, "A withholding category with that name already exists.")
-            else:
-                messages.error(request, "Please correct the errors in the withholding category form.")
-
-    expense_form = CategoryForm()
-    income_form = IncomeCategoryForm()
-    withholding_form = WithholdingCategoryForm()
-    withholding_accounts = BankAccount.objects.filter(is_withholding_account=True).order_by("name")
-
+    tab = request.GET.get("tab")
     return render(request, "category_list.html", {
-        "expense_categories": expense_categories,
-        "archived_categories": archived_categories,
-        "income_categories": income_categories,
-        "archived_income_categories": archived_income_categories,
-        "withholding_categories": withholding_categories,
-        "archived_withholding_categories": archived_withholding_categories,
-        "expense_form": expense_form,
-        "income_form": income_form,
-        "withholding_form": withholding_form,
-        "withholding_accounts": withholding_accounts,
+        **categories_page.build(request.user),
+        "tab": tab if tab in ("spending", "income", "buckets") else "spending",
         "category_groups": Category.GROUPS,
         "properties": RentalProperty.objects.order_by("name"),
+        "rental_units": RentalUnit.objects.select_related("property").order_by("property__name", "name"),
+        "withholding_accounts": BankAccount.objects.filter(is_withholding_account=True).order_by("name"),
     })
+
+
+@require_http_methods(["POST"])
+def category_amount(request, kind, pk):
+    """Save one row's limit or monthly target from its box (FF-63). Empty means no limit and saves as 0
+    (a bucket's target saves as none). Closed months keep the limits in their own snapshots."""
+    if kind not in KIND_MODELS:
+        raise Http404
+    item = get_object_or_404(KIND_MODELS[kind], pk=pk)
+    value = limits.parse_amount(request.POST.get("value"))
+    if value is None:
+        return JsonResponse({"error": "Type an amount like 400 or $1,250.50, or leave it empty for no limit."},
+                            status=400)
+    field = KIND_AMOUNT[kind]
+    previous = getattr(item, field)
+    if kind == "bucket" and value == 0:
+        value = None
+    setattr(item, field, value)
+    item.save(update_fields=[field])
+    shown = categories_page.box_value(value)
+    word = "limit" if kind == "expense" else "target"
+    said = f"{item}: {shown or 'no ' + word}{' a month' if shown else ''} saved"
+    out = {"box": shown, "message": said, "previous": "" if previous is None else str(previous)}
+    if kind == "expense":
+        average = limits.spending_averages().get(item.pk, Decimal("0.00"))
+        out["state"], out["note"] = limits.compare(average, value)
+    return JsonResponse(out)
+
 
 class BankAccountForm(ModelForm):
     class Meta:
@@ -3409,16 +3294,22 @@ def screenshot_accounts():
     return BankAccount.objects.filter(is_active=True).order_by("institution", "name")
 
 
-def _render_import_review(request, initial_rows, bank_account, filename, multi_account=False, account_names=None):
+def _review_page(request, formset, bank_account, filename, multi_account=False, account_names=None):
+    """The review step in three cards: Needs you, Sorted for you, Already entered (FF-48, home/import_review.py)."""
     return render(request, "import_transactions.html", {
         "step": "review",
-        "formset": TransactionImportFormSet(initial=initial_rows),
+        "formset": formset,
         "selected_bank_account": bank_account,
         "account_names": account_names,
         "uploaded_filename": filename,
         "multi_account": multi_account,
-        "income_rental_unit_map": build_income_rental_unit_map(),
+        **review_context(formset),
     })
+
+
+def _render_import_review(request, initial_rows, bank_account, filename, multi_account=False, account_names=None):
+    return _review_page(request, TransactionImportFormSet(initial=initial_rows), bank_account, filename,
+                        multi_account=multi_account, account_names=account_names)
 
 
 def _announce_already_entered(request, rows):
@@ -3426,8 +3317,8 @@ def _announce_already_entered(request, rows):
     if marked:
         messages.info(
             request,
-            f"{marked} row(s) look already entered and are greyed out. "
-            f"Click \"Import anyway\" on a row if it really is new."
+            f"{marked} row(s) look already entered, so they're folded away at the bottom. "
+            f"Click \"Import anyway\" on one if it really is new."
         )
 
 
@@ -3488,7 +3379,7 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
     earliest_date_in_file = None
     latest_date_in_file = None
 
-    income_cat_cache = {c.name: c for c in IncomeCategory.objects.all()}
+    rules = category_rules.Rules()
     arnprior_shared_unit_id = get_arnprior_shared_unit_id()
     foxview_shared_unit_id = get_foxview_shared_unit_id()
 
@@ -3536,18 +3427,13 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
 
         amount = abs(amount)
 
-        entry_type, income_source_name = apply_income_rules(desc_upper, amount, entry_type_default, parsed_date=parsed_date)
-
-        income_source_obj = None
-        if entry_type == "income" and income_source_name:
-            income_source_obj = income_cat_cache.get(income_source_name)
-            if income_source_obj is None:
-                income_source_obj, _ = IncomeCategory.objects.get_or_create(name=income_source_name)
-                income_cat_cache[income_source_name] = income_source_obj
-
-        expense_category = None
-        if entry_type == "expense":
-            expense_category = apply_expense_rules(desc_upper, amount, category_cache, missing_categories)
+        # The category rules (FF-16): deposits get an income category, withdrawals an expense category.
+        entry_type = entry_type_default
+        income_source_obj = expense_category = None
+        if entry_type == "income":
+            income_source_obj = rules.income(raw_desc, amount, parsed_date)
+        else:
+            expense_category = rules.expense(raw_desc, amount)
 
         if "HYDRO ONE" in desc_upper and entry_type == "expense":
             hydro_candidates.append((len(initial_rows), amount))
@@ -3621,6 +3507,11 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
                 cat = get_category_cached(cat_name, category_cache, missing_categories)
                 if cat:
                     initial_rows[idx]["expense_category"] = cat
+
+    missing_categories |= rules.missing
+    # What the rules picked, sent back with the row: saving a different category teaches a rule (FF-16).
+    for row in initial_rows:
+        row["suggested_category"] = row["expense_category"].pk if row.get("expense_category") else ""
 
     if initial_rows and missing_categories:
         missing_list = ", ".join(sorted(missing_categories))
@@ -3753,19 +3644,15 @@ def import_transactions(request):
         multi_account = request.POST.get("multi_account") == "1"
 
         if not formset.is_valid():
-            messages.error(request, "There were errors in the form. Please correct them.")
-            income_rental_unit_map = build_income_rental_unit_map()
-
-
-            return render(request, "import_transactions.html", {
-                "step": "review",
-                "formset": formset,
-                "selected_bank_account": bank_account,
-                "multi_account": multi_account,
-                "account_names": "several accounts (see the Account column)" if multi_account else None,
-                "uploaded_filename": uploaded_filename,
-                "income_rental_unit_map": income_rental_unit_map,  # ✅ add this
-            })
+            missing = missing_category(formset)
+            if missing:
+                listed = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+                messages.error(request, f"Nothing was imported: {len(missing)} row(s) still need a category "
+                                        f"({listed}). They're under Needs you.")
+            else:
+                messages.error(request, "Nothing was imported: fix the rows marked under Needs you.")
+            return _review_page(request, formset, bank_account, uploaded_filename, multi_account=multi_account,
+                                account_names="several accounts (each row shows its account)" if multi_account else None)
 
         created_expenses = 0
         created_incomes = 0
@@ -3846,6 +3733,9 @@ def import_transactions(request):
                     withholding_category=withholding_category if apply_to_withholding else None,
                 )
                 exp._import_account = row_account
+                # You picked a different category than the rules did: learn it (FF-16). Not from split parts.
+                if not cd.get("split_group_id") and str(expense_category.pk) != (cd.get("suggested_category") or ""):
+                    exp._learn = True
                 _check(cd, exp)
                 expense_objs.append(exp)
                 total_expense_amount += amount
@@ -3966,6 +3856,8 @@ def import_transactions(request):
                     for obj in objs:
                         obj.import_batch = batch
                         obj.save()
+                learned = category_rules.learn(
+                    [(e.vendor_name, e.category) for e in expense_objs if getattr(e, "_learn", False)])
         except Exception as error:
             logger.exception("Import failed; nothing was saved")
             problem = str(error) if isinstance(error, MonthLockedError) else "a row couldn't be saved"
@@ -3974,6 +3866,11 @@ def import_transactions(request):
 
         msg = f"Imported {created_expenses} expense(s), {created_incomes} income, and {created_transfers} transfer transaction(s)."
         messages.success(request, msg)
+        if learned:
+            listed = "; ".join(f"{name} \u2192 {category.name}" for name, category in learned[:5])
+            more = f" and {len(learned) - 5} more" if len(learned) > 5 else ""
+            messages.info(request, f"Learned for next time: {listed}{more}. Change one by picking again on a "
+                                   f"later import, or under Category rules in the admin.")
         if duplicates:
             listed = "; ".join(
                 f"{getattr(obj, 'vendor_name', None) or getattr(obj, 'description', '') or getattr(obj, 'category', '')} "
@@ -4744,7 +4641,7 @@ def create_comprehensive_backup(month_str, description="Month-end close"):
         backup_info['zip_size'] = os.path.getsize(zip_path)
         backup_info['zip_path'] = zip_path
 
-        print(f"[BACKUP] ✅ Backup complete: {backup_info['zip_size']/1024/1024:.1f} MB")
+        print(f"[BACKUP] OK: backup complete: {backup_info['zip_size']/1024/1024:.1f} MB")
         print(f"[BACKUP] Location: {zip_path}")
 
         return zip_filename, backup_info
@@ -4978,12 +4875,11 @@ def month_end_reopen(request):
 
 def month_end_wizard(request):
     """
-    Multi-step wizard for closing a month:
-    Step 1: Select month
-    Step 2: Review financial summary
-    Step 3: Review account snapshots
-    Step 4: Review/edit net worth
-    Step 5: Confirm and execute
+    Closing a month (FF-53): pick the month, then three steps.
+      check   what needs a look first (home/month_check.py); never blocks
+      totals  the month's totals, account balances and net worth on one page; investment balances are typed in here
+      lock    confirm, then the close itself (backup, snapshots, lock), which saves what was still open
+    Old links (step=2..5) still work: 2 to 4 open totals, 5 is lock.
     """
     import os
     import json
@@ -5017,8 +4913,9 @@ def month_end_wizard(request):
             })
         return property_value, property_mortgage, rows
 
-    step = request.GET.get('step', '1')
     month_str = request.GET.get('month', '')
+    step = request.GET.get('step') or ('check' if month_str else '1')
+    step = {'2': 'totals', '3': 'totals', '4': 'totals', '5': 'lock'}.get(step, step)
 
     # Step 1: Select Month
     if step == '1':
@@ -5044,6 +4941,7 @@ def month_end_wizard(request):
                     'display': d.strftime('%B %Y'),
                     'is_closed': is_closed,
                     'reopened': close if close and not close.is_locked else None,
+                    'open_checks': close.open_checks if close and close.is_locked else [],  # FF-53
                     'can_close': month_first < date.today() and not is_closed
                 }
 
@@ -5085,9 +4983,8 @@ def month_end_wizard(request):
     net_savings = totals.net_savings
     transaction_count = totals.transaction_count
 
-    # Step 2: Review Enhanced Financial Summary
-    # (A surplus is reported for information only — the wizard does not move money.)
-    if step == '2':
+    # The month's summary (a surplus is reported for information only: the close does not move money)
+    def _summary():
         # Income breakdown by category (exclude Business Reimbursement)
         income_breakdown = []
         business_reimbursement_total = Decimal('0.00')
@@ -5290,10 +5187,10 @@ def month_end_wizard(request):
             'planned_under_spend': planned_under_spend,
             'deficit_amount': deficit_amount,
         }
-        return render(request, 'month_end_wizard.html', context)
+        return context
 
-    # Step 3: Review Account Snapshots
-    elif step == '3':
+    # Account balances on the month's last day
+    def _balances():
         # Get previous month's close for comparison
         prev_close = MonthEndClose.objects.filter(
             month__lt=month_first_day
@@ -5356,10 +5253,10 @@ def month_end_wizard(request):
             'retirement_increase': retirement_increase,
             'prev_close_month': prev_close.month_display if prev_close else None,
         }
-        return render(request, 'month_end_wizard.html', context)
+        return context
 
-    # Step 4: Review/Edit Net Worth
-    elif step == '4':
+    # Net worth on the month's last day
+    def _net_worth():
         # Calculate net worth components as of the month's last day (FF-37, home/net_worth.py)
         totals = net_worth.Totals(month_last_day)
         liquid_assets = totals.liquid
@@ -5389,10 +5286,34 @@ def month_end_wizard(request):
             'liabilities': total_liabilities,
             'total_net_worth': total_net_worth,
         }
-        return render(request, 'month_end_wizard.html', context)
+        return context
 
     # Step 5: Confirm and Execute
-    elif step == '5' and request.method == 'POST':
+    # Step 1: what needs a look (FF-53)
+    if step == 'check':
+        found, fine = month_check.run(month_first_day)
+        return render(request, 'month_end_wizard.html', {
+            'step': 'check', 'month': month_str, 'month_display': month_display, 'found': found, 'fine': fine,
+            'reopened': existing_close,
+        })
+
+    # Step 2: totals and balances; investment balances are typed in here
+    if step == 'totals':
+        investments = _investment_rows(month_last_day)
+        if request.method == 'POST':
+            changed = _save_investment_balances(request, investments, month_last_day)
+            if changed is None:
+                messages.error(request, 'Type each balance as an amount, like 25,400.50.')
+            else:
+                messages.success(request, f"Saved {changed} investment balance{'s' if changed != 1 else ''} "
+                                          f"for {format_day(month_last_day)}.")
+            return redirect(f"{reverse('month_end_wizard')}?step=totals&month={month_str}#investments")
+        context = {**_summary(), **_balances(), **_net_worth()}
+        context.update(step='totals', investments=investments, month_last_day=month_last_day)
+        return render(request, 'month_end_wizard.html', context)
+
+    # Step 3: lock
+    if step == 'lock' and request.method == 'POST':
         print(f"\n{'='*60}")
         print(f"[MONTH-END] Starting month-end close for {month_str}")
         print(f"{'='*60}\n")
@@ -5495,6 +5416,8 @@ def month_end_wizard(request):
                     withholding_target_total=total_withholding_target,
                     withholding_actual_total=total_withholding_actual,
                     excess_saved=excess_saved,
+                    # FF-53: what the Check step still finds; closing never waits for it
+                    open_checks=[item.as_saved() for item in month_check.run(month_first_day)[0]],
                 )
 
                 # Account snapshots
@@ -5602,7 +5525,7 @@ def month_end_wizard(request):
             component_count = len(backup_info['components'])
 
             print(f"\n{'='*60}")
-            print(f"[MONTH-END] ✅ Month-end close completed successfully!")
+            print(f"[MONTH-END] OK: month-end close completed")  # plain text: a Windows console can't print emoji
             print(f"[MONTH-END] Total time: see timestamps above")
             print(f"{'='*60}\n")
 
@@ -5617,10 +5540,11 @@ def month_end_wizard(request):
             messages.error(request, f'Error closing month: {str(e)}')
             return redirect('month_end_wizard')
 
-    # Step 5 GET: Show confirmation
-    elif step == '5':
+    # Step 3: confirm
+    if step == 'lock':
         context = {
-            'step': 5,
+            'step': 'lock',
+            'open_items': month_check.run(month_first_day)[0],
             'month': month_str,
             'month_display': month_display,
             'total_income': totals.income,
@@ -5631,8 +5555,63 @@ def month_end_wizard(request):
         }
         return render(request, 'month_end_wizard.html', context)
 
-    # Default: redirect to step 1
     return redirect('month_end_wizard')
+
+
+def _investment_rows(month_last_day):
+    """Investment accounts on the close's Totals step (FF-53), where their month-end balances are typed in.
+
+    An account that follows its transactions gets an adjustment for the difference on the month's last day (the
+    market's change, as Reconcile does), and that counts as matching the bank then. One typed in by hand gets the new
+    balance, unless it was already updated after the month ended (that would go backwards)."""
+    rows = []
+    for account in BankAccount.objects.filter(is_active=True, labels_only=False).order_by('name'):
+        if net_worth.kind(account) != net_worth.INVESTMENT:
+            continue
+        tracked = account_ledger.is_tracked(account)
+        checked = account.last_matched_on if tracked else account.last_updated
+        rows.append({
+            'account': account,
+            'tracked': tracked,
+            'balance': net_worth.balance_on(account, month_last_day),
+            'checked': checked,
+            'up_to_date': month_check.investment_up_to_date(account, month_last_day),
+            'editable': tracked or checked is None or checked <= month_last_day,
+        })
+    return rows
+
+
+def _save_investment_balances(request, rows, month_last_day):
+    """Save the month-end balances typed in. How many were saved, or None if one isn't an amount (nothing saved)."""
+    typed = []
+    for row in rows:
+        if not row['editable']:
+            continue
+        text = (request.POST.get(f"balance_{row['account'].pk}") or '').strip()
+        if not text:
+            continue
+        value = limits.parse_amount(text)
+        if value is None:
+            return None
+        typed.append((row, value))
+    with transaction.atomic():
+        for row, value in typed:
+            account = row['account']
+            if row['tracked']:
+                difference = value - row['balance']
+                if difference:
+                    BalanceAdjustment.objects.create(
+                        bank_account=account, date=month_last_day, amount=difference,
+                        reason='Month-end balance', notes='Typed in at the month-end close (market change).',
+                        created_by=request.user.username if request.user.is_authenticated else 'System')
+                if not account.last_matched_on or account.last_matched_on <= month_last_day:
+                    BankAccount.objects.filter(pk=account.pk).update(
+                        last_matched_on=month_last_day, last_matched_balance=value)
+            else:
+                account.current_balance = value
+                account.last_updated = month_last_day
+                account.save(update_fields=['current_balance', 'last_updated'])
+    return len(typed)
 
 
 def net_worth_tracker(request):

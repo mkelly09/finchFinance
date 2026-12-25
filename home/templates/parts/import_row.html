@@ -1,0 +1,69 @@
+{% load finance_filters %}
+{% comment %}
+  One row of the import review (FF-48). Every field of the form is here, folded or not, so the formset posts
+  whole. The name opens the edit panel; the buttons pick a category; home/static/js/import-review.js runs it.
+{% endcomment %}
+{% with form=row.form skipped=row.skipped %}
+<div class="ui-imp-item{% if skipped %} is-skipped{% endif %}" data-imp-item>
+  <div class="ui-imp-top">
+    <button type="button" class="ui-imp-name" aria-expanded="{% if row.open %}true{% else %}false{% endif %}" data-imp-toggle>
+      <b data-imp-vendor>{{ form.vendor_name.value|default:"(no name)" }}</b>
+      <small data-imp-date>{{ row.date_label }}</small>
+    </button>
+    <div class="ui-imp-chips" role="group" aria-label="Category">
+      {% for id, name in row.guesses %}
+        <button type="button" class="ui-chip{% if id == row.chosen_id %} on{% endif %}" aria-pressed="{% if id == row.chosen_id %}true{% else %}false{% endif %}"
+                data-imp-pick="{{ id }}" data-kind="expense"{% if row.kind != "expense" %} hidden{% endif %}>{{ name }}</button>
+      {% endfor %}
+      <button type="button" class="ui-chip on" aria-pressed="true" data-imp-chosen{% if not row.chosen %} hidden{% endif %}>{{ row.chosen|default:"" }}</button>
+      <button type="button" class="ui-chip" data-imp-other>Other…</button>
+      {% if skipped %}<button type="button" class="ui-btn ui-imp-anyway" data-imp-anyway>Import anyway</button>{% endif %}
+    </div>
+    <b class="ui-imp-amt ui-num" data-imp-amt>{{ row.amount_label }}</b>
+  </div>
+
+  {% if skipped or form.initial.pending or form.initial.check_amount or form.initial.paired_to or form.initial.card_payment_from or multi_account %}
+  <div class="ui-imp-notes row-badges">
+    {% if multi_account %}<span class="ui-imp-acct" data-imp-acct>{{ row.account_name }}</span>{% endif %}
+    {% if form.initial.pending %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}
+    {% if form.initial.already_entered %}<span class="badge bg-secondary already-badge" title="Matches {{ form.initial.already_entered_as }}">Already entered</span><span class="already-badge">matches {{ form.initial.already_entered_as }}</span>
+    {% elif form.initial.paired_with %}<span class="badge bg-secondary already-badge">Other side of a transfer</span><span class="already-badge">imported as the transfer from {{ form.initial.paired_with }}</span>
+    {% elif skipped %}<span class="badge bg-secondary already-badge">Skipped</span>{% endif %}
+    {% if form.initial.paired_to %}<span class="badge bg-info text-dark">Transfer to {{ form.initial.paired_to }}</span>{% endif %}
+    {% if form.initial.card_payment_from and not skipped %}<span class="badge bg-info text-dark">Card payment from {{ form.initial.card_payment_from }}</span>{% endif %}
+    {% if form.initial.check_amount %}<span class="ui-imp-check">Check this amount: the running balance doesn't add up next to this row.</span>{% endif %}
+  </div>
+  {% endif %}
+  <div class="ui-imp-splitnote" data-imp-splitnote hidden></div>
+
+  <div class="ui-imp-edit" data-imp-edit{% if not row.open %} hidden{% endif %}>
+    {% if form.non_field_errors %}<div class="ui-pop-error">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+    {% if multi_account %}
+      <label class="ui-pop-field">Account{{ form.bank_account }}</label>
+    {% endif %}
+    <label class="ui-pop-field">Type{{ form.entry_type }}{% for e in form.entry_type.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}</label>
+    <label class="ui-pop-field">Date{{ form.date }}{% for e in form.date.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}</label>
+    <label class="ui-pop-field">Vendor{{ form.vendor_name }}{% for e in form.vendor_name.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}</label>
+    <label class="ui-pop-field">Amount{{ form.amount }}{% for e in form.amount.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}</label>
+    <label class="ui-pop-field" data-for="expense">Category{{ form.expense_category }}{% for e in form.expense_category.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}</label>
+    <label class="ui-pop-field" data-for="income">Income category{{ form.income_source }}{% for e in form.income_source.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}</label>
+    <label class="ui-pop-field" data-for="transfer">From{{ form.from_account }}</label>
+    <label class="ui-pop-field" data-for="transfer">To{{ form.to_account }}</label>
+    <label class="ui-pop-field" data-for="expense">Rental unit{{ form.expense_rental_unit }}</label>
+    <label class="ui-pop-field" data-for="income">Rental unit{{ form.income_rental_unit }}</label>
+    <label class="ui-pop-field" data-for="expense transfer">Bucket{{ form.withholding_category }}{% for e in form.withholding_category.errors %}<span class="ui-pop-field-error">{{ e }}</span>{% endfor %}</label>
+    <label class="ui-imp-check-box" data-for="expense">{{ form.apply_to_withholding }} Paid from this bucket</label>
+    <div class="ui-imp-acts">
+      <button type="button" class="ui-btn" data-imp-split>Split</button>
+      <button type="button" class="ui-btn" data-imp-skip{% if skipped %} hidden{% endif %}>Skip this row</button>
+    </div>
+    {{ form.skip }}
+    {{ form.already_entered }}
+    {{ form.suggested_category }}
+    {{ form.split_group_id }}
+    {{ form.is_split_child }}
+    {{ form.location.as_hidden }}
+    {% if not multi_account %}{{ form.bank_account.as_hidden }}{% endif %}
+  </div>
+</div>
+{% endwith %}

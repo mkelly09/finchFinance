@@ -1,798 +1,127 @@
 {% extends 'base.html' %}
-{% load finance_filters %}
-{% load humanize %}
+{% load finance_filters static %}
+{% comment %}
+  Categories and limits (FF-63): Spending in FF-46's groups, Income, and Buckets. Each row's box saves on its
+  own; the ⋯ menu edits, archives or deletes. Built by home/categories_page.py; js/categories-page.js runs it.
+  Design: docs/ui/ff-63-limits.html.
+{% endcomment %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-<style>
-  .category-card {
-    border: none;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    transition: all 0.3s ease;
-  }
-
-  .category-card:hover {
-    box-shadow: 0 4px 16px rgba(0,0,0,0.12);
-  }
-
-  .nav-pills .nav-link {
-    border-radius: 8px;
-    padding: 12px 24px;
-    font-weight: 500;
-    transition: all 0.2s ease;
-  }
-
-  .nav-pills .nav-link:not(.active) {
-    color: #6c757d;
-    background-color: #f8f9fa;
-  }
-
-  .nav-pills .nav-link:not(.active):hover {
-    background-color: #e9ecef;
-    color: #495057;
-  }
-
-  .category-table {
-    margin-bottom: 0;
-  }
-
-  .category-table thead th {
-    background-color: #f8f9fa;
-    border-bottom: 2px solid #dee2e6;
-    font-weight: 600;
-    color: #495057;
-    text-transform: uppercase;
-    font-size: 0.85rem;
-    letter-spacing: 0.5px;
-  }
-
-  .category-table tbody tr {
-    transition: background-color 0.2s ease;
-  }
-
-  .category-table tbody tr:hover {
-    background-color: #f8f9fa;
-  }
-
-  .add-category-form {
-    background: #f8f9fa;
-    border: 2px solid #e9ecef;
-    padding: 20px;
-    border-radius: 12px;
-    margin-bottom: 24px;
-  }
-
-  .add-category-form h5 {
-    color: #495057;
-    font-weight: 600;
-  }
-
-  .add-category-form label {
-    color: #495057;
-    font-weight: 500;
-    font-size: 0.9rem;
-  }
-
-  .add-category-form .form-control,
-  .add-category-form .form-select {
-    background-color: white;
-    border: 1px solid #ced4da;
-    border-radius: 6px;
-  }
-
-  .add-category-form .btn-success {
-    background: #198754;
-    color: white;
-    border: none;
-    font-weight: 600;
-    padding: 12px;
-    border-radius: 8px;
-    transition: all 0.2s ease;
-  }
-
-  .add-category-form .btn-success:hover {
-    background: #157347;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-  }
-
-  .action-buttons .btn {
-    border-radius: 6px;
-    padding: 6px 16px;
-    font-weight: 500;
-    transition: all 0.2s ease;
-  }
-
-  .action-buttons .btn:hover {
-    transform: translateY(-1px);
-  }
-
-  .badge-account {
-    background-color: #e7f3ff;
-    color: #0066cc;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-weight: 500;
-    font-size: 0.85rem;
-  }
-
-  .stat-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    border-radius: 8px;
-    font-weight: 500;
-    font-size: 0.9rem;
-  }
-
-  .stat-badge.expense {
-    background-color: #fee;
-    color: #c33;
-  }
-
-  .stat-badge.income {
-    background-color: #efe;
-    color: #3c3;
-  }
-
-  .stat-badge.withholding {
-    background-color: #fef3cd;
-    color: #996600;
-  }
-</style>
-
-<div class="container mt-4">
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-      <h2 class="mb-1">📂 Manage Categories</h2>
-      <p class="text-muted mb-0">Organize your expenses, income, and withholding buckets</p>
-    </div>
+<div class="ui ui-cats" data-cats data-tab="{{ tab }}">
+  <div class="ui-cats-head">
+    <h1 class="ui-page-title">Categories and limits</h1>
+    <nav class="ui-cats-links" aria-label="More settings"><a href="{% url 'profile' %}">Your profile and backups</a> <a href="{% url 'vendor_list' %}">Vendors</a></nav>
+    <button type="button" class="ui-btn" data-cats-add="expense" data-on-tab="spending">Add category</button>
+    <button type="button" class="ui-btn" data-cats-add="income" data-on-tab="income" hidden>Add income category</button>
+    <button type="button" class="ui-btn" data-cats-add="bucket" data-on-tab="buckets" hidden>Add bucket</button>
   </div>
 
-
-  <!-- Navigation Tabs -->
-  <ul class="nav nav-pills mb-4" id="categoryTabs" role="tablist">
-    <li class="nav-item" role="presentation">
-      <button class="nav-link active" id="expense-tab" data-bs-toggle="pill"
-              data-bs-target="#expense-pane" type="button" role="tab">
-        <span class="stat-badge expense">💰 Expense Categories ({{ expense_categories|length }})</span>
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link" id="income-tab" data-bs-toggle="pill"
-              data-bs-target="#income-pane" type="button" role="tab">
-        <span class="stat-badge income">💵 Income Categories ({{ income_categories|length }})</span>
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link" id="withholding-tab" data-bs-toggle="pill"
-              data-bs-target="#withholding-pane" type="button" role="tab">
-        <span class="stat-badge withholding">🏦 Withholding Buckets ({{ withholding_categories|length }})</span>
-      </button>
-    </li>
-  </ul>
-
-  <!-- Tab Content -->
-  <div class="tab-content" id="categoryTabsContent">
-
-    <!-- ==================== EXPENSE CATEGORIES ==================== -->
-    <div class="tab-pane fade show active" id="expense-pane" role="tabpanel">
-      <div class="category-card card">
-        <div class="card-body">
-          <!-- Add Expense Category -->
-          <div class="add-category-form">
-            <h5 class="mb-3">➕ Add New Expense Category</h5>
-            <form method="post">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="expense_save">
-              <input type="hidden" name="id" value="">
-              <div class="row g-3">
-                <div class="col-md-6">
-                  <label class="form-label">Category Name</label>
-                  {{ expense_form.name }}
-                </div>
-                <div class="col-md-6">
-                  <label class="form-label">Monthly Limit</label>
-                  {{ expense_form.monthly_limit }}
-                </div>
-                <div class="col-md-6">
-                  <label class="form-label">On Home</label>
-                  {{ expense_form.group }}
-                </div>
-                <div class="col-md-6">
-                  <label class="form-label">Property <span class="text-muted small">(Home categories only)</span></label>
-                  {{ expense_form.home_property }}
-                </div>
-                <div class="col-12">
-                  <button type="submit" class="btn btn-success w-100">Add Expense Category</button>
-                </div>
-              </div>
-            </form>
-          </div>
-
-          <!-- Expense Categories Table -->
-          <div class="table-responsive">
-            <table class="table category-table table-hover align-middle">
-              <thead>
-                <tr>
-                  <th>Category Name</th>
-                  <th>Monthly Limit</th>
-                  <th>On Home</th>
-                  <th style="width:230px;">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for cat in expense_categories %}
-                <tr>
-                  <td><a href="{% url 'category_expense_list' cat.name %}" class="text-decoration-none fw-bold">{{ cat.name }}</a></td>
-                  <td>{{ cat.monthly_limit|money }}</td>
-                  <td>{% if cat.group == "home" and cat.home_property %}Home: {{ cat.home_property.name }}{% else %}{{ cat.get_group_display }}{% endif %}</td>
-                  <td class="action-buttons">
-                    <button type="button" class="btn btn-sm btn-primary"
-                            onclick="openExpenseModal('{{ cat.id }}', '{{ cat.name|escapejs }}', '{{ cat.monthly_limit }}', '{{ cat.group }}', '{{ cat.home_property_id|default:'' }}')">
-                      Edit
-                    </button>
-                    <form method="post" style="display:inline;">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="expense_archive">
-                      <input type="hidden" name="id" value="{{ cat.id }}">
-                      <button type="submit" class="btn btn-sm btn-secondary"
-                              title="Hide from dashboards and dropdowns">Archive</button>
-                    </form>
-                    <form method="post" style="display:inline;">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="expense_delete">
-                      <input type="hidden" name="id" value="{{ cat.id }}">
-                      <button type="submit" class="btn btn-sm btn-danger"
-                              onclick="return confirm('Delete {{ cat.name }}?');">Delete</button>
-                    </form>
-                  </td>
-                </tr>
-                {% empty %}
-                <tr>
-                  <td colspan="3" class="text-center text-muted py-4">
-                    No expense categories yet. Add one above to get started!
-                  </td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Archived Expense Categories -->
-          {% if archived_categories %}
-          <div class="mt-3">
-            <button class="btn btn-sm btn-outline-secondary" type="button"
-                    data-bs-toggle="collapse" data-bs-target="#archivedExpenseCollapse">
-              Show Archived ({{ archived_categories|length }})
-            </button>
-            <div class="collapse mt-2" id="archivedExpenseCollapse">
-              <table class="table category-table table-hover align-middle">
-                <thead>
-                  <tr>
-                    <th>Category Name</th>
-                    <th>Monthly Limit</th>
-                    <th style="width:180px;">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {% for cat in archived_categories %}
-                  <tr class="text-muted">
-                    <td><a href="{% url 'category_expense_list' cat.name %}" class="text-decoration-none text-muted fw-bold">{{ cat.name }}</a> <span class="badge bg-secondary ms-1">Archived</span></td>
-                    <td>{{ cat.monthly_limit|money }}</td>
-                    <td class="action-buttons">
-                      <form method="post" style="display:inline;">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="expense_unarchive">
-                        <input type="hidden" name="id" value="{{ cat.id }}">
-                        <button type="submit" class="btn btn-sm btn-outline-success">Restore</button>
-                      </form>
-                      <form method="post" style="display:inline;">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="expense_delete">
-                        <input type="hidden" name="id" value="{{ cat.id }}">
-                        <button type="submit" class="btn btn-sm btn-danger"
-                                onclick="return confirm('Permanently delete {{ cat.name }}?');">Delete</button>
-                      </form>
-                    </td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== INCOME CATEGORIES ==================== -->
-    <div class="tab-pane fade" id="income-pane" role="tabpanel">
-      <div class="category-card card">
-        <div class="card-body">
-          <!-- Add Income Category -->
-          <div class="add-category-form">
-            <h5 class="mb-3">➕ Add New Income Category</h5>
-            <form method="post">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="income_save">
-              <input type="hidden" name="id" value="">
-              <div class="row g-3">
-                <div class="col-md-5">
-                  <label class="form-label">Category Name</label>
-                  {{ income_form.name }}
-                </div>
-                <div class="col-md-4">
-                  <label class="form-label">Monthly Target</label>
-                  {{ income_form.monthly_target }}
-                </div>
-                <div class="col-md-3 d-flex align-items-end">
-                  <div class="form-check">
-                    {{ income_form.taxable_default }}
-                    <label class="form-check-label ms-1" for="{{ income_form.taxable_default.id_for_label }}">
-                      Taxable by Default
-                    </label>
-                  </div>
-                </div>
-                <div class="col-12">
-                  <button type="submit" class="btn btn-success w-100">Add Income Category</button>
-                </div>
-              </div>
-            </form>
-          </div>
-
-          <!-- Income Categories Table -->
-          <div class="table-responsive">
-            <table class="table category-table table-hover align-middle">
-              <thead>
-                <tr>
-                  <th>Category Name</th>
-                  <th>Monthly Target</th>
-                  <th>Taxable Default</th>
-                  <th style="width:180px;">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for inc in income_categories %}
-                <tr>
-                  <td><strong>{{ inc.name }}</strong></td>
-                  <td>
-                    {% if inc.monthly_target %}
-                      {{ inc.monthly_target|money }}
-                    {% else %}
-                      <span class="text-muted">—</span>
-                    {% endif %}
-                  </td>
-                  <td>
-                    {% if inc.taxable_default %}
-                      <span class="badge bg-warning text-dark">Yes</span>
-                    {% else %}
-                      <span class="badge bg-secondary">No</span>
-                    {% endif %}
-                  </td>
-                  <td class="action-buttons">
-                    <button type="button" class="btn btn-sm btn-primary"
-                            onclick="openIncomeModal('{{ inc.id }}', '{{ inc.name|escapejs }}', '{{ inc.monthly_target|default_if_none:"" }}', '{{ inc.taxable_default|yesno:"1,0" }}')">
-                      Edit
-                    </button>
-                    <form method="post" style="display:inline;">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="income_archive">
-                      <input type="hidden" name="id" value="{{ inc.id }}">
-                      <button type="submit" class="btn btn-sm btn-secondary"
-                              title="Hide from menus for new entries; history is kept">Archive</button>
-                    </form>
-                    <form method="post" style="display:inline;">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="income_delete">
-                      <input type="hidden" name="id" value="{{ inc.id }}">
-                      <button type="submit" class="btn btn-sm btn-danger"
-                              onclick="return confirm('Delete {{ inc.name }}?');">Delete</button>
-                    </form>
-                  </td>
-                </tr>
-                {% empty %}
-                <tr>
-                  <td colspan="4" class="text-center text-muted py-4">
-                    No income categories yet. Add one above to get started! 🚀
-                  </td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          {% if archived_income_categories %}
-          <div class="mt-3">
-            <button class="btn btn-sm btn-outline-secondary" type="button"
-                    data-bs-toggle="collapse" data-bs-target="#archivedIncomeCollapse">
-              Show Archived ({{ archived_income_categories|length }})
-            </button>
-            <div class="collapse mt-2" id="archivedIncomeCollapse">
-              <table class="table category-table table-hover align-middle">
-                <tbody>
-                  {% for inc in archived_income_categories %}
-                  <tr class="text-muted">
-                    <td class="fw-bold">{{ inc.name }} <span class="badge bg-secondary ms-1">Archived</span></td>
-                    <td class="action-buttons" style="width:180px;">
-                      <form method="post" style="display:inline;">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="income_unarchive">
-                        <input type="hidden" name="id" value="{{ inc.id }}">
-                        <button type="submit" class="btn btn-sm btn-outline-success">Restore</button>
-                      </form>
-                      <form method="post" style="display:inline;">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="income_delete">
-                        <input type="hidden" name="id" value="{{ inc.id }}">
-                        <button type="submit" class="btn btn-sm btn-danger"
-                                onclick="return confirm('Permanently delete {{ inc.name|escapejs }}?');">Delete</button>
-                      </form>
-                    </td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <!-- ==================== WITHHOLDING CATEGORIES ==================== -->
-    <div class="tab-pane fade" id="withholding-pane" role="tabpanel">
-      <div class="category-card card">
-        <div class="card-body">
-          <!-- Add Withholding Category -->
-          <div class="add-category-form">
-            <h5 class="mb-3">➕ Add New Withholding Bucket</h5>
-            <form method="post">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="withholding_save">
-              <input type="hidden" name="id" value="">
-              <div class="row g-3">
-                <div class="col-md-4">
-                  <label class="form-label">Bucket Name</label>
-                  {{ withholding_form.name }}
-                </div>
-                <div class="col-md-4">
-                  <label class="form-label">Withholding Account</label>
-                  {{ withholding_form.account }}
-                </div>
-                <div class="col-md-4">
-                  <label class="form-label">Monthly Target</label>
-                  {{ withholding_form.monthly_target }}
-                </div>
-                <div class="col-md-6">
-                  <label class="form-label">Target Amount (Goal)</label>
-                  {{ withholding_form.target_amount }}
-                </div>
-                <div class="col-md-6">
-                  <label class="form-label">Next Due Date</label>
-                  {{ withholding_form.next_due_date }}
-                </div>
-                <div class="col-12">
-                  <button type="submit" class="btn btn-success w-100">Add Withholding Bucket</button>
-                </div>
-              </div>
-            </form>
-          </div>
-
-          <!-- Withholding Categories Table -->
-          <div class="table-responsive">
-            <table class="table category-table table-hover align-middle">
-              <thead>
-                <tr>
-                  <th>Bucket Name</th>
-                  <th>Account</th>
-                  <th>Monthly Target</th>
-                  <th>Target Amount</th>
-                  <th>Next Due Date</th>
-                  <th style="width:180px;">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for wh in withholding_categories %}
-                <tr>
-                  <td><strong>{{ wh.name }}</strong></td>
-                  <td><span class="badge-account">{{ wh.account.name }}</span></td>
-                  <td>
-                    {% if wh.monthly_target %}
-                      {{ wh.monthly_target|money }}
-                    {% else %}
-                      <span class="text-muted">—</span>
-                    {% endif %}
-                  </td>
-                  <td>{{ wh.target_amount|money }}</td>
-                  <td>
-                    {% if wh.next_due_date %}
-                      {{ wh.next_due_date|day }}
-                    {% else %}
-                      <span class="text-muted">—</span>
-                    {% endif %}
-                  </td>
-                  <td class="action-buttons">
-                    <button type="button" class="btn btn-sm btn-primary"
-                            onclick="openWithholdingModal('{{ wh.id }}', '{{ wh.name|escapejs }}', '{{ wh.account.id }}', '{{ wh.monthly_target|default_if_none:"" }}', '{{ wh.target_amount }}', '{% if wh.next_due_date %}{{ wh.next_due_date|date:"Y-m-d" }}{% endif %}')">
-                      Edit
-                    </button>
-                    <form method="post" style="display:inline;">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="withholding_archive">
-                      <input type="hidden" name="id" value="{{ wh.id }}">
-                      <button type="submit" class="btn btn-sm btn-secondary"
-                              title="Hide from menus for new entries; history is kept">Archive</button>
-                    </form>
-                    <form method="post" style="display:inline;">
-                      {% csrf_token %}
-                      <input type="hidden" name="action" value="withholding_delete">
-                      <input type="hidden" name="id" value="{{ wh.id }}">
-                      <button type="submit" class="btn btn-sm btn-danger"
-                              onclick="return confirm('Delete {{ wh.name }}?');">Delete</button>
-                    </form>
-                  </td>
-                </tr>
-                {% empty %}
-                <tr>
-                  <td colspan="6" class="text-center text-muted py-4">
-                    No withholding buckets yet. Add one above to get started! 🚀
-                  </td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-          {% if archived_withholding_categories %}
-          <div class="mt-3">
-            <button class="btn btn-sm btn-outline-secondary" type="button"
-                    data-bs-toggle="collapse" data-bs-target="#archivedWithholdingCollapse">
-              Show Archived ({{ archived_withholding_categories|length }})
-            </button>
-            <div class="collapse mt-2" id="archivedWithholdingCollapse">
-              <table class="table category-table table-hover align-middle">
-                <tbody>
-                  {% for wh in archived_withholding_categories %}
-                  <tr class="text-muted">
-                    <td class="fw-bold">{{ wh.name }} <small>({{ wh.account.name }})</small> <span class="badge bg-secondary ms-1">Archived</span></td>
-                    <td class="action-buttons" style="width:180px;">
-                      <form method="post" style="display:inline;">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="withholding_unarchive">
-                        <input type="hidden" name="id" value="{{ wh.id }}">
-                        <button type="submit" class="btn btn-sm btn-outline-success">Restore</button>
-                      </form>
-                      <form method="post" style="display:inline;">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="withholding_delete">
-                        <input type="hidden" name="id" value="{{ wh.id }}">
-                        <button type="submit" class="btn btn-sm btn-danger"
-                                onclick="return confirm('Permanently delete {{ wh.name|escapejs }}?');">Delete</button>
-                      </form>
-                    </td>
-                  </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
+  <div class="ui-tabs" role="tablist" aria-label="What to show">
+    <button type="button" role="tab" data-cats-tab="spending">Spending</button>
+    <button type="button" role="tab" data-cats-tab="income">Income</button>
+    <button type="button" role="tab" data-cats-tab="buckets">Buckets</button>
   </div>
-</div>
 
-<!-- BACKDROP (shared) -->
-<div id="categoryModalBackdrop" style="
-  display:none; position:fixed; top:0; left:0; width:100%; height:100%;
-  background-color:rgba(0,0,0,0.5); z-index:999;
-"></div>
+  {% with first=months.0 last=months|last %}
+  <section data-pane="spending" role="tabpanel" aria-label="Spending">
+    <p class="ui-cats-note">The average is for {{ first|date:"M" }} to {{ last|date:"M Y" }}, without what buckets paid. A month with nothing spent counts as $0.</p>
+    {% for g in spending %}
+      {% include "parts/category_group.html" with group=g amount_label="Monthly limit" second_label="3-month average" %}
+    {% empty %}
+      <p class="ui-cats-note">No categories yet. Add your first one with Add category.</p>
+    {% endfor %}
+    {% include "parts/category_archived.html" with rows=archived.expense %}
+  </section>
 
-<!-- ==================== EXPENSE EDIT MODAL ==================== -->
-<div id="editExpenseCategoryModal" style="
-  display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
-  background:white; padding:24px; border-radius:12px; box-shadow:0 8px 32px rgba(0,0,0,0.3);
-  z-index:1000; width:520px; max-width:90%;
-">
-  <h4 class="mb-3">✏️ Edit Expense Category</h4>
-  <form method="post" id="edit-expense-form">
+  <section data-pane="income" role="tabpanel" aria-label="Income" hidden>
+    <p class="ui-cats-note">The average received is for {{ first|date:"M" }} to {{ last|date:"M Y" }}.</p>
+    {% for g in income %}
+      {% include "parts/category_group.html" with group=g amount_label="Monthly target" second_label="3-month average" %}
+    {% empty %}
+      <p class="ui-cats-note">No income categories yet.</p>
+    {% endfor %}
+    {% include "parts/category_archived.html" with rows=archived.income %}
+  </section>
+  {% endwith %}
+
+  <section data-pane="buckets" role="tabpanel" aria-label="Buckets" hidden>
+    <p class="ui-cats-note">The monthly target is what you plan to put in each month; the Buckets page funds them.</p>
+    {% for g in buckets %}
+      {% include "parts/category_group.html" with group=g amount_label="Monthly target" second_label="In the bucket now" %}
+    {% empty %}
+      <p class="ui-cats-note">No buckets yet.</p>
+    {% endfor %}
+    {% include "parts/category_archived.html" with rows=archived.bucket %}
+  </section>
+
+  <div class="ui-toast" role="status" data-cats-toast hidden><span data-cats-said></span><button type="button" data-cats-undo>Undo</button></div>
+
+  {# Archive, Unarchive and Delete from a ⋯ menu post this #}
+  <form method="post" data-cats-action hidden>
     {% csrf_token %}
-    <input type="hidden" name="action" value="expense_save">
-    <input type="hidden" name="id" id="edit-expense-id">
-
-    <div class="mb-3">
-      <label class="form-label">Name:</label>
-      <input type="text" class="form-control" name="name" id="edit-expense-name" required>
-    </div>
-
-    <div class="mb-3">
-      <label class="form-label">Monthly Limit:</label>
-      <input type="number" step="0.01" class="form-control" name="monthly_limit" id="edit-expense-monthly-limit" required>
-    </div>
-
-    <div class="mb-3">
-      <label class="form-label" for="edit-expense-group">On Home:</label>
-      <select class="form-select" name="group" id="edit-expense-group">
-        {% for value, label in category_groups %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-      </select>
-    </div>
-
-    <div class="mb-3">
-      <label class="form-label" for="edit-expense-property">Property (Home categories only):</label>
-      <select class="form-select" name="home_property" id="edit-expense-property">
-        <option value="">None</option>
-        {% for prop in properties %}<option value="{{ prop.pk }}">{{ prop.name }}</option>{% endfor %}
-      </select>
-    </div>
-
-    <div class="text-end mt-3">
-      <button type="submit" class="btn btn-primary me-2">Save Changes</button>
-      <button type="button" class="btn btn-secondary" onclick="closeExpenseModal()">Cancel</button>
-    </div>
+    <input type="hidden" name="action"><input type="hidden" name="id">
   </form>
+
+  {# ---- The edit pop-ups, one per tab, filled in from the row ---- #}
+  <dialog class="ui ui-dialog" data-cats-dialog="expense" aria-labelledby="cats-expense-title">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="expense_save"><input type="hidden" name="id">
+      <h2 id="cats-expense-title" data-title-new="Add category" data-title-edit="Edit category">Edit category</h2>
+      <div class="ui-cats-form">
+        <label class="ui-pop-field">Name<input type="text" name="name" maxlength="100" required></label>
+        <label class="ui-pop-field">Monthly limit<input type="number" name="monthly_limit" step="0.01" min="0" placeholder="No limit"></label>
+        <label class="ui-pop-field">Group
+          <select name="group">{% for value, label in category_groups %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+        </label>
+        <label class="ui-pop-field" data-cats-property>Property
+          <select name="home_property"><option value="">None</option>{% for prop in properties %}<option value="{{ prop.pk }}">{{ prop.name }}</option>{% endfor %}</select>
+        </label>
+        <label class="ui-pop-field">Savings target per paycheque<input type="number" name="savings_target_per_paycheque" step="0.01" min="0" placeholder="None"></label>
+        <label class="ui-cats-check"><input type="checkbox" name="pinned"> Pinned on Home</label>
+      </div>
+      <div class="ui-btns"><button type="button" class="ui-btn" data-dialog-close>Cancel</button><button class="ui-btn ui-btn-go">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="ui ui-dialog" data-cats-dialog="income" aria-labelledby="cats-income-title">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="income_save"><input type="hidden" name="id">
+      <h2 id="cats-income-title" data-title-new="Add income category" data-title-edit="Edit income category">Edit income category</h2>
+      <div class="ui-cats-form">
+        <label class="ui-pop-field">Name<input type="text" name="name" maxlength="100" required></label>
+        <label class="ui-pop-field">Monthly target<input type="number" name="monthly_target" step="0.01" min="0" placeholder="None"></label>
+        <label class="ui-pop-field">Default rental unit
+          <select name="default_rental_unit"><option value="">None</option>{% for unit in rental_units %}<option value="{{ unit.pk }}">{{ unit.property.name }}: {{ unit.name }}</option>{% endfor %}</select>
+        </label>
+        <label class="ui-cats-check"><input type="checkbox" name="taxable_default"> Taxable by default</label>
+        <label class="ui-cats-check"><input type="checkbox" name="pinned"> Pinned on Home</label>
+      </div>
+      <div class="ui-btns"><button type="button" class="ui-btn" data-dialog-close>Cancel</button><button class="ui-btn ui-btn-go">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="ui ui-dialog" data-cats-dialog="bucket" aria-labelledby="cats-bucket-title">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="bucket_save"><input type="hidden" name="id">
+      <h2 id="cats-bucket-title" data-title-new="Add bucket" data-title-edit="Edit bucket">Edit bucket</h2>
+      <div class="ui-cats-form">
+        <label class="ui-pop-field">Name<input type="text" name="name" maxlength="100" required></label>
+        <label class="ui-pop-field">Account
+          <select name="account" required>{% for wa in withholding_accounts %}<option value="{{ wa.pk }}">{{ wa.name }}</option>{% endfor %}</select>
+        </label>
+        <label class="ui-pop-field">Monthly target<input type="number" name="monthly_target" step="0.01" min="0" placeholder="None"></label>
+        <label class="ui-pop-field">Goal balance<input type="number" name="target_amount" step="0.01" min="0" placeholder="0"></label>
+        <label class="ui-pop-field">Next due<input type="date" name="next_due_date"></label>
+        <label class="ui-cats-check"><input type="checkbox" name="pinned"> Pinned on Home</label>
+      </div>
+      <div class="ui-btns"><button type="button" class="ui-btn" data-dialog-close>Cancel</button><button class="ui-btn ui-btn-go">Save</button></div>
+    </form>
+  </dialog>
 </div>
-
-<!-- ==================== INCOME EDIT MODAL ==================== -->
-<div id="editIncomeCategoryModal" style="
-  display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
-  background:white; padding:24px; border-radius:12px; box-shadow:0 8px 32px rgba(0,0,0,0.3);
-  z-index:1000; width:520px; max-width:90%;
-">
-  <h4 class="mb-3">✏️ Edit Income Category</h4>
-  <form method="post" id="edit-income-form">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="income_save">
-    <input type="hidden" name="id" id="edit-income-id">
-
-    <div class="mb-3">
-      <label class="form-label">Name:</label>
-      <input type="text" class="form-control" name="name" id="edit-income-name" required>
-    </div>
-
-    <div class="mb-3">
-      <label class="form-label">Monthly Target:</label>
-      <input type="number" step="0.01" class="form-control" name="monthly_target" id="edit-income-monthly-target">
-    </div>
-
-    <div class="form-check mb-3">
-      <input class="form-check-input" type="checkbox" name="taxable_default" id="edit-income-taxable-default">
-      <label class="form-check-label" for="edit-income-taxable-default">
-        Taxable by default
-      </label>
-    </div>
-
-    <div class="text-end mt-3">
-      <button type="submit" class="btn btn-primary me-2">Save Changes</button>
-      <button type="button" class="btn btn-secondary" onclick="closeIncomeModal()">Cancel</button>
-    </div>
-  </form>
-</div>
-
-<!-- ==================== WITHHOLDING EDIT MODAL ==================== -->
-<div id="editWithholdingCategoryModal" style="
-  display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
-  background:white; padding:24px; border-radius:12px; box-shadow:0 8px 32px rgba(0,0,0,0.3);
-  z-index:1000; width:600px; max-width:90%;
-">
-  <h4 class="mb-3">✏️ Edit Withholding Bucket</h4>
-  <form method="post" id="edit-withholding-form">
-    {% csrf_token %}
-    <input type="hidden" name="action" value="withholding_save">
-    <input type="hidden" name="id" id="edit-withholding-id">
-
-    <div class="row">
-      <div class="col-md-6 mb-3">
-        <label class="form-label">Name:</label>
-        <input type="text" class="form-control" name="name" id="edit-withholding-name" required>
-      </div>
-
-      <div class="col-md-6 mb-3">
-        <label class="form-label">Withholding Account:</label>
-        <select class="form-select" name="account" id="edit-withholding-account" required>
-          {% for wa in withholding_accounts %}
-            <option value="{{ wa.pk }}">{{ wa.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="col-md-6 mb-3">
-        <label class="form-label">Monthly Target:</label>
-        <input type="number" step="0.01" class="form-control" name="monthly_target" id="edit-withholding-monthly-target">
-      </div>
-
-      <div class="col-md-6 mb-3">
-        <label class="form-label">Target Amount:</label>
-        <input type="number" step="0.01" class="form-control" name="target_amount" id="edit-withholding-target-amount" required>
-      </div>
-
-      <div class="col-12 mb-3">
-        <label class="form-label">Next Due Date:</label>
-        <input type="date" class="form-control" name="next_due_date" id="edit-withholding-due-date">
-      </div>
-    </div>
-
-    <div class="text-end mt-3">
-      <button type="submit" class="btn btn-primary me-2">Save Changes</button>
-      <button type="button" class="btn btn-secondary" onclick="closeWithholdingModal()">Cancel</button>
-    </div>
-  </form>
-</div>
-
-<script>
-  function showBackdrop() {
-    document.getElementById("categoryModalBackdrop").style.display = "block";
-  }
-  function hideBackdrop() {
-    document.getElementById("categoryModalBackdrop").style.display = "none";
-  }
-
-  // -------- Expense modal --------
-  function openExpenseModal(id, name, limit, group, property) {
-    document.getElementById("edit-expense-id").value = id;
-    document.getElementById("edit-expense-name").value = name;
-    document.getElementById("edit-expense-monthly-limit").value = limit;
-    document.getElementById("edit-expense-group").value = group || "everyday";
-    document.getElementById("edit-expense-property").value = property || "";
-
-    document.getElementById("editExpenseCategoryModal").style.display = "block";
-    showBackdrop();
-  }
-
-  function closeExpenseModal() {
-    document.getElementById("editExpenseCategoryModal").style.display = "none";
-    hideBackdrop();
-  }
-
-  // -------- Income modal --------
-  function openIncomeModal(id, name, target, taxableFlag) {
-    document.getElementById("edit-income-id").value = id;
-    document.getElementById("edit-income-name").value = name;
-    document.getElementById("edit-income-monthly-target").value = target;
-    document.getElementById("edit-income-taxable-default").checked = (taxableFlag === "1");
-
-    document.getElementById("editIncomeCategoryModal").style.display = "block";
-    showBackdrop();
-  }
-
-  function closeIncomeModal() {
-    document.getElementById("editIncomeCategoryModal").style.display = "none";
-    hideBackdrop();
-  }
-
-  // -------- Withholding modal --------
-  function openWithholdingModal(id, name, accountId, monthlyTarget, targetAmount, dueDate) {
-    document.getElementById("edit-withholding-id").value = id;
-    document.getElementById("edit-withholding-name").value = name;
-    document.getElementById("edit-withholding-account").value = accountId;
-    document.getElementById("edit-withholding-monthly-target").value = monthlyTarget;
-    document.getElementById("edit-withholding-target-amount").value = targetAmount;
-    document.getElementById("edit-withholding-due-date").value = dueDate;
-
-    document.getElementById("editWithholdingCategoryModal").style.display = "block";
-    showBackdrop();
-  }
-
-  function closeWithholdingModal() {
-    document.getElementById("editWithholdingCategoryModal").style.display = "none";
-    hideBackdrop();
-  }
-
-  // Backdrop click closes all modals
-  document.getElementById("categoryModalBackdrop").addEventListener("click", function() {
-    closeExpenseModal();
-    closeIncomeModal();
-    closeWithholdingModal();
-  });
-
-  // ESC key closes all modals
-  document.addEventListener("keydown", function(event) {
-    if (event.key === "Escape") {
-      closeExpenseModal();
-      closeIncomeModal();
-      closeWithholdingModal();
-    }
-  });
-</script>
+<script src="{% static 'js/categories-page.js' %}"></script>
 {% endblock %}

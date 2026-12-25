@@ -66,7 +66,7 @@ class ProtectDeletesTests(TestCase):
             self.post_settings(f"{prefix}_archive", obj)
             self.assertTrue(type(obj).objects.get(pk=obj.pk).is_archived)
             response = self.client.get("/categories/")
-            self.assertContains(response, "Show Archived (1)")
+            self.assertContains(response, "1 hidden from menus")  # the folded Archived card (FF-63)
             self.post_settings(f"{prefix}_unarchive", obj)
             self.assertFalse(type(obj).objects.get(pk=obj.pk).is_archived)
 

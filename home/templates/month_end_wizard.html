@@ -1,846 +1,240 @@
 {% extends 'base.html' %}
 {% load finance_filters %}
-{% load humanize %}
+{% comment %}
+  Month-end close (FF-53): pick a month, then 1. Check (home/month_check.py), 2. Totals and balances, 3. Lock.
+  Design: docs/ui/ff-53-month-close.html. The view is month_end_wizard in home/views.py.
+{% endcomment %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
+<div class="ui ui-close">
 
-<style>
-  .wizard-container {
-    max-width: 900px;
-    margin: 0 auto;
-  }
-
-  .wizard-progress {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 2rem;
-    position: relative;
-  }
-
-  .wizard-progress::before {
-    content: '';
-    position: absolute;
-    top: 20px;
-    left: 0;
-    right: 0;
-    height: 2px;
-    background: #e0e0e0;
-    z-index: 0;
-  }
-
-  .wizard-step {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.5rem;
-    position: relative;
-    z-index: 1;
-  }
-
-  .wizard-step-circle {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: white;
-    border: 2px solid #e0e0e0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    transition: all 0.3s ease;
-  }
-
-  .wizard-step.active .wizard-step-circle {
-    background: #667eea;
-    border-color: #667eea;
-    color: white;
-  }
-
-  .wizard-step.completed .wizard-step-circle {
-    background: #198754;
-    border-color: #198754;
-    color: white;
-  }
-
-  .wizard-step-label {
-    font-size: 0.875rem;
-    color: #6c757d;
-    text-align: center;
-  }
-
-  .wizard-step.active .wizard-step-label {
-    color: #667eea;
-    font-weight: 600;
-  }
-
-  .wizard-card {
-    background: white;
-    border-radius: 12px;
-    padding: 2rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-  }
-
-  .summary-row {
-    display: flex;
-    justify-content: space-between;
-    padding: 1rem 0;
-    border-bottom: 1px solid #e9ecef;
-  }
-
-  .summary-row:last-child {
-    border-bottom: none;
-    font-weight: 700;
-    font-size: 1.1rem;
-  }
-
-  .summary-label {
-    color: #6c757d;
-  }
-
-  .summary-value {
-    font-weight: 600;
-  }
-
-  .summary-value.income {
-    color: #198754;
-  }
-
-  .summary-value.expense {
-    color: #dc3545;
-  }
-
-  .month-card {
-    border: 2px solid #e9ecef;
-    border-radius: 8px;
-    padding: 1.5rem;
-    margin-bottom: 1rem;
-    transition: all 0.2s ease;
-    cursor: pointer;
-  }
-
-  .month-card:hover:not(.disabled) {
-    border-color: #667eea;
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
-  }
-
-  .month-card.disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-    background: #f8f9fa;
-  }
-
-  .month-card.closed {
-    border-color: #198754;
-    background: #f0fdf4;
-  }
-
-  .wizard-actions {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 2rem;
-    padding-top: 2rem;
-    border-top: 1px solid #e9ecef;
-  }
-
-  .account-snapshot-table {
-    width: 100%;
-    margin-top: 1rem;
-  }
-
-  .account-snapshot-table td {
-    padding: 0.75rem;
-    border-bottom: 1px solid #e9ecef;
-  }
-
-  .account-snapshot-table tr:last-child td {
-    border-bottom: 2px solid #667eea;
-    font-weight: 700;
-  }
-</style>
-
-<div class="wizard-container container my-4">
-  <h1 class="finch-page-header">🔒 Month-End Close Wizard</h1>
-  <p class="finch-page-subtitle">Lock your month and create financial snapshots</p>
-
-  <!-- Progress Bar -->
-  <div class="wizard-progress">
-    <div class="wizard-step {% if step == 1 %}active{% elif step > 1 %}completed{% endif %}">
-      <div class="wizard-step-circle">1</div>
-      <div class="wizard-step-label">Select Month</div>
-    </div>
-    <div class="wizard-step {% if step == 2 %}active{% elif step > 2 %}completed{% endif %}">
-      <div class="wizard-step-circle">2</div>
-      <div class="wizard-step-label">Financial Summary</div>
-    </div>
-    <div class="wizard-step {% if step == 3 %}active{% elif step > 3 %}completed{% endif %}">
-      <div class="wizard-step-circle">3</div>
-      <div class="wizard-step-label">Account Balances</div>
-    </div>
-    <div class="wizard-step {% if step == 4 %}active{% elif step > 4 %}completed{% endif %}">
-      <div class="wizard-step-circle">4</div>
-      <div class="wizard-step-label">Net Worth</div>
-    </div>
-    <div class="wizard-step {% if step == 5 %}active{% endif %}">
-      <div class="wizard-step-circle">5</div>
-      <div class="wizard-step-label">Confirm</div>
-    </div>
-  </div>
-
-  <!-- Step 1: Select Month -->
-  {% if step == 1 %}
-  <div class="wizard-card">
-    <h3 class="mb-4">Select Month to Close</h3>
-
-    {% for month_date, month_data in months %}
-      {% if month_data.can_close %}
-        <a href="?step=2&month={{ month_data.key }}" class="text-decoration-none">
-          <div class="month-card">
-            <div class="d-flex justify-content-between align-items-center">
-              <div>
-                <h5 class="mb-1">{{ month_data.display }}</h5>
-                {% if month_data.reopened %}
-                <small class="text-warning-emphasis d-block">Reopened {{ month_data.reopened.reopened_at|day }}{% if month_data.reopened.reopen_reason %}: {{ month_data.reopened.reopen_reason }}{% endif %}</small>
-                <small class="text-muted">Click to close it again</small>
-                {% else %}
-                <small class="text-muted">Click to close this month</small>
-                {% endif %}
-              </div>
-              <div class="text-end">
-                {% if month_data.reopened %}
-                <span class="badge bg-warning text-dark">Reopened</span>
-                {% else %}
-                <span class="badge bg-primary">Available</span>
-                {% endif %}
-              </div>
-            </div>
-          </div>
-        </a>
-      {% elif month_data.is_closed %}
-        <div class="month-card closed" style="cursor: default;">
-          <div class="d-flex justify-content-between align-items-center">
-            <div>
-              <h5 class="mb-1">{{ month_data.display }}</h5>
-              <small class="text-success">✓ Closed. Notes and receipts can still be edited.</small>
-            </div>
-            <div class="text-end">
-              <span class="badge bg-success">Closed</span>
-            </div>
-          </div>
-          <details class="mt-2">
-            <summary class="small text-muted" style="cursor: pointer;">Reopen to change amounts, dates or accounts</summary>
-            <form method="post" action="{% url 'month_end_reopen' %}" class="mt-2">
-              {% csrf_token %}
-              <input type="hidden" name="month" value="{{ month_data.key }}">
-              <label class="form-label small" for="reopen-reason-{{ month_data.key }}">Why are you reopening it?</label>
-              <input type="text" class="form-control form-control-sm mb-2" id="reopen-reason-{{ month_data.key }}"
-                     name="reason" required maxlength="500" placeholder="e.g. Fix TD charge entered under the wrong account">
-              <button type="submit" class="btn btn-sm btn-outline-warning">Reopen {{ month_data.display }}</button>
-            </form>
-          </details>
-        </div>
+{% if step == 1 %}
+  {# ---------------- Pick the month ---------------- #}
+  <h1 class="ui-page-title">Close a month</h1>
+  <p class="ui-close-note">Closing locks the month's amounts, saves its totals and balances, and makes a backup.</p>
+  <section class="ui-card ui-close-card">
+    {% for month_date, m in months %}
+    <div class="ui-close-row">
+      <div>
+        <b>{{ m.display }}</b>
+        <small>
+          {% if m.is_closed %}Closed. Notes and receipts can still be edited.{% if m.open_checks %} Closed with {{ m.open_checks|length }} thing{{ m.open_checks|length|pluralize }} open: {% for c in m.open_checks %}{{ c.title }}{% if not forloop.last %}; {% endif %}{% endfor %}.{% endif %}
+          {% elif m.reopened %}Reopened {{ m.reopened.reopened_at|day }}{% if m.reopened.reopen_reason %}: {{ m.reopened.reopen_reason }}{% endif %}
+          {% elif m.can_close %}Not closed yet
+          {% else %}Can be closed once it's over{% endif %}
+        </small>
+      </div>
+      {% if m.can_close %}
+        <a class="ui-btn{% if forloop.first or m.reopened %} ui-btn-go{% endif %}" href="?step=check&month={{ m.key }}">{% if m.reopened %}Close again{% else %}Close {{ m.display }}{% endif %}</a>
+      {% elif m.is_closed %}
+        <details class="ui-close-reopen">
+          <summary class="ui-btn">Reopen</summary>
+          <form method="post" action="{% url 'month_end_reopen' %}">
+            {% csrf_token %}
+            <input type="hidden" name="month" value="{{ m.key }}">
+            <label class="ui-pop-field">Why are you reopening it?
+              <input type="text" name="reason" required maxlength="500" placeholder="e.g. Fix a charge under the wrong account">
+            </label>
+            <button class="ui-btn">Reopen {{ m.display }}</button>
+          </form>
+        </details>
       {% else %}
-        <div class="month-card disabled">
-          <div class="d-flex justify-content-between align-items-center">
-            <div>
-              <h5 class="mb-1">{{ month_data.display }}</h5>
-              <small class="text-muted">Cannot close future months</small>
-            </div>
-            <div class="text-end">
-              <span class="badge bg-secondary">Future</span>
-            </div>
-          </div>
-        </div>
+        <span class="ui-soft ui-small">Future</span>
       {% endif %}
+    </div>
+    {% empty %}
+    <p class="ui-close-note">Nothing to close yet.</p>
     {% endfor %}
+  </section>
 
-    <div class="wizard-actions">
-      <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary finch-btn">
-        ← Cancel
-      </a>
-      <div></div>
+{% else %}
+  {# ---------------- The three steps ---------------- #}
+  <div class="ui-close-head">
+    <h1 class="ui-page-title">Close {{ month_display }}</h1>
+    <nav class="ui-close-steps" aria-label="Steps">
+      <a href="?step=check&month={{ month }}"{% if step == 'check' %} aria-current="step"{% endif %}>1. Check</a>
+      <a href="?step=totals&month={{ month }}"{% if step == 'totals' %} aria-current="step"{% endif %}>2. Totals and balances</a>
+      <a href="?step=lock&month={{ month }}"{% if step == 'lock' %} aria-current="step"{% endif %}>3. Lock</a>
+    </nav>
+  </div>
+
+  {% if step == 'check' %}
+  {% if found %}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">{{ found|length }} thing{{ found|length|pluralize }} to look at</h2>
+    {% for item in found %}
+    <div class="ui-close-row" data-check="{{ item.key }}">
+      <div><b>{{ item.title }}</b><small>{{ item.detail }}</small></div>
+      <a class="ui-btn" href="{{ item.url }}">{{ item.button }}</a>
     </div>
+    {% endfor %}
+  </section>
+  {% else %}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">Nothing to look at</h2>
+    <p class="ui-close-note">Everything checked is fine. Go on to the totals.</p>
+  </section>
+  {% endif %}
+  {% if fine %}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">Already fine</h2>
+    {% for text in fine %}<div class="ui-close-row ui-close-fine"><span><i aria-hidden="true">✓</i> {{ text }}</span></div>{% endfor %}
+  </section>
+  {% endif %}
+  <div class="ui-close-foot">
+    <p class="ui-close-note">You can close with things still open. They are noted on the closed month.</p>
+    <a class="ui-btn ui-btn-go" href="?step=totals&month={{ month }}">Continue to totals</a>
   </div>
   {% endif %}
 
-  <!-- Step 2: Financial Summary -->
-  {% if step == 2 %}
-  <div class="wizard-card">
-    <h3 class="mb-4">📊 Financial Summary: {{ month_display }}</h3>
+  {% if step == 'totals' %}
+  {# Money in and out #}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">Money in and out</h2>
+    <table class="ui-close-table">
+      {% for item in income_breakdown %}<tr><td>{{ item.name }}</td><td class="ui-num">{{ item.amount|money }}</td></tr>{% endfor %}
+      <tr class="ui-close-total"><td>Money in <small>income and Jenna's share</small></td><td class="ui-num">{{ total_income|money }}</td></tr>
+      <tr><td>Spending in categories with a limit</td><td class="ui-num">{{ total_planned_spent|negate|money }}</td></tr>
+      <tr><td>Spending in categories without one <small>{% if total_withholding_funded_unplanned %}{{ total_withholding_funded_unplanned|money }} more was paid from buckets{% else %}nothing paid from buckets{% endif %}</small></td><td class="ui-num">{{ total_true_unplanned_spent|negate|money }}</td></tr>
+      <tr><td>Put in buckets</td><td class="ui-num">{{ total_withholding_actual|negate|money }}</td></tr>
+      <tr class="ui-close-total"><td>{% if true_surplus < 0 %}Short this month{% else %}Left over{% endif %} <small>for information: closing doesn't move it</small></td><td class="ui-num{% if true_surplus < 0 %} ui-bad{% endif %}">{{ true_surplus|money:"+" }}</td></tr>
+    </table>
+    <p class="ui-close-note">All spending, bucket-paid included: {{ total_expenses|money }}. Saved on the month: {{ net_savings|money:"+" }} (money in less all spending). {{ transaction_count }} transactions.
+      {% if business_expense_total > 0 or business_reimbursement_total > 0 %}Business expenses {{ business_expense_total|money }} and reimbursements {{ business_reimbursement_total|money }} are left out of both.{% endif %}</p>
+  </section>
 
-    <div class="alert alert-info mb-4">
-      <strong>Review the detailed financial summary for {{ month_display }}</strong>
-      <p class="mb-0 mt-2">This analysis will be saved as a permanent snapshot.</p>
-    </div>
-
-    <!-- Income Breakdown -->
-    <div class="card mb-4">
-      <div class="card-header" style="background: linear-gradient(135deg, #28a745 0%, #20c997 100%); color: white;">
-        <h5 class="mb-0">💵 Income Breakdown</h5>
-      </div>
-      <div class="card-body">
-        {% if income_breakdown %}
-        <table class="table table-sm mb-0">
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th class="text-end">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in income_breakdown %}
-            <tr>
-              <td>{{ item.name }}</td>
-              <td class="text-end"><strong class="text-success">{{ item.amount|money }}</strong></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-          <tfoot>
-            <tr style="border-top: 4px solid #000;">
-              <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
-              <td class="text-end"><strong class="text-success">{{ total_income|money }}</strong></td>
-            </tr>
-          </tfoot>
-        </table>
-        {% else %}
-        <p class="text-muted mb-0">No income for this month.</p>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Business Reimbursement (Excluded) -->
-    {% if business_reimbursement_total > 0 %}
-    <div class="card mb-4 border-info">
-      <div class="card-header bg-info text-white">
-        <h5 class="mb-0">💼 Business Reimbursement (Excluded from Income)</h5>
-      </div>
-      <div class="card-body">
-        <div class="alert alert-info mb-0">
-          <strong>{{ business_reimbursement_total|money }}</strong> in business reimbursements this month.
-          <p class="mb-0 mt-2"><small>This amount is excluded from income calculations as it offsets business expenses.</small></p>
-        </div>
-      </div>
-    </div>
+  {# Categories #}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">Categories</h2>
+    <table class="ui-close-table">
+      <thead><tr><th>With a limit</th><th class="ui-num">Limit</th><th class="ui-num">Spent</th><th class="ui-num">Difference</th></tr></thead>
+      {% for item in planned_breakdown %}
+      <tr><td>{{ item.name }}</td><td class="ui-num">{{ item.budget|money0 }}</td><td class="ui-num">{{ item.spent|money }}</td>
+        <td class="ui-num ui-soft">{% if item.variance > 0 %}{{ item.variance|money0 }} over{% elif item.variance < 0 %}{{ item.variance|negate|money0 }} under{% else %}on it{% endif %}</td></tr>
+      {% endfor %}
+      <tr class="ui-close-total"><td>Total</td><td class="ui-num">{{ total_planned_budget|money0 }}</td><td class="ui-num">{{ total_planned_spent|money }}</td>
+        <td class="ui-num ui-soft">{% if planned_variance > 0 %}{{ planned_variance|money0 }} over{% elif planned_variance < 0 %}{{ planned_variance|negate|money0 }} under{% endif %}</td></tr>
+    </table>
+    {% if unplanned_breakdown %}
+    <table class="ui-close-table">
+      <thead><tr><th>Without a limit</th><th class="ui-num">Spent</th><th class="ui-num">From buckets</th><th class="ui-num">Out of pocket</th></tr></thead>
+      {% for item in unplanned_breakdown %}
+      <tr><td>{{ item.name }}{% if item.bucket_names %} <small>{{ item.bucket_names|join:", " }}</small>{% endif %}</td><td class="ui-num">{{ item.spent|money }}</td>
+        <td class="ui-num">{% if item.has_withholding %}{{ item.withholding_funded|money }}{% else %}—{% endif %}</td><td class="ui-num">{{ item.out_of_pocket|money }}</td></tr>
+      {% endfor %}
+      <tr class="ui-close-total"><td>Total</td><td class="ui-num">{{ total_unplanned_spent|money }}</td><td class="ui-num">{{ total_withholding_funded_unplanned|money }}</td><td class="ui-num">{{ total_true_unplanned_spent|money }}</td></tr>
+    </table>
     {% endif %}
+  </section>
 
-    <!-- Planned Expenses (with budgets) -->
-    <div class="card mb-4">
-      <div class="card-header" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white;">
-        <h5 class="mb-0">📋 Planned Expenses (Categories with Budgets)</h5>
-      </div>
-      <div class="card-body">
-        <div class="d-flex justify-content-between mb-3">
-          <div>
-            <strong>Total Budget:</strong> {{ total_planned_budget|money }}
-          </div>
-          <div>
-            <strong>Total Spent:</strong> {{ total_planned_spent|money }}
-          </div>
-          <div>
-            <strong>Variance:</strong>
-            <span class="{% if planned_variance > 0 %}text-danger{% elif planned_variance < 0 %}text-success{% endif %}">
-              {{ planned_variance|money:"+" }}
-            </span>
-          </div>
-        </div>
-
-        {% if planned_breakdown %}
-        <table class="table table-sm mb-0">
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th class="text-end">Budget</th>
-              <th class="text-end">Spent</th>
-              <th class="text-end">Variance</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in planned_breakdown %}
-            <tr>
-              <td>{{ item.name }}</td>
-              <td class="text-end">{{ item.budget|money }}</td>
-              <td class="text-end">{{ item.spent|money }}</td>
-              <td class="text-end">
-                <span class="{% if item.status == 'over' %}text-danger{% elif item.status == 'under' %}text-success{% endif %}">
-                  {{ item.variance|money:"+" }}
-                  {% if item.status == 'under' %}✓{% elif item.status == 'over' %}⚠️{% elif item.status == 'on_target' %}✓{% endif %}
-                </span>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-          <tfoot>
-            <tr style="border-top: 4px solid #000;">
-              <td><strong>Total Planned</strong></td>
-              <td class="text-end"><strong>{{ total_planned_budget|money }}</strong></td>
-              <td class="text-end"><strong>{{ total_planned_spent|money }}</strong></td>
-              <td class="text-end">
-                <strong class="{% if planned_variance > 0 %}text-danger{% elif planned_variance < 0 %}text-success{% endif %}">
-                  {{ planned_variance|money:"+" }}
-                </strong>
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-        {% else %}
-        <p class="text-muted mb-0">No planned expense categories for this month.</p>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Unplanned Expenses -->
-    <div class="card mb-4">
-      <div class="card-header bg-secondary text-white">
-        <h5 class="mb-0">💸 Unplanned Expenses (No Budget Set)</h5>
-      </div>
-      <div class="card-body">
-        {% if unplanned_breakdown %}
-        <table class="table table-sm mb-0">
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th class="text-end">Total</th>
-              <th class="text-end">Withholding Funded</th>
-              <th class="text-end">Out-of-Pocket</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in unplanned_breakdown %}
-            <tr{% if item.has_withholding %} class="fw-semibold"{% endif %}>
-              <td>{{ item.name }}</td>
-              <td class="text-end">{{ item.spent|money }}</td>
-              <td class="text-end text-muted">
-                {% if item.has_withholding %}{{ item.withholding_funded|negate|money }}{% else %}—{% endif %}
-              </td>
-              <td class="text-end">{{ item.out_of_pocket|money }}</td>
-            </tr>
-            {% if item.has_withholding %}
-            <tr class="text-muted small">
-              <td colspan="4" class="ps-3 fst-italic">Funded from: {{ item.bucket_names|join:", " }}</td>
-            </tr>
-            {% endif %}
-            {% endfor %}
-          </tbody>
-          <tfoot>
-            <tr style="border-top: 4px solid #000;">
-              <td><strong>Total Unplanned</strong></td>
-              <td class="text-end">{{ total_unplanned_spent|money }}</td>
-              <td class="text-end text-muted">{% if total_withholding_funded_unplanned %}{{ total_withholding_funded_unplanned|negate|money }}{% else %}—{% endif %}</td>
-              <td class="text-end"><strong>{{ total_true_unplanned_spent|money }}</strong></td>
-            </tr>
-          </tfoot>
-        </table>
-        {% else %}
-        <p class="text-muted mb-0">No unplanned expenses for this month.</p>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Business Expense (Reimbursable) -->
-    {% if business_expense_total > 0 %}
-    <div class="card mb-4 border-info">
-      <div class="card-header bg-info text-white">
-        <h5 class="mb-0">💼 Business Expense (Reimbursable)</h5>
-      </div>
-      <div class="card-body">
-        <div class="alert alert-info mb-0">
-          <strong>{{ business_expense_total|money }}</strong> in business expenses this month.
-          <p class="mb-0 mt-2"><small>This amount is excluded from net calculations as it will be reimbursed.</small></p>
-        </div>
-      </div>
-    </div>
-    {% endif %}
-
-    <!-- Withholding/Savings -->
-    <div class="card mb-4">
-      <div class="card-header" style="background: linear-gradient(135deg, #20c997 0%, #17a2b8 100%); color: white;">
-        <h5 class="mb-0">🏦 Savings Contributions (Withholding Buckets)</h5>
-      </div>
-      <div class="card-body">
-        <div class="d-flex justify-content-between mb-3">
-          <div>
-            <strong>Total Target:</strong> {{ total_withholding_target|money }}
-          </div>
-          <div>
-            <strong>Total Contributed:</strong> {{ total_withholding_actual|money }}
-          </div>
-          <div>
-            <strong>Variance:</strong>
-            <span class="{% if withholding_variance < 0 %}text-danger{% elif withholding_variance > 0 %}text-success{% endif %}">
-              {{ withholding_variance|money:"+" }}
-            </span>
-          </div>
-        </div>
-
-        {% if withholding_breakdown %}
-        <table class="table table-sm">
-          <thead>
-            <tr>
-              <th>Bucket</th>
-              <th class="text-end">Target</th>
-              <th class="text-end">Contributed</th>
-              <th class="text-end">Variance</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for item in withholding_breakdown %}
-            <tr>
-              <td>{{ item.name }}</td>
-              <td class="text-end">{{ item.target|money }}</td>
-              <td class="text-end">{{ item.actual|money }}</td>
-              <td class="text-end">
-                <span class="{% if item.status == 'under' %}text-danger{% elif item.status == 'over' %}text-success{% endif %}">
-                  {{ item.variance|money:"+" }}
-                  {% if item.status == 'over' %}✓{% elif item.status == 'under' %}⚠️{% elif item.status == 'on_target' %}✓{% endif %}
-                </span>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% else %}
-        <p class="text-muted mb-0">No withholding buckets with monthly targets.</p>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Excess Savings -->
-    {% if has_surplus %}
-    <div class="card mb-4 border-success">
-      <div class="card-header bg-success text-white">
-        <h5 class="mb-0">💰 Excess Available to Save</h5>
-      </div>
-      <div class="card-body">
-        <div class="alert alert-success">
-          <strong>Great news!</strong> You have a net surplus of {{ net_surplus|money }} this month.
-          {% if planned_under_spend > 0 %}
-          <p class="mb-0 mt-2">You under-spent planned categories by {{ planned_under_spend|money }}.</p>
-          {% endif %}
-        </div>
-
-        <div class="mb-4">
-          <h6 class="mb-3">Excess Breakdown:</h6>
-          <table class="table table-sm table-bordered mb-0">
-            <tbody>
-              <tr>
-                <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
-                <td class="text-end text-success"><strong>{{ total_income|money:"+" }}</strong></td>
-              </tr>
-              <tr>
-                <td>Less: Planned Expenses</td>
-                <td class="text-end text-danger">{{ total_planned_spent|negate|money }}</td>
-              </tr>
-              <tr>
-                <td>Less: Unplanned Expenses</td>
-                <td class="text-end text-danger">{{ total_unplanned_spent|negate|money }}</td>
-              </tr>
-              <tr>
-                <td>Less: Withholding Contributions</td>
-                <td class="text-end text-primary">{{ total_withholding_actual|negate|money }}</td>
-              </tr>
-              <tr style="border-top: 4px solid #198754; background-color: #d1e7dd;">
-                <td><strong>Excess Available to Save</strong></td>
-                <td class="text-end"><strong class="text-success">{{ excess_to_save|money }}</strong></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="form-text">
-          For information only — closing the month doesn't move this anywhere.
-          Set it aside yourself if you want to, from the Withholdings page.
-        </div>
-      </div>
-    </div>
-    {% else %}
-    <div class="card mb-4 border-warning">
-      <div class="card-header bg-warning text-dark">
-        <h5 class="mb-0">💰 Overall Summary</h5>
-      </div>
-      <div class="card-body">
-        {% if true_surplus < 0 %}
-        <div class="alert alert-danger mb-4">
-          <strong>Deficit Alert!</strong> After accounting for all expenses and savings contributions, you have a deficit of <strong>{{ deficit_amount|money }}</strong> this month.
-        </div>
-        {% else %}
-        <div class="alert alert-info mb-4">
-          <strong>Balanced.</strong> Your income and all allocations (expenses + savings) balanced out this month.
-        </div>
-        {% endif %}
-
-        <h6 class="mb-3">Month Summary:</h6>
-        <table class="table table-sm table-bordered mb-0">
-          <tbody>
-            <tr>
-              <td><strong>Total Money In</strong> <span class="text-muted small">(income + Jenna's share)</span></td>
-              <td class="text-end text-success"><strong>{{ total_income|money:"+" }}</strong></td>
-            </tr>
-            <tr>
-              <td>Less: Planned Expenses</td>
-              <td class="text-end text-danger">{{ total_planned_spent|negate|money }}</td>
-            </tr>
-            <tr>
-              <td>Less: Unplanned Expenses</td>
-              <td class="text-end text-danger">{{ total_unplanned_spent|negate|money }}</td>
-            </tr>
-            <tr>
-              <td>Less: Withholding Contributions</td>
-              <td class="text-end text-primary">{{ total_withholding_actual|negate|money }}</td>
-            </tr>
-            <tr style="border-top: 4px solid #000; {% if true_surplus < 0 %}background-color: #f8d7da;{% else %}background-color: #d1ecf1;{% endif %}">
-              <td><strong>Net Result</strong></td>
-              <td class="text-end">
-                <strong class="{% if true_surplus < 0 %}text-danger{% elif true_surplus > 0 %}text-success{% endif %}">
-                  {{ true_surplus|money:"+" }}
-                </strong>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-    {% endif %}
-
-    <div class="wizard-actions">
-      <a href="?step=1" class="btn btn-outline-secondary finch-btn">← Back</a>
-      <a href="?step=3&month={{ month }}" class="btn btn-primary finch-btn">Continue →</a>
-    </div>
-  </div>
+  {# Buckets #}
+  {% if withholding_breakdown %}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">Buckets</h2>
+    <table class="ui-close-table">
+      <thead><tr><th>Bucket</th><th class="ui-num">Monthly target</th><th class="ui-num">Put in</th></tr></thead>
+      {% for item in withholding_breakdown %}<tr><td>{{ item.name }}</td><td class="ui-num">{{ item.target|money0 }}</td><td class="ui-num">{{ item.actual|money }}</td></tr>{% endfor %}
+      <tr class="ui-close-total"><td>Total</td><td class="ui-num">{{ total_withholding_target|money0 }}</td><td class="ui-num">{{ total_withholding_actual|money }}</td></tr>
+    </table>
+  </section>
   {% endif %}
 
-  <!-- Step 3: Account Snapshots -->
-  {% if step == 3 %}
-  <div class="wizard-card">
-    <h3 class="mb-4">Account Balances: {{ month_display }}</h3>
-
-    <div class="alert alert-info mb-4">
-      <strong>💰 Account balances on {{ month_last_day|day }}</strong>
-      <p class="mb-0 mt-2">These balances will be saved as historical snapshots. Accounts that track their balance
-        leave out anything recorded after the month ended; the others show the balance as you last typed it in.</p>
-    </div>
-
-    <!-- Regular Accounts (Liquid Assets) -->
-    {% if regular_accounts %}
-    <h5 class="mb-3">💵 Liquid Assets</h5>
-    <table class="account-snapshot-table mb-4">
-      {% for account in regular_accounts %}
-        <tr>
-          <td>{{ account.name }}</td>
-          <td class="text-end">{{ account.balance|money }}</td>
-        </tr>
-      {% endfor %}
-      <tr style="border-top: 3px solid #000;">
-        <td><strong>Total Liquid Assets</strong></td>
-        <td class="text-end"><strong>{{ total_regular_balance|money }}</strong></td>
-      </tr>
+  {# Balances #}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">Balances on {{ month_last_day|day }}</h2>
+    <p class="ui-close-note">Accounts that follow their transactions leave out anything after the month ended. The rest show the balance as last typed in.</p>
+    <table class="ui-close-table">
+      <thead><tr><th>Cash</th><th></th></tr></thead>
+      {% for a in regular_accounts %}<tr><td>{{ a.name }}</td><td class="ui-num">{{ a.balance|money }}</td></tr>{% endfor %}
+      <tr class="ui-close-total"><td>Total</td><td class="ui-num">{{ total_regular_balance|money }}</td></tr>
     </table>
-    {% endif %}
-
-    <!-- Retirement Accounts (RRSP, etc.) -->
-    {% if retirement_accounts %}
-    <h5 class="mb-3">🏦 Investments (TFSA, RRSP)</h5>
-    {% if prev_close_month %}
-    <div class="alert alert-success mb-3">
-      <strong>Month-over-Month Change:</strong>
-      {{ retirement_increase|money:"+" }}
-      <small class="d-block mt-1">Since {{ prev_close_month }}</small>
-    </div>
-    {% endif %}
-    <table class="account-snapshot-table mb-4">
-      {% for account in retirement_accounts %}
-        <tr>
-          <td>
-            {{ account.name }}
-            {% if account.prev_balance > 0 and prev_close_month %}
-              <small class="text-muted d-block">
-                Change: {{ account.increase|money:"+" }}
-              </small>
-            {% endif %}
-          </td>
-          <td class="text-end">{{ account.balance|money }}</td>
-        </tr>
-      {% endfor %}
-      <tr style="border-top: 3px solid #000;">
-        <td><strong>Total Investments</strong></td>
-        <td class="text-end"><strong>{{ total_retirement_balance|money }}</strong></td>
-      </tr>
-    </table>
-    {% endif %}
-
     {% if card_accounts %}
-    <h5 class="mb-3">💳 Credit cards</h5>
-    <table class="account-snapshot-table mb-4">
-      {% for account in card_accounts %}
-        <tr>
-          <td>{{ account.name }}</td>
-          <td class="text-end">{{ account.balance|money }}</td>
-        </tr>
-      {% endfor %}
+    <table class="ui-close-table">
+      <thead><tr><th>Credit cards</th><th></th></tr></thead>
+      {% for a in card_accounts %}<tr><td>{{ a.name }}</td><td class="ui-num">{{ a.balance|money }}</td></tr>{% endfor %}
     </table>
     {% endif %}
+  </section>
 
-    <div class="wizard-actions">
-      <a href="?step=2&month={{ month }}" class="btn btn-outline-secondary finch-btn">
-        ← Back
-      </a>
-      <a href="?step=4&month={{ month }}" class="btn btn-primary finch-btn">
-        Continue →
-      </a>
-    </div>
-  </div>
-  {% endif %}
-
-  <!-- Step 4: Net Worth Review -->
-  {% if step == 4 %}
-  <div class="wizard-card">
-    <h3 class="mb-4">Net Worth Snapshot: {{ month_display }}</h3>
-
-    <div class="alert alert-info mb-4">
-      <strong>📈 Net worth calculation</strong>
-      <p class="mb-0 mt-2">Each property counts its full market value as an asset and its
-        mortgage as a liability; equity is the difference. Total net worth = assets − liabilities.</p>
-    </div>
-
-    {% if property_rows %}
-    <h5 class="mb-2">🏠 Properties</h5>
-    <table class="account-snapshot-table mb-4">
-      <thead>
-        <tr>
-          <th>Property</th>
-          <th class="text-end">Market Value</th>
-          <th class="text-end">Mortgage</th>
-          <th class="text-end">Equity</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for r in property_rows %}
-        <tr>
-          <td>{{ r.name }}</td>
-          <td class="text-end">{{ r.market_value|money }}</td>
-          <td class="text-end text-danger">{{ r.mortgage_balance|money }}</td>
-          <td class="text-end"><strong>{{ r.equity|money }}</strong></td>
-        </tr>
-        {% endfor %}
-        <tr style="background: #f8fafc;">
-          <td><strong>Total</strong></td>
-          <td class="text-end"><strong>{{ property_value|money }}</strong></td>
-          <td class="text-end text-danger"><strong>{{ property_mortgage|money }}</strong></td>
-          <td class="text-end"><strong>{{ property_equity|money }}</strong></td>
-        </tr>
-      </tbody>
-    </table>
-    {% endif %}
-
-    <table class="account-snapshot-table">
-      <tr>
-        <td>Liquid Assets (Bank Accounts)</td>
-        <td class="text-end">{{ liquid_assets|money }}</td>
-      </tr>
-      <tr>
-        <td>Investment Assets</td>
-        <td class="text-end">{{ investment_assets|money }}</td>
-      </tr>
-      <tr>
-        <td>Property Market Value</td>
-        <td class="text-end">{{ property_value|money }}</td>
-      </tr>
-      <tr>
-        <td class="ps-4">− Property Mortgages</td>
-        <td class="text-end text-danger">{{ property_mortgage|money }}</td>
-      </tr>
-      {% if credit_card_debt %}
-      <tr>
-        <td class="ps-4">− Credit Card Debt</td>
-        <td class="text-end text-danger">{{ credit_card_debt|money }}</td>
-      </tr>
-      {% endif %}
-      <tr>
-        <td>Total Liabilities</td>
-        <td class="text-end text-danger">{{ liabilities|money }}</td>
-      </tr>
-      <tr style="background: #f0f9ff;">
-        <td><strong>Total Net Worth</strong></td>
-        <td class="text-end"><strong style="color: #667eea; font-size: 1.2rem;">{{ total_net_worth|money }}</strong></td>
-      </tr>
-    </table>
-
-    <div class="wizard-actions">
-      <a href="?step=3&month={{ month }}" class="btn btn-outline-secondary finch-btn">
-        ← Back
-      </a>
-      <a href="?step=5&month={{ month }}" class="btn btn-primary finch-btn">
-        Continue →
-      </a>
-    </div>
-  </div>
-  {% endif %}
-
-  <!-- Step 5: Confirm and Execute -->
-  {% if step == 5 %}
-  <div class="wizard-card">
-    <h3 class="mb-4">Confirm Month-End Close</h3>
-
-    <div class="alert alert-warning mb-4">
-      <strong>⚠️ Final Confirmation</strong>
-      <p class="mb-0 mt-2">
-        You are about to close <strong>{{ month_display }}</strong>. This will:
-      </p>
-      <ul class="mt-2 mb-0">
-        <li>Lock all transactions for this month (prevent edits/deletes)</li>
-        <li>Create a full database backup</li>
-        <li>Save permanent financial snapshots</li>
-        <li>Record net worth and account balances</li>
-      </ul>
-    </div>
-
-    <div class="card bg-light mb-4">
-      <div class="card-body">
-        <h5>Summary:</h5>
-        <div class="row mt-3">
-          <div class="col-md-6">
-            <p><strong>Income:</strong> {{ total_income|money }}</p>
-            <p><strong>Jenna's share:</strong> {{ jenna_total|money }}</p>
-            <p><strong>Expenses:</strong> {{ total_expenses|money }}</p>
-          </div>
-          <div class="col-md-6">
-            <p><strong>Net Savings:</strong> <span class="{% if net_savings >= 0 %}text-success{% else %}text-danger{% endif %}">{{ net_savings|money }}</span></p>
-            <p><strong>Transactions:</strong> {{ transaction_count }}</p>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <form method="post" action="?step=5&month={{ month }}">
+  {# Investments: typed in here #}
+  {% if investments %}
+  <section class="ui-card ui-close-card" id="investments">
+    <h2 class="ui-section-title">Investments on {{ month_last_day|day }}</h2>
+    <p class="ui-close-note">Type in each balance from the statement or website. Where it differs, the difference is added on {{ month_last_day|day }} as the market's change. Leave a box empty to skip it.{% if prev_close_month %} Change since {{ prev_close_month }}: {{ retirement_increase|money:"+" }}.{% endif %}</p>
+    <form method="post" action="?step=totals&month={{ month }}">
       {% csrf_token %}
-
-      <div class="wizard-actions">
-        <a href="?step=4&month={{ month }}" class="btn btn-outline-secondary finch-btn">
-          ← Back
-        </a>
-        <button type="submit" class="btn btn-success finch-btn" id="confirm-close-btn">
-          🔒 Close Month & Create Backup
-        </button>
+      {% for row in investments %}
+      <div class="ui-close-row">
+        <div><b>{{ row.account.name }}</b>
+          <small>{{ row.balance|money }} here{% if row.checked %}, {% if row.tracked %}matched{% else %}typed in{% endif %} {{ row.checked|day }}{% endif %}{% if row.up_to_date %}: up to date{% elif row.editable %}: <span class="ui-warn">type in the statement balance</span>{% else %}; change it on its account page{% endif %}</small></div>
+        {% if row.editable %}
+        <input class="ui-close-box" type="text" inputmode="decimal" autocomplete="off" name="balance_{{ row.account.pk }}" placeholder="{{ row.balance|money }}" aria-label="Balance of {{ row.account.name }} on {{ month_last_day|day }}">
+        {% else %}
+        <b class="ui-num">{{ row.balance|money }}</b>
+        {% endif %}
       </div>
+      {% endfor %}
+      <div class="ui-close-row"><b>Total</b><b class="ui-num">{{ total_retirement_balance|money }}</b></div>
+      <div class="ui-btns"><button class="ui-btn">Save balances</button></div>
     </form>
+  </section>
+  {% endif %}
+
+  {# Net worth #}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">Net worth on {{ month_last_day|day }}</h2>
+    {% if property_rows %}
+    <table class="ui-close-table">
+      <thead><tr><th>Property</th><th class="ui-num">Value</th><th class="ui-num">Mortgage</th><th class="ui-num">Equity</th></tr></thead>
+      {% for r in property_rows %}<tr><td>{{ r.name }}</td><td class="ui-num">{{ r.market_value|money0 }}</td><td class="ui-num">{{ r.mortgage_balance|money0 }}</td><td class="ui-num">{{ r.equity|money0 }}</td></tr>{% endfor %}
+      <tr class="ui-close-total"><td>Total</td><td class="ui-num">{{ property_value|money0 }}</td><td class="ui-num">{{ property_mortgage|money0 }}</td><td class="ui-num">{{ property_equity|money0 }}</td></tr>
+    </table>
+    {% endif %}
+    <table class="ui-close-table">
+      <tr><td>Cash</td><td class="ui-num">{{ liquid_assets|money }}</td></tr>
+      <tr><td>Investments</td><td class="ui-num">{{ investment_assets|money }}</td></tr>
+      <tr><td>Property value</td><td class="ui-num">{{ property_value|money }}</td></tr>
+      <tr><td>Mortgages</td><td class="ui-num">{{ property_mortgage|negate|money }}</td></tr>
+      {% if credit_card_debt %}<tr><td>Credit card debt</td><td class="ui-num">{{ credit_card_debt|negate|money }}</td></tr>{% endif %}
+      <tr class="ui-close-total"><td>Net worth</td><td class="ui-num">{{ total_net_worth|money }}</td></tr>
+    </table>
+  </section>
+
+  <div class="ui-close-foot">
+    <a class="ui-btn" href="?step=check&month={{ month }}">Back to the check</a>
+    <a class="ui-btn ui-btn-go" href="?step=lock&month={{ month }}">Continue to lock</a>
   </div>
   {% endif %}
 
+  {% if step == 'lock' %}
+  <section class="ui-card ui-close-card">
+    <h2 class="ui-section-title">Lock {{ month_display }}</h2>
+    <table class="ui-close-table">
+      <tr><td>Income</td><td class="ui-num">{{ total_income|money }}</td></tr>
+      <tr><td>Jenna's share</td><td class="ui-num">{{ jenna_total|money }}</td></tr>
+      <tr><td>Spending</td><td class="ui-num">{{ total_expenses|negate|money }}</td></tr>
+      <tr class="ui-close-total"><td>Saved</td><td class="ui-num{% if net_savings < 0 %} ui-bad{% endif %}">{{ net_savings|money:"+" }}</td></tr>
+    </table>
+    <p class="ui-close-note">Locking saves these totals, the balances and net worth, and makes a backup. Amounts, dates and accounts can't be changed after; notes and receipts can. You can reopen it later.</p>
+    {% if open_items %}
+    <p class="ui-close-note"><b>Still open, and noted on the month:</b> {% for item in open_items %}{{ item.title }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>
+    {% endif %}
+  </section>
+  <form method="post" action="?step=lock&month={{ month }}" class="ui-close-foot" id="close-form">
+    {% csrf_token %}
+    <a class="ui-btn" href="?step=totals&month={{ month }}">Back to totals</a>
+    <button class="ui-btn ui-btn-go" id="confirm-close-btn">Lock {{ month_display }}</button>
+  </form>
+  <script>
+    // One click: the backup takes a little while
+    document.getElementById('close-form').addEventListener('submit', function () {
+      var b = document.getElementById('confirm-close-btn');
+      setTimeout(function () { b.disabled = true; b.textContent = 'Locking and backing up…'; }, 0);
+    });
+  </script>
+  {% endif %}
+{% endif %}
 </div>
-
-<script>
-  // Disable double-submit and show progress
-  document.addEventListener('DOMContentLoaded', function() {
-    const confirmBtn = document.getElementById('confirm-close-btn');
-    if (confirmBtn) {
-      const form = confirmBtn.closest('form');
-      if (form) {
-        form.addEventListener('submit', function(e) {
-          // Don't prevent default - let form submit
-          confirmBtn.disabled = true;
-          confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Processing... (check console for progress)';
-        });
-      }
-    }
-  });
-</script>
-
 {% endblock %}

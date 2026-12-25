@@ -1,0 +1,8 @@
+{# The More list (FF-47): in the desktop More menu and on the phone's More page. Log out stays a POST form. #}
+{% for title, line, url in nav.more %}
+<a class="ui-nav-item" href="{{ url }}"><span><b>{{ title }}</b><small>{{ line }}</small></span><i aria-hidden="true"></i></a>
+{% endfor %}
+<form method="post" action="{% url 'logout' %}">
+  {% csrf_token %}
+  <button class="ui-nav-item"><span><b>Log out</b><small>Signed in as {{ user.username }}</small></span><i aria-hidden="true"></i></button>
+</form>

@@ -1,0 +1,11 @@
+{# The archived ones on a tab of Categories and limits (FF-63), folded; ⋯ has Unarchive and Delete. #}
+{% if rows %}
+<section class="ui-card ui-cats-group ui-cats-archived">
+  <button type="button" class="ui-cats-gh" aria-expanded="false" data-cats-fold>
+    <span>Archived</span><small>{{ rows|length }} hidden from menus <i aria-hidden="true">▸</i></small>
+  </button>
+  <div class="ui-cats-rows" hidden>
+    {% for row in rows %}{% include "parts/category_row.html" %}{% endfor %}
+  </div>
+</section>
+{% endif %}

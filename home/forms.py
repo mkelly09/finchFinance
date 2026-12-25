@@ -68,9 +68,9 @@ class TransactionImportForm(forms.Form):
     - withholding_category: which bucket; on a transfer row, the bucket the transfer moves money into or out of
     """
     ENTRY_TYPE_CHOICES = [
-        ("expense", "E"),
-        ("income", "I"),
-        ("transfer", "T"),
+        ("expense", "Expense"),
+        ("income", "Income"),
+        ("transfer", "Transfer"),
     ]
 
     # Hidden flag used when you click "Skip" in the UI (wired in the template)
@@ -78,46 +78,27 @@ class TransactionImportForm(forms.Form):
     # The review marked this row "Already entered" (FF-19). If it isn't skipped when saved, you clicked
     # "Import anyway", so the save step keeps it even though it matches an entry in the books.
     already_entered = forms.BooleanField(required=False, widget=forms.HiddenInput())
+    # The category the rules picked (FF-16). Saving the row with a different one saves a rule for that vendor.
+    suggested_category = forms.CharField(required=False, widget=forms.HiddenInput())
 
     # Hidden split metadata (used by JS & potentially the backend later)
     split_group_id = forms.CharField(required=False, widget=forms.HiddenInput())
     is_split_child = forms.BooleanField(required=False, widget=forms.HiddenInput())
 
-    entry_type = forms.ChoiceField(
-        choices=ENTRY_TYPE_CHOICES,
-        widget=forms.Select(attrs={
-            "class": "form-select",
-            # single-letter labels (E/I/T) so the type box can stay narrow
-            "style": "min-width: 4rem;",
-        }),
-    )
+    # The review page (FF-48) lays these out in each row's edit panel, so no widths here.
+    entry_type = forms.ChoiceField(choices=ENTRY_TYPE_CHOICES)
 
-    date = forms.DateField(
-        widget=forms.DateInput(attrs={
-            "type": "date",
-            "class": "form-control",
-            # keep just enough room for the value + native calendar icon
-            "style": "max-width: 8.5rem;",
-        })
-    )
+    date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
 
     vendor_name = forms.CharField(
         max_length=255,
-        widget=forms.TextInput(attrs={
-            "class": "form-control",
-            # widen so the full payee/description is readable
-            "style": "min-width: 18rem;",
-        }),
         help_text="Description / payee as shown on the bank statement.",
     )
 
     amount = forms.DecimalField(
         max_digits=10,
         decimal_places=2,
-        widget=forms.NumberInput(attrs={
-            "class": "form-control",
-            "style": "min-width: 7rem;",
-        }),
+        widget=forms.NumberInput(attrs={"step": "0.01", "inputmode": "decimal"}),
         help_text="Use positive numbers; we'll treat income vs expense based on entry type.",
     )
 
@@ -201,7 +182,7 @@ class TransactionImportForm(forms.Form):
         .all()
         .order_by("account__name", "name"),
         required=False,
-        empty_label="(Choose withholding bucket)",
+        empty_label="(Choose a bucket)",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 

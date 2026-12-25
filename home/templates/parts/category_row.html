@@ -1,0 +1,41 @@
+{% load finance_filters %}
+{% comment %}
+  One row on Categories and limits (FF-63): name, the limit or target box (saves when you leave it), the
+  3-month average (or a bucket's balance), and a ⋯ menu. js/categories-page.js runs it.
+{% endcomment %}
+<div class="ui-cats-r{% if row.state.0 %} is-{{ row.state.0 }}{% endif %}" data-cats-row data-kind="{{ row.kind }}"
+     data-url="{% url 'category_amount' row.kind row.item.pk %}" data-fields="{{ row.fields }}">
+  <span class="ui-cats-name">
+    {% if row.kind == "expense" %}<a href="{% url 'category_expense_list' row.item.name %}">{{ row.item.name }}</a>
+    {% elif row.kind == "bucket" %}<a href="{% url 'withholding_category_detail' row.item.pk %}">{{ row.item.name }}</a>
+    {% else %}<a href="{% url 'income_category_income_list' row.item.pk %}">{{ row.item.name }}</a>{% endif %}
+    {% if row.pinned or row.kind == "bucket" and row.item.next_due_date %}
+    <small>{% if row.pinned %}Pinned on Home{% endif %}{% if row.pinned and row.kind == "bucket" and row.item.next_due_date %}, {% endif %}{% if row.kind == "bucket" and row.item.next_due_date %}due {{ row.item.next_due_date|day }}{% endif %}</small>
+    {% endif %}
+  </span>
+  {% if not row.item.is_archived %}
+  <input class="ui-cats-box" type="text" inputmode="decimal" autocomplete="off" data-cats-box
+         aria-label="{% if row.kind == 'expense' %}Monthly limit{% else %}Monthly target{% endif %} for {{ row.item.name }}"
+         placeholder="{% if row.kind == 'expense' %}No limit{% else %}None{% endif %}" value="{{ row.box }}" data-saved="{{ row.box }}">
+  {% else %}
+  <span class="ui-cats-box-off ui-num">{{ row.box|default:"—" }}</span>
+  {% endif %}
+  <span class="ui-cats-av">
+    <b class="ui-num">{{ row.second|money0 }}</b>{% if row.kind == "bucket" %}<small class="ui-cats-av-word">in the bucket</small>{% endif %}
+    <small data-cats-note>{{ row.state.1 }}</small>
+  </span>
+  <span class="ui-menu-wrap">
+    <button type="button" class="ui-menu-btn" aria-label="More for {{ row.item.name }}" aria-expanded="false" data-cats-menu>⋯</button>
+    <span class="ui-menu" hidden>
+      {% if row.item.is_archived %}
+        <button type="button" data-cats-post="unarchive">Unarchive</button>
+      {% else %}
+        {% if row.kind == "expense" and row.suggestion %}<button type="button" data-cats-use="{{ row.suggestion }}">Use the average, {{ row.suggestion|money0 }}</button>{% endif %}
+        <button type="button" data-cats-edit="name">Rename or edit</button>
+        {% if row.kind == "expense" %}<button type="button" data-cats-edit="group">Move to a group</button>{% endif %}
+        <button type="button" data-cats-post="archive">Archive</button>
+      {% endif %}
+      <button type="button" class="ui-bad" data-cats-post="delete">Delete</button>
+    </span>
+  </span>
+</div>

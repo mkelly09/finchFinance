@@ -3,41 +3,69 @@
 {% load static %}
 {% load humanize %}
 
+{% block body_attrs %}{% if step == "review" %} class="ui-body"{% endif %}{% endblock %}
+
 {% block content %}
 
-<style>
-    .row-auto td   { background-color: #fff9d6 !important; } /* light yellow */
-    .row-uncat td  { background-color: #f0f0f0 !important; } /* light grey  */
-    .row-manual td { background-color: #e6ffe6 !important; } /* light green */
-    .transition-bg { transition: background-color 0.3s ease; }
+{% if step == "review" %}
+{% comment %}
+  The review step (FF-48): three cards, Needs you, Sorted for you, and Already entered (folded).
+  Rows come from home/import_review.py; each row is parts/import_row.html; js/import-review.js runs them.
+  Design: docs/ui/ff-48-import-review.html.
+{% endcomment %}
+<div class="ui ui-imp container mt-3">
+  <form method="post" id="import-form" data-imp-form novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="step" value="review">
+    {% if selected_bank_account %}<input type="hidden" name="bank_account_id" value="{{ selected_bank_account.id }}">{% endif %}
+    {% if uploaded_filename %}<input type="hidden" name="uploaded_filename" value="{{ uploaded_filename }}">{% endif %}
+    {% if multi_account %}<input type="hidden" name="multi_account" value="1">{% endif %}
+    {{ formset.management_form }}
 
-    /* clearer styling for split groups */
-    .split-original td {
-        background-color: #e6f2ff !important;  /* slightly stronger blue */
-    }
-    .split-child td {
-        background-color: #f7fbff !important;  /* very light blue */
-    }
-    .split-label {
-        font-size: 0.75rem;
-        font-weight: 600;
-        color: #0d6efd;
-        margin-top: 2px;
-    }
+    <div class="ui-imp-head">
+      <div>
+        <h1 class="ui-page-title">Import: {% if multi_account %}several accounts{% else %}{{ selected_bank_account.name|default:"transactions" }}{% endif %}</h1>
+        <small class="ui-soft">{% if uploaded_filename %}{{ uploaded_filename }}: {% endif %}{{ rows_read }} row{{ rows_read|pluralize }} read, {{ rows_new }} {{ rows_new|pluralize:"is,are" }} new</small>
+        {% if multi_account %}<small class="ui-soft">Accounts in this import: {{ account_names }}</small>{% endif %}
+      </div>
+      <button type="submit" class="ui-btn ui-btn-go ui-imp-go" data-imp-go>Import {{ rows_new }} transaction{{ rows_new|pluralize }}</button>
+    </div>
+    <div class="ui-pop-error ui-imp-problem" data-imp-problem role="alert" hidden></div>
 
-    /* screenshot import (FF-38) */
-    .row-already td { opacity: 0.5; }
-    .row-already td:last-child { opacity: 1; }
-    .row-badges .badge { font-weight: 600; margin-right: 4px; }
-</style>
+    {% for key, label, count in review_groups %}
+      {% if key == "skipped" %}
+      <section class="ui-card ui-imp-card ui-imp-skipped" data-imp-group="skipped"{% if not count %} hidden{% endif %}>
+        <div class="ui-imp-fold">
+          <span><span data-imp-count>{{ count }}</span> already entered or skipped</span>
+          <button type="button" class="ui-imp-show" aria-expanded="false" data-imp-show>Show</button>
+        </div>
+        <div class="ui-imp-list" data-imp-list hidden>
+          {% for row in review_rows %}{% if row.group == key %}{% include "parts/import_row.html" %}{% endif %}{% endfor %}
+        </div>
+      </section>
+      {% else %}
+      <section class="ui-card ui-imp-card" data-imp-group="{{ key }}"{% if not count %} hidden{% endif %}>
+        <h2 class="ui-section-title{% if key == "needs" %} ui-warn{% endif %}">{{ label }} (<span data-imp-count>{{ count }}</span>)</h2>
+        <div class="ui-imp-list" data-imp-list>
+          {% for row in review_rows %}{% if row.group == key %}{% include "parts/import_row.html" %}{% endif %}{% endfor %}
+        </div>
+      </section>
+      {% endif %}
+    {% endfor %}
 
+    <div class="ui-imp-foot">
+      <a href="{% url 'import_transactions' %}" class="ui-btn">Start over</a>
+      <button type="submit" class="ui-btn ui-btn-go ui-imp-go" data-imp-go>Import {{ rows_new }} transaction{{ rows_new|pluralize }}</button>
+    </div>
+  </form>
+</div>
+<script src="{% static 'js/import-review.js' %}"></script>
+{% else %}
 <div class="container my-4">
 
     <h1 class="finch-page-header">📥 Import Transactions</h1>
-    <p class="finch-page-subtitle">{% if step == "review" %}Check each row, then import.{% else %}Upload a bank CSV{% if screenshot_enabled %} or a screenshot of the bank's transaction list{% endif %} to categorize and import transactions.{% endif %}</p>
+    <p class="finch-page-subtitle">Upload a bank CSV{% if screenshot_enabled %} or a screenshot of the bank's transaction list{% endif %} to categorize and import transactions.</p>
 
-
-    {% if step == "upload" %}
 
         {% if screenshot_enabled %}
         <div class="finch-card mb-4" id="screenshot">
@@ -177,646 +205,7 @@
             });
         </script>
 
-    {% elif step == "review" %}
-
-        {% if multi_account %}
-            <div class="finch-alert finch-alert-info mb-3">
-                <strong>Accounts in this import:</strong> {{ account_names }}. Each row's account is in the first column.
-            </div>
-        {% elif selected_bank_account %}
-            <div class="finch-alert finch-alert-info mb-3">
-                <strong>Bank account for this import:</strong> {{ selected_bank_account }}
-            </div>
-        {% endif %}
-
-        <div class="finch-card mb-3">
-            <div class="finch-card-header gradient-purple">
-                <h5 class="mb-0">📝 Review Transactions</h5>
-            </div>
-            <p class="mb-2">
-                Review each transaction. You can:
-            </p>
-            <ul class="mb-2">
-                <li>Change type, category, amount, location, notes</li>
-                <li><strong>Split</strong> a row into two parts (e.g., principal &amp; interest)</li>
-                <li><strong>Skip</strong> rows you don't want to import</li>
-            </ul>
-            <small class="text-muted">
-                <strong>Color legend:</strong>
-                <span class="px-2" style="background-color:#fff9d6;">Auto</span>,
-                <span class="px-2" style="background-color:#f0f0f0;">Uncategorized</span>,
-                <span class="px-2" style="background-color:#e6ffe6;">Manual/Confirmed</span>,
-                <span class="px-2" style="background-color:#e6f2ff;">Split Original</span>,
-                <span class="px-2" style="background-color:#f7fbff;">Split Part</span>
-            </small>
-        </div>
-
-        <form method="post" id="import-form">
-            {% csrf_token %}
-            <input type="hidden" name="step" value="review">
-            {% if selected_bank_account %}
-                <input type="hidden" name="bank_account_id" value="{{ selected_bank_account.id }}">
-            {% endif %}
-            {% if uploaded_filename %}
-                <input type="hidden" name="uploaded_filename" value="{{ uploaded_filename }}">
-            {% endif %}
-            {% if multi_account %}
-                <input type="hidden" name="multi_account" value="1">
-            {% endif %}
-            {{ formset.management_form }}
-
-            <table class="table finch-table table-sm table-bordered align-middle" id="import-table">
-                <thead>
-                <tr>
-                    {% if multi_account %}<th>Account</th>{% endif %}
-                    <th>Type</th>
-                    <th>Date</th>
-                    <th>Vendor</th>
-                    <th>Amount</th>
-                    <th>Category (Expense/Income)</th>
-                    <th>Rental Unit</th>
-                    <th>Withholding</th>
-                    <th style="width: 120px;">Actions</th>
-                </tr>
-                </thead>
-
-                <tbody>
-                {% for form in formset %}
-                    {% with skipped=form.skip.value %}
-                    <tr class="transaction-row transition-bg{% if skipped %} row-already{% endif %}"
-                        data-auto-initial="{% if form.initial.expense_category or form.initial.income_source %}1{% else %}0{% endif %}"
-                        data-already="{% if skipped %}1{% else %}0{% endif %}"
-                        data-user-changed="0">
-                        {% if multi_account %}<td style="min-width: 13rem;">{{ form.bank_account }}</td>{% endif %}
-                        <td>{{ form.entry_type }}</td>
-                        <td>{{ form.date }}</td>
-                        <td class="vendor-col">
-                            {{ form.vendor_name }}
-                            {% if skipped or form.initial.pending or form.initial.check_amount or form.initial.paired_to or form.initial.card_payment_from %}
-                                <div class="row-badges small mt-1">
-                                    {% if form.initial.pending %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}
-                                    {% if form.initial.already_entered %}<span class="badge bg-secondary already-badge" title="Matches {{ form.initial.already_entered_as }}">Already entered</span><span class="text-muted already-badge">matches {{ form.initial.already_entered_as }}</span>
-                                    {% elif form.initial.paired_with %}<span class="badge bg-secondary already-badge">Other side of a transfer</span><span class="text-muted already-badge">imported as the transfer from {{ form.initial.paired_with }}</span>
-                                    {% elif skipped %}<span class="badge bg-secondary already-badge">Skipped</span>{% endif %}
-                                    {% if form.initial.paired_to %}<span class="badge bg-info text-dark">Transfer to {{ form.initial.paired_to }}</span>{% endif %}
-                                    {% if form.initial.card_payment_from and not skipped %}<span class="badge bg-info text-dark">Card payment from {{ form.initial.card_payment_from }}</span>{% endif %}
-                                    {% if form.initial.check_amount %}<div class="text-danger fw-semibold">⚠ Check this amount: the running balance doesn't add up next to this row.</div>{% endif %}
-                                </div>
-                            {% endif %}
-                            <!-- split label will be injected here -->
-                        </td>
-
-                        <td class="amount-col">
-                            <div class="input-group">
-                                <span class="input-group-text">$</span>
-                                {{ form.amount }}
-                            </div>
-                        </td>
-
-                        <td class="category-col">
-                            <div class="expense-wrapper">
-                                {{ form.expense_category }}
-                            </div>
-                            <div class="income-wrapper">
-                                {{ form.income_source }}
-                            </div>
-                            <div class="transfer-wrapper" style="display: none;">
-                                <div class="mb-1">
-                                    <label class="form-label small">From:</label>
-                                    {{ form.from_account }}
-                                </div>
-                                <div>
-                                    <label class="form-label small">To:</label>
-                                    {{ form.to_account }}
-                                </div>
-                            </div>
-                        </td>
-
-                        <td class="rental-unit-col">
-                            <div class="expense-rental-wrapper">
-                                {{ form.expense_rental_unit }}
-                            </div>
-                            <div class="income-rental-wrapper">
-                                {{ form.income_rental_unit }}
-                            </div>
-                        </td>
-
-                        <td class="withholding-col">
-                            <div class="small mb-1">
-                                <div class="form-check">
-                                    {{ form.apply_to_withholding }}
-                                    <label class="form-check-label small" title="Expense rows: this was paid with money set aside in the bucket below.">
-                                        Paid from bucket
-                                    </label>
-                                </div>
-                            </div>
-                            <div class="small">
-                                {{ form.withholding_category }}
-                            </div>
-                        </td>
-
-                        <td>
-                            <div class="d-flex flex-column gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-secondary split-btn">
-                                    Split
-                                </button>
-                                <button type="button" class="btn btn-sm {% if skipped %}btn-outline-success{% else %}btn-outline-danger{% endif %} skip-btn">
-                                    {% if skipped %}Import anyway{% else %}Skip{% endif %}
-                                </button>
-                            </div>
-
-                            {{ form.skip }}
-                            {{ form.already_entered }}
-                            {{ form.split_group_id }}
-                            {{ form.is_split_child }}
-                            {{ form.location.as_hidden }}
-                            {% if not multi_account %}{{ form.bank_account.as_hidden }}{% endif %}
-
-                        </td>
-                    </tr>
-                    {% endwith %}
-                {% endfor %}
-                </tbody>
-            </table>
-
-            <div class="mb-2">
-                <small class="text-muted">
-                    For split rows, the sum of the split amounts should match the original transaction amount.
-                </small>
-            </div>
-
-            <button type="submit" class="btn btn-success finch-btn">
-                ✅ Import Transactions
-            </button>
-
-            <a href="{% url 'import_transactions' %}" class="btn btn-secondary finch-btn">
-                🔄 Start Over
-            </a>
-            <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary finch-btn">
-                ✖️ Cancel
-            </a>
-        </form>
-
-        {{ income_rental_unit_map|json_script:"income-rental-unit-map" }}
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                const tbody = document.querySelector("#import-table tbody");
-                const totalFormsInput = document.querySelector('input[name="form-TOTAL_FORMS"]');
-                const incomeRentalUnitMap = JSON.parse(document.getElementById("income-rental-unit-map").textContent || "{}");
-
-                function getFormIndexFromRow(row) {
-                    const anyField = row.querySelector("input[name^='form-'], select[name^='form-'], textarea[name^='form-']");
-                    if (!anyField) return null;
-                    const match = anyField.name.match(/^form-(\d+)-/);
-                    return match ? parseInt(match[1]) : null;
-                }
-
-                function updateCategoryVisibility(row) {
-                    const typeSelect = row.querySelector("select[name$='entry_type']");
-                    const expenseWrapper = row.querySelector(".expense-wrapper");
-                    const incomeWrapper = row.querySelector(".income-wrapper");
-                    const transferWrapper = row.querySelector(".transfer-wrapper");
-
-                    if (!typeSelect || !expenseWrapper || !incomeWrapper || !transferWrapper) return;
-
-                    const entryType = typeSelect.value;
-
-                    // Hide all wrappers
-                    expenseWrapper.style.display = "none";
-                    incomeWrapper.style.display = "none";
-                    transferWrapper.style.display = "none";
-
-                    // Show appropriate wrapper
-                    if (entryType === "expense") {
-                        expenseWrapper.style.display = "";
-                    } else if (entryType === "income") {
-                        incomeWrapper.style.display = "";
-                    } else if (entryType === "transfer") {
-                        transferWrapper.style.display = "";
-                    }
-
-                    // Update rental unit visibility
-                    const expRental = row.querySelector(".expense-rental-wrapper");
-                    const incRental = row.querySelector(".income-rental-wrapper");
-                    if (expRental && incRental) {
-                        if (entryType === "income") {
-                            expRental.style.display = "none";
-                            incRental.style.display = "";
-                        } else if (entryType === "expense") {
-                            expRental.style.display = "";
-                            incRental.style.display = "none";
-                        } else {
-                            // Transfer: hide both rental units
-                            expRental.style.display = "none";
-                            incRental.style.display = "none";
-                        }
-                    }
-                }
-
-                function updateWithholdingVisibility(row) {
-                    const typeSelect = row.querySelector("select[name$='entry_type']");
-                    const whCol = row.querySelector(".withholding-col");
-                    if (!typeSelect || !whCol) return;
-
-                    const entryType = typeSelect.value;
-                    // Show for expense AND transfer, hide for income
-                    const shouldShow = entryType === "expense" || entryType === "transfer";
-                    whCol.style.visibility = shouldShow ? "visible" : "hidden";
-                    whCol.style.pointerEvents = shouldShow ? "" : "none";
-                }
-
-                function getSplitGroupId(row) {
-                    const input = row.querySelector("input[name$='split_group_id']");
-                    return input ? input.value : "";
-                }
-
-                function setSplitGroupId(row, value) {
-                    const input = row.querySelector("input[name$='split_group_id']");
-                    if (input) input.value = value;
-                }
-
-                function markAsSplitChild(row, isChild) {
-                    const input = row.querySelector("input[name$='is_split_child']");
-                    if (input) {
-                        input.value = isChild ? "on" : "";
-                    }
-                }
-
-                function getAmountFromRow(row) {
-                    const amountInput = row.querySelector("input[name$='amount']");
-                    if (!amountInput) return 0;
-                    const val = parseFloat(amountInput.value.replace(",", "") || "0");
-                    return isNaN(val) ? 0 : val;
-                }
-
-                function setAmountInRow(row, val) {
-                    const amountInput = row.querySelector("input[name$='amount']");
-                    if (!amountInput) return;
-                    if (val === null || val === undefined) {
-                        amountInput.value = "";
-                    } else {
-                        amountInput.value = val.toFixed(2);
-                    }
-                }
-
-                function ensureWarningElement(row) {
-                    let warning = row.querySelector(".split-warning");
-                    if (!warning) {
-                        warning = document.createElement("div");
-                        warning.className = "split-warning text-danger small mt-1";
-                        const amountCell = row.querySelector("td.amount-col");
-                        if (amountCell) amountCell.appendChild(warning);
-                    }
-                    return warning;
-                }
-
-                function clearWarning(row) {
-                    const warning = row.querySelector(".split-warning");
-                    if (warning) {
-                        warning.textContent = "";
-                    }
-                }
-
-                function updateSplitWarnings() {
-                    const rows = Array.from(document.querySelectorAll(".transaction-row"));
-                    const groups = {};
-
-                    rows.forEach(row => {
-                        const sgid = getSplitGroupId(row);
-                        if (!sgid) {
-                            clearWarning(row);
-                            return;
-                        }
-                        if (!groups[sgid]) groups[sgid] = [];
-                        groups[sgid].push(row);
-                    });
-
-                    Object.keys(groups).forEach(sgid => {
-                        const groupRows = groups[sgid];
-                        if (groupRows.length !== 2) {
-                            groupRows.forEach(clearWarning);
-                            return;
-                        }
-
-                        const originalAmount = parseFloat(groupRows[0].dataset.originalAmount || "0");
-                        const sum = getAmountFromRow(groupRows[0]) + getAmountFromRow(groupRows[1]);
-
-                        if (originalAmount > 0 && Math.abs(sum - originalAmount) > 0.005) {
-                            groupRows.forEach(row => {
-                                const warning = ensureWarningElement(row);
-                                warning.textContent = "Split amounts do not sum to original $" + originalAmount.toFixed(2);
-                            });
-                        } else {
-                            groupRows.forEach(clearWarning);
-                        }
-                    });
-                }
-
-                function applyRowColor(row) {
-                    const typeSelect = row.querySelector("select[name$='entry_type']");
-                    const expenseSelect = row.querySelector("select[name$='expense_category']");
-                    const incomeSelect = row.querySelector("select[name$='income_source']");
-                    const fromAccountSelect = row.querySelector("select[name$='from_account']");
-                    const toAccountSelect = row.querySelector("select[name$='to_account']");
-
-                    const autoInitial = row.dataset.autoInitial === "1";
-                    const userChanged = row.dataset.userChanged === "1";
-
-                    let currentCat = "";
-
-                    if (typeSelect && typeSelect.value === "expense") {
-                        currentCat = expenseSelect ? (expenseSelect.value || "") : "";
-                    } else if (typeSelect && typeSelect.value === "income") {
-                        currentCat = incomeSelect ? (incomeSelect.value || "") : "";
-                    } else if (typeSelect && typeSelect.value === "transfer") {
-                        // Transfer is "categorized" if it has at least one account
-                        currentCat = (fromAccountSelect && fromAccountSelect.value) ||
-                                     (toAccountSelect && toAccountSelect.value) ? "1" : "";
-                    }
-
-                    row.classList.remove("row-auto", "row-uncat", "row-manual");
-
-                    if (!currentCat) {
-                        row.classList.add("row-uncat");
-                        return;
-                    }
-
-                    if (autoInitial && !userChanged) {
-                        row.classList.add("row-auto");
-                    } else {
-                        row.classList.add("row-manual");
-                    }
-                }
-
-                function reindexClonedRow(row, oldIndex, newIndex) {
-                    const elems = row.querySelectorAll("input, select, textarea, label");
-                    elems.forEach(el => {
-                        if (el.name && el.name.indexOf("form-" + oldIndex + "-") !== -1) {
-                            el.name = el.name.replace("form-" + oldIndex + "-", "form-" + newIndex + "-");
-                        }
-                        if (el.id && el.id.indexOf("id_form-" + oldIndex + "-") !== -1) {
-                            el.id = el.id.replace("id_form-" + oldIndex + "-", "id_form-" + newIndex + "-");
-                        }
-                        if (el.htmlFor && el.htmlFor.indexOf("id_form-" + oldIndex + "-") !== -1) {
-                            el.htmlFor = el.htmlFor.replace("id_form-" + oldIndex + "-", "id_form-" + newIndex + "-");
-                        }
-                    });
-                }
-
-                // helper to inject "Original / Split part" labels under the Vendor column
-                function addSplitLabel(row, text) {
-                    const vendorCell = row.querySelector("td.vendor-col");
-                    if (!vendorCell) return;
-
-                    let label = vendorCell.querySelector(".split-label");
-                    if (!label) {
-                        label = document.createElement("div");
-                        label.className = "split-label";
-                        vendorCell.appendChild(label);
-                    }
-                    label.textContent = text;
-                }
-
-                function autoSelectRentalUnitFromExpenseCategory(row) {
-                    const typeSelect = row.querySelector("select[name$='entry_type']");
-                    if (!typeSelect || typeSelect.value !== "expense") return;
-
-                    const categorySelect = row.querySelector("select[name$='expense_category']");
-                    const rentalUnitSelect = row.querySelector("select[name$='expense_rental_unit']");
-                    if (!categorySelect || !rentalUnitSelect) return;
-
-                    const categoryText = categorySelect.options[categorySelect.selectedIndex]?.text || "";
-
-                    // Check if category contains "Arnprior" or "Foxview"
-                    if (categoryText.includes("Arnprior")) {
-                        // Find and select rental unit containing "Arnprior" AND "Shared/Common"
-                        for (let i = 0; i < rentalUnitSelect.options.length; i++) {
-                            const optionText = rentalUnitSelect.options[i].text;
-                            if (optionText.includes("Arnprior") && optionText.includes("Shared/Common")) {
-                                rentalUnitSelect.value = rentalUnitSelect.options[i].value;
-                                break;
-                            }
-                        }
-                    } else if (categoryText.includes("Foxview")) {
-                        // Find and select rental unit containing "Foxview" AND "Shared/Common"
-                        for (let i = 0; i < rentalUnitSelect.options.length; i++) {
-                            const optionText = rentalUnitSelect.options[i].text;
-                            if (optionText.includes("Foxview") && optionText.includes("Shared/Common")) {
-                                rentalUnitSelect.value = rentalUnitSelect.options[i].value;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                function initRow(row) {
-                    const typeSelect = row.querySelector("select[name$='entry_type']");
-                    const skipBtn = row.querySelector(".skip-btn");
-                    const skipInput = row.querySelector("input[name$='skip']");
-                    const splitBtn = row.querySelector(".split-btn");
-                    const amountInput = row.querySelector("input[name$='amount']");
-                    const expenseSelect = row.querySelector("select[name$='expense_category']");
-                    const incomeSelect = row.querySelector("select[name$='income_source']");
-
-                    if (typeSelect) {
-                        updateCategoryVisibility(row);
-                        updateWithholdingVisibility(row);
-                        typeSelect.addEventListener("change", function () {
-                            updateCategoryVisibility(row);
-                            updateWithholdingVisibility(row);
-
-                            row.dataset.userChanged = "1";
-                            applyRowColor(row);
-                        });
-                    }
-
-                    const markChangedAndRecolor = () => {
-                        row.dataset.userChanged = "1";
-                        applyRowColor(row);
-                    };
-
-                    if (expenseSelect) {
-                        expenseSelect.addEventListener("change", () => {
-                            markChangedAndRecolor();
-                            autoSelectRentalUnitFromExpenseCategory(row);
-                        });
-                        expenseSelect.addEventListener("click", markChangedAndRecolor);
-
-                        // Trigger on page load for auto-mapped categories
-                        autoSelectRentalUnitFromExpenseCategory(row);
-                    }
-
-                    if (incomeSelect) {
-                        incomeSelect.addEventListener("change", () => {
-                            markChangedAndRecolor();
-                        });
-                        incomeSelect.addEventListener("click", markChangedAndRecolor);
-                    }
-
-                    // Add listeners for transfer account fields
-                    const fromAccountSelect = row.querySelector("select[name$='from_account']");
-                    const toAccountSelect = row.querySelector("select[name$='to_account']");
-
-                    if (fromAccountSelect) {
-                        fromAccountSelect.addEventListener("change", markChangedAndRecolor);
-                        fromAccountSelect.addEventListener("click", markChangedAndRecolor);
-                    }
-
-                    if (toAccountSelect) {
-                        toAccountSelect.addEventListener("change", markChangedAndRecolor);
-                        toAccountSelect.addEventListener("click", markChangedAndRecolor);
-                    }
-
-                    if (skipBtn && skipInput) {
-                        skipBtn.addEventListener("click", () => {
-                            if (row.dataset.already === "1") {
-                                // "Already entered" rows start skipped; this button brings one back in.
-                                row.dataset.already = "0";
-                                row.classList.remove("row-already");
-                                row.querySelectorAll(".already-badge").forEach(el => el.remove());
-                                skipInput.value = "";
-                                skipBtn.textContent = "Skip";
-                                skipBtn.classList.replace("btn-outline-success", "btn-outline-danger");
-                                return;
-                            }
-                            skipInput.value = "on";
-                            row.style.display = "none";
-                            updateSplitWarnings();
-                        });
-                    }
-
-                    if (splitBtn) {
-                        splitBtn.addEventListener("click", () => {
-                            splitRow(row);
-                        });
-                    }
-
-                    if (amountInput) {
-                        amountInput.addEventListener("input", () => {
-                            updateSplitWarnings();
-                        });
-                    }
-
-                    applyRowColor(row);
-                    updateWithholdingVisibility(row);
-                }
-
-                function splitRow(row) {
-                    if (!totalFormsInput) {
-                        alert("Formset management form not found; cannot split.");
-                        return;
-                    }
-                    const oldIndex = getFormIndexFromRow(row);
-                    if (oldIndex === null) {
-                        alert("Cannot determine row index for splitting.");
-                        return;
-                    }
-
-                    const originalAmount = getAmountFromRow(row);
-                    if (originalAmount <= 0) {
-                        alert("Cannot split a zero or invalid amount.");
-                        return;
-                    }
-
-                    const currentTotal = parseInt(totalFormsInput.value);
-                    const newIndex = currentTotal;
-                    totalFormsInput.value = currentTotal + 1;
-
-                    const clone = row.cloneNode(true);
-                    reindexClonedRow(clone, oldIndex, newIndex);
-
-                    if (row.nextSibling) {
-                        tbody.insertBefore(clone, row.nextSibling);
-                    } else {
-                        tbody.appendChild(clone);
-                    }
-
-                    let splitGroupId = getSplitGroupId(row);
-                    if (!splitGroupId) {
-                        splitGroupId = "grp-" + Date.now() + "-" + oldIndex;
-                        setSplitGroupId(row, splitGroupId);
-                    }
-                    setSplitGroupId(clone, splitGroupId);
-
-                    markAsSplitChild(row, false);
-                    markAsSplitChild(clone, true);
-
-                    const origDate = row.querySelector("input[name$='date']");
-                    const cloneDate = clone.querySelector("input[name$='date']");
-                    if (origDate && cloneDate) cloneDate.value = origDate.value;
-
-                    const origVendor = row.querySelector("input[name$='vendor_name']");
-                    const cloneVendor = clone.querySelector("input[name$='vendor_name']");
-                    if (origVendor && cloneVendor) cloneVendor.value = origVendor.value;
-
-                    const origType = row.querySelector("select[name$='entry_type']");
-                    const cloneType = clone.querySelector("select[name$='entry_type']");
-                    if (origType && cloneType) cloneType.value = origType.value;
-
-                    const origLocation = row.querySelector("input[name$='location']");
-                    const cloneLocation = clone.querySelector("input[name$='location']");
-                    if (origLocation && cloneLocation) cloneLocation.value = origLocation.value;
-
-                    const cloneExpenseCat = clone.querySelector("select[name$='expense_category']");
-                    const cloneIncomeSource = clone.querySelector("select[name$='income_source']");
-                    const cloneNotes = clone.querySelector("textarea[name$='notes']");
-                    if (cloneExpenseCat) cloneExpenseCat.value = "";
-                    if (cloneIncomeSource) cloneIncomeSource.value = "";
-                    if (cloneNotes) cloneNotes.value = "";
-
-                    setAmountInRow(row, originalAmount);
-                    setAmountInRow(clone, 0);
-
-                    row.dataset.originalAmount = originalAmount.toFixed(2);
-                    clone.dataset.originalAmount = originalAmount.toFixed(2);
-
-                    const cloneSkip = clone.querySelector("input[name$='skip']");
-                    if (cloneSkip) cloneSkip.value = "";
-                    // a split part is always new, even if the original looked already entered
-                    clone.dataset.already = "0";
-                    clone.classList.remove("row-already");
-                    clone.querySelectorAll(".row-badges").forEach(el => el.remove());
-                    const cloneSkipBtn = clone.querySelector(".skip-btn");
-                    if (cloneSkipBtn) {
-                        cloneSkipBtn.textContent = "Skip";
-                        cloneSkipBtn.classList.replace("btn-outline-success", "btn-outline-danger");
-                    }
-
-                    // cloned row is not auto-initial; starts as uncategorized until user sets it
-                    clone.dataset.autoInitial = "0";
-                    clone.dataset.userChanged = "0";
-
-                    // New styling and labels
-                    row.classList.add("split-original");
-                    clone.classList.add("split-child");
-                    addSplitLabel(row, "Original (split group)");
-                    addSplitLabel(clone, "Split part");
-
-                    initRow(clone);
-                    updateCategoryVisibility(clone);
-                    applyRowColor(row);
-                    applyRowColor(clone);
-                    updateSplitWarnings();
-
-                    // focus the amount field in the new split row
-                    const cloneAmount = clone.querySelector("input[name$='amount']");
-                    if (cloneAmount) {
-                        cloneAmount.focus();
-                        cloneAmount.select();
-                    }
-                }
-
-                const rows = document.querySelectorAll(".transaction-row");
-                rows.forEach(row => {
-                    initRow(row);
-                });
-
-                updateSplitWarnings();
-            });
-        </script>
-
-    {% endif %}
-
 </div>
+{% endif %}
 
 {% endblock %}
