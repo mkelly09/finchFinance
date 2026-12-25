@@ -4,8 +4,9 @@ from decimal import Decimal
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
+from home.category_rules import Rules
+from home.models import CategoryRule
 from home.tests.factories import PLAIN_STORAGES, log_in, make_account, make_category
-from home.views import apply_expense_rules
 
 # TD's layout: no header row; date (MM/DD/YYYY), description, withdrawal, deposit, balance.
 TD_CSV = """\
@@ -82,11 +83,15 @@ class CarletonRuleTests(TestCase):
     """FF-40: only Carleton Golf & Yacht Club is Golf; any vet is Jazz Dog; other Carletons get no category."""
 
     def setUp(self):
-        make_category("Golf")
-        make_category("Jazz Dog")
+        golf = make_category("Golf")
+        make_category("Jazz Dog")  # vets are matched in code
+        # The Carleton rules as migration 0050 seeds them (a test database has no Golf category then)
+        for order, (text, category) in enumerate([("CARLETON GOLF", golf), ("CARLETONGOLF", golf),
+                                                  ("CARLETONVET", make_category("Jazz Dog"))], start=100):
+            CategoryRule.objects.create(text=text, category=category, order=order)
 
     def category(self, description):
-        found = apply_expense_rules(description.upper(), Decimal("50.00"), {}, set())
+        found = Rules().expense(description, Decimal("50.00"))
         return found.name if found else None
 
     def test_carletons(self):

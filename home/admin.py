@@ -21,7 +21,17 @@ from .models import (
     MonthEndIncomeCategorySnapshot,
     UserProfile,
     WebAuthnCredential,
+    CategoryRule,
 )
+
+
+@admin.register(CategoryRule)
+class CategoryRuleAdmin(admin.ModelAdmin):
+    """The import's category rules (FF-16). Learned ones come from changing a category on the import page."""
+    list_display = ("text", "match", "kind", "category", "income_category", "amount_min", "amount_max",
+                    "early_in_month", "order", "updated_at")
+    list_filter = ("match", "kind")
+    search_fields = ("text", "category__name", "income_category__name")
 
 
 

@@ -33,6 +33,7 @@ from . import account_ledger, accounts_page, add_form, bucket_funding, card_paym
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
 from .month_lock import MonthLockedError, locked_close_for, locked_months, month_start as lock_month_start
 from .screenshot_import import MAX_SCREENSHOTS, ScreenshotReadError, read_screenshots, is_enabled as screenshot_enabled
+from . import category_rules
 from .import_review import missing_category, review_context
 from .import_matching import (
     csv_overlap_key, entered_since_review, mark_already_entered, merge_overlapping, pair_transfers,
@@ -79,48 +80,7 @@ logger = logging.getLogger(__name__)
 
 TransactionImportFormSet = formset_factory(TransactionImportForm, extra=0)
 
-# --- Auto-mapping rules ---
-
-EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES = {
-    "GORE MUTUAL": "Subaru Insurance",
-    "TD INS": "Arnprior Insurance",
-    "FIDO MOBILE": "Cell Phone",
-    "BELL CANADA": "Arnprior Internet",
-    "LOBLAWS": "Groceries",
-    "FOODLAND": "Groceries",
-    "COSTCO": "Groceries",
-    "ULTRAMAR": "Gas",
-    "TIM HORTONS": "Restaurants",
-    "STARBUCKS": "Restaurants",
-    "TST-HUNTERS": "Restaurants",
-    "WAL-MART": "Groceries",
-    "PIZZA": "Restaurants",
-    "MCDONALD": "Restaurants",
-    "NO GO COFFEE": "Restaurants",
-    "SHAWARMA": "Restaurants",
-    "STINSON": "Foxview Heat",      # covers "STINSON AND SON"
-    "FAT LES": "Restaurants",
-    "ENBRIDGE": "Arnprior Heat",
-
-    # New mappings requested
-    "NETFLIX": "Digital Subscriptions",
-    "CHATGPT": "Digital Subscriptions",
-    "SPOTIFY": "Digital Subscriptions",
-    "NOTION": "Digital Subscriptions",
-    # Only the golf club is Golf; other Carletons (the vet, "UPS CARLETON") aren't. The bank sometimes drops the space.
-    "CARLETON GOLF": "Golf",
-    "CARLETONGOLF": "Golf",
-    "CARLETONVET": "Jazz Dog",      # vets are also matched by VET_PATTERN below
-    "FARM BOY": "Groceries",
-    "AMAZON": "Miscellaneous",
-}
-
-EXACT_ETFR_SNOW_REMOVAL_AMOUNT = Decimal("180.80")
-
-# Any vet is Jazz Dog: "VETERINAR..." anywhere (even run together, as in CARLETONVETERINARYSERV), or VET / VETS
-# as a word of its own. Not "VET" inside other words, which would catch CORVETTE or VETERAN.
-VET_PATTERN = re.compile(r"VETERINAR|\bVETS?\b")
-VET_CATEGORY_NAME = "Jazz Dog"
+# --- Auto-mapping rules: home/category_rules.py and the CategoryRule table (FF-16) ---
 
 
 def get_category_cached(name, cache, missing_set):
@@ -140,71 +100,6 @@ def get_category_cached(name, cache, missing_set):
         missing_set.add(name)
         return None
 
-
-def apply_income_rules(desc_upper, amount, entry_type_default, parsed_date=None):
-    """
-    Income inference rules used only during import parsing.
-
-    Important safety constraints:
-    - Only runs when entry_type_default is already 'income' (deposit column)
-    - E-TRANSFER heuristic triggers only when 'E-TRANSFER' is in description
-    - GLOBALIZATION is always Employment Income
-    """
-    entry_type = entry_type_default
-    income_source = ""
-
-    # Employment income (explicit)
-    if "GLOBALIZATION" in desc_upper:
-        return "income", "Employment Income"
-
-    # Only infer rental income on deposits that contain E-TRANSFER (substring match; unique codes ok)
-    if "E-TRANSFER" in desc_upper and entry_type_default == "income":
-        # If we have a date, enforce "around the 1st of month" window (± ~1.5 weeks)
-        in_window = True
-        if parsed_date:
-            first_of_month = date(parsed_date.year, parsed_date.month, 1)
-            in_window = abs((parsed_date - first_of_month).days) <= 11  # ~1.5 weeks
-
-        if in_window:
-            # Amount heuristics (±5%)
-            main_target = Decimal("2500")
-            loft_target = Decimal("1600")
-
-            main_low = main_target * Decimal("0.95")
-            main_high = main_target * Decimal("1.05")
-
-            loft_low = loft_target * Decimal("0.95")
-            loft_high = loft_target * Decimal("1.05")
-
-            if main_low <= amount <= main_high:
-                return "income", "Arnprior Rental Income (MAIN)"
-            if loft_low <= amount <= loft_high:
-                return "income", "Arnprior Rental Income (LOFT)"
-
-        # Fallback (your existing loose thresholds) — still only for E-TRANSFER deposits
-        if Decimal("2000") <= amount <= Decimal("2700"):
-            return "income", "Arnprior Rental Income (MAIN)"
-        elif amount < Decimal("2000"):
-            return "income", "Arnprior Rental Income (LOFT)"
-
-    return entry_type, income_source
-
-def apply_expense_rules(desc_upper, amount, category_cache, missing_categories):
-    if "E-TFR" in desc_upper and amount == EXACT_ETFR_SNOW_REMOVAL_AMOUNT:
-        return get_category_cached("Arnprior Snow Removal", category_cache, missing_categories)
-
-    if VET_PATTERN.search(desc_upper):
-        cat = get_category_cached(VET_CATEGORY_NAME, category_cache, missing_categories)
-        if cat:
-            return cat
-
-    for keyword, cat_name in EXPLICIT_EXPENSE_KEYWORD_CATEGORY_NAMES.items():
-        if keyword in desc_upper:
-            cat = get_category_cached(cat_name, category_cache, missing_categories)
-            if cat:
-                return cat
-
-    return None
 
 def get_arnprior_shared_unit_id():
     """
@@ -3484,7 +3379,7 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
     earliest_date_in_file = None
     latest_date_in_file = None
 
-    income_cat_cache = {c.name: c for c in IncomeCategory.objects.all()}
+    rules = category_rules.Rules()
     arnprior_shared_unit_id = get_arnprior_shared_unit_id()
     foxview_shared_unit_id = get_foxview_shared_unit_id()
 
@@ -3532,18 +3427,13 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
 
         amount = abs(amount)
 
-        entry_type, income_source_name = apply_income_rules(desc_upper, amount, entry_type_default, parsed_date=parsed_date)
-
-        income_source_obj = None
-        if entry_type == "income" and income_source_name:
-            income_source_obj = income_cat_cache.get(income_source_name)
-            if income_source_obj is None:
-                income_source_obj, _ = IncomeCategory.objects.get_or_create(name=income_source_name)
-                income_cat_cache[income_source_name] = income_source_obj
-
-        expense_category = None
-        if entry_type == "expense":
-            expense_category = apply_expense_rules(desc_upper, amount, category_cache, missing_categories)
+        # The category rules (FF-16): deposits get an income category, withdrawals an expense category.
+        entry_type = entry_type_default
+        income_source_obj = expense_category = None
+        if entry_type == "income":
+            income_source_obj = rules.income(raw_desc, amount, parsed_date)
+        else:
+            expense_category = rules.expense(raw_desc, amount)
 
         if "HYDRO ONE" in desc_upper and entry_type == "expense":
             hydro_candidates.append((len(initial_rows), amount))
@@ -3617,6 +3507,11 @@ def _build_import_review_rows(request, raw_rows, bank_account, keep_card_payment
                 cat = get_category_cached(cat_name, category_cache, missing_categories)
                 if cat:
                     initial_rows[idx]["expense_category"] = cat
+
+    missing_categories |= rules.missing
+    # What the rules picked, sent back with the row: saving a different category teaches a rule (FF-16).
+    for row in initial_rows:
+        row["suggested_category"] = row["expense_category"].pk if row.get("expense_category") else ""
 
     if initial_rows and missing_categories:
         missing_list = ", ".join(sorted(missing_categories))
@@ -3838,6 +3733,9 @@ def import_transactions(request):
                     withholding_category=withholding_category if apply_to_withholding else None,
                 )
                 exp._import_account = row_account
+                # You picked a different category than the rules did: learn it (FF-16). Not from split parts.
+                if not cd.get("split_group_id") and str(expense_category.pk) != (cd.get("suggested_category") or ""):
+                    exp._learn = True
                 _check(cd, exp)
                 expense_objs.append(exp)
                 total_expense_amount += amount
@@ -3958,6 +3856,8 @@ def import_transactions(request):
                     for obj in objs:
                         obj.import_batch = batch
                         obj.save()
+                learned = category_rules.learn(
+                    [(e.vendor_name, e.category) for e in expense_objs if getattr(e, "_learn", False)])
         except Exception as error:
             logger.exception("Import failed; nothing was saved")
             problem = str(error) if isinstance(error, MonthLockedError) else "a row couldn't be saved"
@@ -3966,6 +3866,11 @@ def import_transactions(request):
 
         msg = f"Imported {created_expenses} expense(s), {created_incomes} income, and {created_transfers} transfer transaction(s)."
         messages.success(request, msg)
+        if learned:
+            listed = "; ".join(f"{name} \u2192 {category.name}" for name, category in learned[:5])
+            more = f" and {len(learned) - 5} more" if len(learned) > 5 else ""
+            messages.info(request, f"Learned for next time: {listed}{more}. Change one by picking again on a "
+                                   f"later import, or under Category rules in the admin.")
         if duplicates:
             listed = "; ".join(
                 f"{getattr(obj, 'vendor_name', None) or getattr(obj, 'description', '') or getattr(obj, 'category', '')} "

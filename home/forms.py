@@ -78,6 +78,8 @@ class TransactionImportForm(forms.Form):
     # The review marked this row "Already entered" (FF-19). If it isn't skipped when saved, you clicked
     # "Import anyway", so the save step keeps it even though it matches an entry in the books.
     already_entered = forms.BooleanField(required=False, widget=forms.HiddenInput())
+    # The category the rules picked (FF-16). Saving the row with a different one saves a rule for that vendor.
+    suggested_category = forms.CharField(required=False, widget=forms.HiddenInput())
 
     # Hidden split metadata (used by JS & potentially the backend later)
     split_group_id = forms.CharField(required=False, widget=forms.HiddenInput())

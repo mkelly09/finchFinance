@@ -313,6 +313,48 @@ class VendorAlias(models.Model):
         return f"{self.key} -> {self.vendor}"
 
 
+class CategoryRule(models.Model):
+    """A category the import fills in by itself (FF-16, home/category_rules.py).
+
+    "Contains" rules look for a word in the bank's description, optionally only for some amounts or the
+    first days of a month (the rent bands). "Same vendor" rules are learned: when you change a row's
+    category on the import page, that vendor gets your choice next time, before any "contains" rule.
+    """
+    CONTAINS, VENDOR = "contains", "vendor"
+    MATCH_CHOICES = [(CONTAINS, "Description contains"), (VENDOR, "Same vendor (learned)")]
+    EXPENSE, INCOME = "expense", "income"
+    KIND_CHOICES = [(EXPENSE, "Expense"), (INCOME, "Income (deposits only)")]
+
+    match = models.CharField(max_length=10, choices=MATCH_CHOICES, default=CONTAINS)
+    text = models.CharField(
+        max_length=100,
+        help_text="Contains: words in the bank's description, any case. Same vendor: the vendor's key "
+                  "(e.g. TIM HORTONS for \"TIM HORTONS #8506\").")
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default=EXPENSE)
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, null=True, blank=True,
+                                 related_name="import_rules")
+    income_category = models.ForeignKey(IncomeCategory, on_delete=models.CASCADE, null=True, blank=True,
+                                        related_name="import_rules")
+    amount_min = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    amount_max = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    early_in_month = models.BooleanField(
+        default=False, help_text="Only on the 1st to the 12th of a month (rent).")
+    order = models.PositiveIntegerField(default=100, help_text="Lower goes first when two rules match.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["match", "text", "kind"], condition=models.Q(match="vendor"),
+                                    name="one_learned_rule_per_vendor"),
+        ]
+
+    def __str__(self):
+        target = self.category if self.kind == self.EXPENSE else self.income_category
+        return f"{self.text} -> {target}"
+
+
 class Expense(models.Model):
     date = models.DateField(default=dt_date.today)
     vendor_name = models.CharField(max_length=100, default="Unknown Vendor")
