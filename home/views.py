@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from . import buckets as bucket_money
 from . import month_totals
+from . import net_worth_page
 from . import months
 from . import account_ledger, accounts_page, add_form, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
@@ -5945,6 +5946,7 @@ def net_worth_tracker(request):
         'chart_liabilities': chart_liabilities,
         'property_charts': property_charts,
         'property_charts_json': property_charts_json,
+        'page': net_worth_page.build(),  # FF-58: the page's sections, from the month-end closes
     }
 
     return render(request, 'net_worth_tracker.html', context)

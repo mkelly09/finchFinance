@@ -116,6 +116,6 @@ class ValuationLabelTests(TestCase):
 
         page = self.client.get("/net-worth/").content.decode()
 
-        self.assertIn("valued May 2021", page)
-        self.assertIn("no valuation date", page)
+        self.assertIn("Value, set May 2021", page)
+        self.assertIn("Value, no valuation date", page)
         self.assertNotIn("Update it", page)  # the old revaluation prompt is gone

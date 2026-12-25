@@ -1600,3 +1600,54 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
 .ui-chart canvas:focus-visible, .chart-container canvas:focus-visible, .allocation-pie canvas:focus-visible {
     outline: 2px solid var(--ui-go); outline-offset: 4px; border-radius: 4px;
 }
+
+/* ----- A two- or three-way switch (FF-58): buttons with aria-pressed. ----- */
+.ui-toggle { display: inline-flex; background: #e3eae7; border-radius: 10px; padding: 3px; flex: none; }
+.ui-toggle button { border: 0; background: none; font: 500 14px var(--ui-font); color: var(--ui-ink); padding: 7px 13px;
+    border-radius: 8px; cursor: pointer; }
+.ui-toggle button[aria-pressed="true"] { background: var(--ui-card); font-weight: 600; box-shadow: 0 1px 2px #1d2a2f26; }
+.ui-toggle button:focus-visible { outline: 2px solid var(--ui-go); outline-offset: 1px; }
+
+/* ----- Net worth page (FF-58): docs/ui/ff-58-net-worth.html ----- */
+.ui-nw { max-width: 1160px; margin: 0 auto; padding: 22px 24px 30px; }
+.ui-nw-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.ui-nw-label { font-size: 15px; font-weight: 500; color: var(--ui-soft); margin: 0; }
+.ui-nw-big { font-size: 42px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.ui-nw-chg { margin: 2px 0 0; }
+.ui-nw-live, .ui-nw-note { display: block; color: var(--ui-soft); font-size: 13px; margin-top: 4px; }
+.ui-nw-card { margin-top: 14px; }
+.ui-nw-chart { height: 270px; margin-top: 8px; }
+.ui-nw-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 14px; }
+.ui-nw-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ui-nw-line { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--ui-line); }
+.ui-nw-lines > .ui-nw-line:first-child, .ui-nw-behind > .ui-nw-line:first-child { border-top: 0; }
+.ui-nw-own { display: block; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left;
+    padding: 9px 0; cursor: pointer; }
+.ui-nw-own-top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.ui-nw-own:hover .ui-nw-own-name { text-decoration: underline; }
+.ui-nw-own[aria-expanded="true"] .ui-nw-own-name { font-weight: 600; }
+.ui-nw-pct { color: var(--ui-soft); margin-left: 8px; display: inline-block; min-width: 2.6em; text-align: right; }
+.ui-nw-bar { display: block; height: 14px; border-radius: 0 4px 4px 0; width: var(--after); }
+.ui-nw[data-mode="full"] .ui-nw-bar, [data-mode="full"] .ui-nw-bar { width: var(--full); }
+[data-mode="after"] .ui-nw-full, [data-mode="full"] .ui-nw-after { display: none !important; }
+.ui-nw-homes { background: var(--ui-graph-homes); }
+.ui-nw-investments { background: var(--ui-graph-investments); }
+.ui-nw-cash { background: var(--ui-graph-cash); }
+.ui-nw-behind { padding: 0 0 8px 14px; font-size: 15px; }
+.ui-nw-figs { display: flex; gap: 26px; margin: 10px 0 4px; flex-wrap: wrap; }
+.ui-nw-figs small { display: block; color: var(--ui-soft); font-size: 13px; }
+.ui-nw-figs b { display: block; font-size: 19px; }
+.ui-nw-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.ui-nw-pair > * { min-width: 0; }
+.ui-nw-small-title { font-size: 14px; font-weight: 600; margin: 8px 0 0; }
+.ui-nw-table summary { cursor: pointer; font-weight: 600; }
+.ui-nw-scroll { overflow-x: auto; }
+.ui-nw-table table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.ui-nw-table th, .ui-nw-table td { text-align: right; padding: 7px 6px; border-top: 1px solid var(--ui-line); white-space: nowrap; }
+.ui-nw-table th:first-child, .ui-nw-table td:first-child { text-align: left; }
+.ui-nw-table th { color: var(--ui-soft); font-weight: 500; border: 0; }
+@media (max-width: 760px) {
+    .ui-nw { padding: 16px 14px; }
+    .ui-nw-big { font-size: 34px; }
+    .ui-nw-two { gap: 12px; }
+}

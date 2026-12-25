@@ -1,551 +1,182 @@
 {% extends 'base.html' %}
 {% load finance_filters %}
-{% load humanize %}
+{# FF-58: the number, the trend, and why. Design: docs/ui/ff-58-net-worth.html. Figures: home/net_worth_page.py. #}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-<style>
-  .net-worth-container {
-    max-width: 1400px;
-    margin: 0 auto;
-  }
-
-  .summary-card {
-    border-radius: 12px;
-    border: none;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    background-color: #fff;
-    margin-bottom: 24px;
-    overflow: hidden;
-  }
-
-  .summary-header {
-    padding: 20px 24px;
-    color: white;
-    font-weight: 600;
-  }
-
-  .gradient-green {
-    background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
-  }
-
-  .gradient-blue {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  }
-
-  .gradient-red {
-    background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-  }
-
-  .gradient-purple {
-    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-  }
-
-  .metric-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 20px;
-    padding: 24px;
-  }
-
-  .metric-item {
-    text-align: center;
-  }
-
-  .metric-label {
-    font-size: 0.85rem;
-    color: #6c757d;
-    margin-bottom: 8px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  .metric-value {
-    font-size: 1.8rem;
-    font-weight: 700;
-    color: #212529;
-  }
-
-  .metric-value.positive {
-    color: #198754;
-  }
-
-  .metric-value.negative {
-    color: #dc3545;
-  }
-
-  .detail-table {
-    width: 100%;
-    margin: 0;
-  }
-
-  .detail-table th {
-    background-color: #f8f9fa;
-    border-bottom: 2px solid #dee2e6;
-    font-weight: 600;
-    color: #495057;
-    text-transform: uppercase;
-    font-size: 0.8rem;
-    letter-spacing: 0.5px;
-    padding: 12px 16px;
-  }
-
-  .detail-table td {
-    padding: 14px 16px;
-    vertical-align: middle;
-    border-bottom: 1px solid #dee2e6;
-  }
-
-  .detail-table tbody tr:hover {
-    background-color: #f8f9fa;
-  }
-
-  .total-row {
-    border-top: 3px solid #000;
-    font-weight: 700;
-    background-color: #f8f9fa;
-  }
-
-  .change-indicator {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 12px;
-    border-radius: 4px;
-    font-size: 0.9rem;
-    font-weight: 600;
-  }
-
-  .change-indicator.positive {
-    background-color: #d1f4e0;
-    color: #198754;
-  }
-
-  .change-indicator.negative {
-    background-color: #f8d7da;
-    color: #dc3545;
-  }
-
-  .chart-container {
-    position: relative;
-    height: 400px;
-    padding: 24px;
-  }
-
-  .allocation-pie {
-    max-width: 400px;
-    margin: 0 auto;
-  }
-</style>
-
-<div class="net-worth-container mt-4">
-  <div class="row align-items-end mb-4">
-    <div class="col-lg-8">
-      <h1 class="mb-2">💰 Net Worth Tracker</h1>
-      <p class="text-muted mb-0">
-        Comprehensive view of your assets, liabilities, and net worth progression over time.
-      </p>
-    </div>
-  </div>
-
-  <!-- Current Net Worth Summary -->
-  <div class="summary-card">
-    <div class="summary-header gradient-green">
-      <h5 class="mb-0">📊 Current Net Worth</h5>
-    </div>
-    <div class="metric-grid">
-      <div class="metric-item">
-        <div class="metric-label">Total Assets</div>
-        <div class="metric-value positive">{{ total_assets|money }}</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-label">Total Liabilities</div>
-        <div class="metric-value negative">{{ total_liabilities|money }}</div>
-      </div>
-      <div class="metric-item">
-        <div class="metric-label">Net Worth</div>
-        <div class="metric-value {% if current_net_worth >= 0 %}positive{% else %}negative{% endif %}">
-          {{ current_net_worth|money }}
-        </div>
-      </div>
-      {% if month_over_month_change != 0 %}
-      <div class="metric-item">
-        <div class="metric-label">Month-over-Month</div>
-        <div class="metric-value">
-          <span class="change-indicator {% if month_over_month_change >= 0 %}positive{% else %}negative{% endif %}">
-            {% if month_over_month_change >= 0 %}▲{% else %}▼{% endif %}
-            {{ month_over_month_change_abs|money }}
-            <small>({{ month_over_month_percent|floatformat:1 }}%)</small>
-          </span>
-          <br>
-          <small class="text-muted" style="font-size: 0.7rem;">
-            {{ previous_month_display }}: {{ previous_net_worth|money }} →
-            {{ latest_month_display }}: {{ latest_net_worth|money }}
-          </small>
-        </div>
-      </div>
+{% with p=page %}
+<main class="ui ui-nw">
+  <div class="ui-nw-top">
+    <div>
+      {% if p.latest %}
+        <h1 class="ui-nw-label">Net worth at the end of {{ p.latest_name }}</h1>
+        <div class="ui-nw-big ui-num">{{ p.latest.total|money0 }}</div>
+        {% if p.change is not None %}
+          <p class="ui-nw-chg"><b>{{ p.change|money0:"+" }}</b> in {{ p.latest.month|date:"F" }}{% if p.six_change is not None %}, <b>{{ p.six_change|money0:"+" }}</b> {{ p.six_label }}{% endif %}</p>
+        {% endif %}
+        <small class="ui-nw-live">Today so far: {{ current_net_worth|money0 }}</small>
+      {% else %}
+        <h1 class="ui-nw-label">Net worth today</h1>
+        <div class="ui-nw-big ui-num">{{ current_net_worth|money0 }}</div>
+        <p class="ui-nw-chg">Close a month to start the history: each close saves that month's net worth.</p>
       {% endif %}
     </div>
+    {% if p.months|length > 1 %}
+      <div class="ui-toggle" role="group" aria-label="Months shown" data-nw-range>
+        <button type="button" data-n="6" aria-pressed="false">6 months</button>
+        <button type="button" data-n="12" aria-pressed="true">1 year</button>
+        <button type="button" data-n="0" aria-pressed="false">All</button>
+      </div>
+    {% endif %}
   </div>
 
-  <!-- Net Worth Trends -->
-  {% if trends %}
-  <div class="summary-card">
-    <div class="summary-header gradient-blue">
-      <h5 class="mb-0">📈 How Your Net Worth Is Trending</h5>
-    </div>
-    <div class="metric-grid">
-      {% for t in trends %}
-      <div class="metric-item">
-        <div class="metric-label">{{ t.label }}</div>
-        <div class="metric-value">
-          <span class="change-indicator {% if t.positive %}positive{% else %}negative{% endif %}">
-            {% if t.positive %}▲{% else %}▼{% endif %}
-            {{ t.change_abs|money0 }}
-            <small>({{ t.percent|floatformat:1 }}%)</small>
-          </span>
+  {% if p.latest %}
+    <section class="ui-card ui-nw-card">
+      <h2 class="ui-section-title">Net worth</h2>
+      <div class="ui-chart ui-nw-chart"><canvas id="netWorthChart"></canvas></div>
+    </section>
+
+    <div class="ui-nw-pair">
+      {% if p.changes %}
+        <section class="ui-card ui-nw-card">
+          <h2 class="ui-section-title">What changed in {{ p.latest.month|date:"F" }}</h2>
+          <div class="ui-nw-lines">
+            {% for name, amount in p.changes %}
+              <div class="ui-nw-line"><span>{{ name }}</span><b class="ui-num">{{ amount|money0:"+" }}</b></div>
+            {% endfor %}
+            <div class="ui-nw-line ui-nw-line-total"><b>Total</b><b class="ui-num">{{ p.change|money0:"+" }}</b></div>
+          </div>
+        </section>
+      {% endif %}
+
+      <section class="ui-card ui-nw-card" data-nw-own data-mode="after">
+        <div class="ui-nw-head">
+          <h2 class="ui-section-title">What you own</h2>
+          {% if p.owned.0.key == "homes" %}
+            <div class="ui-toggle" role="group" aria-label="Homes counted at" data-nw-mode>
+              <button type="button" data-m="after" aria-pressed="true">After mortgages</button>
+              <button type="button" data-m="full" aria-pressed="false">Full value</button>
+            </div>
+          {% endif %}
         </div>
-        <small class="text-muted" style="font-size: 0.7rem;">
-          since {{ t.from_display }} ({{ t.from_value|money0 }})
-        </small>
-      </div>
-      {% endfor %}
+        {% for r in p.owned %}
+          <button type="button" class="ui-nw-own" aria-expanded="false" aria-controls="own-{{ r.key }}">
+            <span class="ui-nw-own-top">
+              <span class="ui-nw-own-name">{{ r.name }}</span>
+              <span class="ui-num"><b class="ui-nw-after">{{ r.after|money0 }}</b><b class="ui-nw-full">{{ r.full|money0 }}</b>
+                <span class="ui-nw-pct ui-nw-after">{{ r.after_percent }}%</span><span class="ui-nw-pct ui-nw-full">{{ r.full_percent }}%</span></span>
+            </span>
+            <span class="ui-nw-bar ui-nw-{{ r.key }}" style="--after: {{ r.after_width }}%; --full: {{ r.full_width }}%"></span>
+          </button>
+          <div class="ui-nw-behind" id="own-{{ r.key }}" hidden>
+            {% for b in r.behind %}
+              <div class="ui-nw-line"><span>{{ b.name }}</span><span class="ui-num"><span class="ui-nw-after">{{ b.after|money0 }}</span><span class="ui-nw-full">{{ b.full|money0 }}</span></span></div>
+            {% empty %}
+              <div class="ui-nw-line"><span>Nothing saved for this at the close</span></div>
+            {% endfor %}
+          </div>
+        {% endfor %}
+        <small class="ui-nw-note">At the end of {{ p.latest_name }}. Click a row for what's behind it.</small>
+      </section>
     </div>
-  </div>
+
+    {% if p.months|length > 1 %}
+      <section class="ui-card ui-nw-card">
+        <h2 class="ui-section-title">What it is made of, month by month</h2>
+        <div class="ui-chart ui-nw-chart"><canvas id="madeOfChart"></canvas></div>
+      </section>
+    {% endif %}
   {% endif %}
 
-  <!-- Asset Allocation -->
-  <div class="row mb-4">
-    <div class="col-lg-8">
-      <!-- Assets Breakdown -->
-      <div class="summary-card">
-        <div class="summary-header gradient-blue">
-          <h5 class="mb-0">📈 Assets Breakdown</h5>
-        </div>
-        <div style="padding: 24px;">
-
-          <!-- Liquid Assets -->
-          <h6 class="mb-3">💵 Liquid Assets: {{ liquid_assets|money }}</h6>
-          {% if liquid_accounts %}
-          <table class="detail-table mb-4">
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th>Type</th>
-                <th class="text-end">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for account in liquid_accounts %}
-              <tr>
-                <td>{{ account.name }}</td>
-                <td><small class="text-muted">{{ account.type }}</small></td>
-                <td class="text-end">{{ account.balance|money }}</td>
-              </tr>
-              {% endfor %}
-              <tr class="total-row">
-                <td colspan="2">Total Liquid Assets</td>
-                <td class="text-end">{{ liquid_assets|money }}</td>
-              </tr>
-            </tbody>
-          </table>
-          {% else %}
-          <p class="text-muted mb-4">No liquid asset accounts</p>
-          {% endif %}
-
-          <!-- Retirement Savings -->
-          <h6 class="mb-3">🏦 Investments (TFSA, RRSP): {{ retirement_assets|money }}</h6>
-          {% if retirement_accounts %}
-          <table class="detail-table mb-4">
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th>Type</th>
-                <th class="text-end">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for account in retirement_accounts %}
-              <tr>
-                <td>{{ account.name }}</td>
-                <td><small class="text-muted">{{ account.type }}</small></td>
-                <td class="text-end">{{ account.balance|money }}</td>
-              </tr>
-              {% endfor %}
-              <tr class="total-row">
-                <td colspan="2">Total Investments</td>
-                <td class="text-end">{{ retirement_assets|money }}</td>
-              </tr>
-            </tbody>
-          </table>
-          {% else %}
-          <p class="text-muted mb-4">No investment accounts</p>
-          {% endif %}
-
-          <!-- Property Assets -->
-          <h6 class="mb-3">🏠 Real Estate: {{ total_property_value|money }}</h6>
-          {% if properties %}
-          <table class="detail-table">
-            <thead>
-              <tr>
-                <th>Property</th>
-                <th class="text-end">Market Value</th>
-                <th class="text-end">Mortgage</th>
-                <th class="text-end">Equity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for property in properties %}
-              <tr>
-                <td>
-                  <strong>{{ property.name }}</strong>
-                  {% if property.notes %}
-                  <br><small class="text-muted">{{ property.notes|truncatewords:10 }}</small>
-                  {% endif %}
-                </td>
-                <td class="text-end">
-                  {{ property.market_value|money }}
-                  <br><small class="text-muted">{% if property.valued_on %}valued {{ property.valued_on|month }}{% else %}no valuation date{% endif %}</small>
-                </td>
-                <td class="text-end text-danger">{{ property.mortgage_balance|money }}</td>
-                <td class="text-end"><strong>{{ property.equity|money }}</strong></td>
-              </tr>
-              {% endfor %}
-              <tr class="total-row">
-                <td>Total Real Estate</td>
-                <td class="text-end">{{ total_property_value|money }}</td>
-                <td class="text-end">{{ total_mortgages|money }}</td>
-                <td class="text-end">{{ total_property_equity|money }}</td>
-              </tr>
-            </tbody>
-          </table>
-          {% else %}
-          <p class="text-muted">No properties</p>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-
-    <div class="col-lg-4">
-      <!-- Asset Allocation Pie Chart -->
-      <div class="summary-card">
-        <div class="summary-header gradient-purple">
-          <h5 class="mb-0">🥧 Asset Allocation</h5>
-        </div>
-        <div class="allocation-pie" style="padding: 24px;">
-          <canvas id="allocationChart"></canvas>
-          <div class="mt-3 text-center">
-            <div class="mb-2">
-              <span style="color: #36a2eb;">●</span> Liquid: {{ liquid_percent|floatformat:1 }}%
-            </div>
-            <div class="mb-2">
-              <span style="color: #ff6384;">●</span> Investments: {{ retirement_percent|floatformat:1 }}%
-            </div>
-            <div>
-              <span style="color: #ffce56;">●</span> Real Estate: {{ property_percent|floatformat:1 }}%
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Liabilities -->
-      <div class="summary-card">
-        <div class="summary-header gradient-red">
-          <h5 class="mb-0">💳 Liabilities</h5>
-        </div>
-        <div style="padding: 24px;">
-          <div class="mb-3">
-            <strong>Mortgages:</strong> {{ total_mortgages|money }}
-          </div>
-          {% if credit_card_debt > 0 %}
-          <div class="mb-3">
-            <strong>Credit Cards:</strong> {{ credit_card_debt|money }}
-            {% if credit_cards %}
-            <ul class="mt-2 mb-0" style="font-size: 0.9rem;">
-              {% for card in credit_cards %}
-              <li>{{ card.name }}: {{ card.balance|money }}</li>
-              {% endfor %}
-            </ul>
-            {% endif %}
-          </div>
-          {% endif %}
-          <div class="total-row" style="padding-top: 12px; margin-top: 12px;">
-            <strong>Total Liabilities:</strong> {{ total_liabilities|money }}
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Net Worth Over Time -->
-  {% if historical_data %}
-  <div class="summary-card">
-    <div class="summary-header gradient-green">
-      <h5 class="mb-0">📈 Net Worth Progression (Month-End Closes)</h5>
-    </div>
-    <div class="chart-container">
-      <canvas id="netWorthChart"></canvas>
-    </div>
-  </div>
-
-  <!-- Asset Breakdown Over Time -->
-  <div class="summary-card">
-    <div class="summary-header gradient-blue">
-      <h5 class="mb-0">📊 Asset Breakdown Over Time</h5>
-    </div>
-    <div class="chart-container">
-      <canvas id="assetBreakdownChart"></canvas>
-    </div>
-  </div>
-
-  <!-- Historical Data Table -->
-  <div class="summary-card">
-    <div class="summary-header gradient-purple">
-      <h5 class="mb-0">📋 Historical Net Worth Data</h5>
-    </div>
-    <div class="table-responsive">
-      <table class="detail-table">
-        <thead>
-          <tr>
-            <th>Month</th>
-            <th class="text-end">Liquid</th>
-            <th class="text-end">Investment</th>
-            <th class="text-end">Property (Market)</th>
-            <th class="text-end">Property Equity</th>
-            <th class="text-end">Liabilities</th>
-            <th class="text-end">Net Worth</th>
-            <th class="text-end">Change</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in historical_data %}
-          <tr>
-            <td><strong>{{ item.month_display }}</strong></td>
-            <td class="text-end">{{ item.liquid_assets|money }}</td>
-            <td class="text-end">{{ item.investment_assets|money }}</td>
-            <td class="text-end">{{ item.property_value|money }}</td>
-            <td class="text-end">{{ item.property_equity|money }}</td>
-            <td class="text-end text-danger">{{ item.liabilities|money }}</td>
-            <td class="text-end"><strong>{{ item.total_net_worth|money }}</strong></td>
-            <td class="text-end">
-              {% if item.change is not None %}
-                <span class="{% if item.change >= 0 %}text-success{% else %}text-danger{% endif %}">
-                  {{ item.change|money:"+" }}
-                </span>
-              {% else %}
-                —
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% else %}
-  <div class="alert alert-info">
-    <strong>No historical data yet</strong>
-    <p class="mb-0 mt-2">Historical net worth data will appear here once you complete your first month-end close.</p>
-  </div>
-  {% endif %}
-
-  <!-- Per-Property Progress -->
   {% if property_charts %}
-  <h3 class="mt-5 mb-3">🏠 Property Progress</h3>
-  <p class="text-muted" style="margin-top:-8px;">
-    Mortgage balance and principal paid are reconstructed from your transactions.
-    Equity is market value minus the mortgage at each month-end. Between valuations it grows only by the principal you pay.
-  </p>
-  <div class="row">
-    {% for pc in property_charts %}
-    <div class="col-lg-6">
-      <div class="summary-card">
-        <div class="summary-header gradient-green">
-          <h5 class="mb-0">{{ pc.name }}</h5>
-        </div>
-        <div style="padding: 16px 24px 4px;">
-          <div class="row text-center">
-            <div class="col">
-              <div class="metric-label">Market Value</div>
-              <div style="font-weight:700;">{{ pc.current_market_value|default:0|money0 }}</div>
-              <div class="small text-muted">{% if pc.valued_on %}valued {{ pc.valued_on|month }}{% else %}no valuation date{% endif %}</div>
-            </div>
-            <div class="col">
-              <div class="metric-label">Mortgage</div>
-              <div style="font-weight:700;color:#dc3545;">{{ pc.current_mortgage|default:0|money0 }}</div>
-              {% if pc.principal_paid %}
-              <div class="small text-muted">{{ pc.principal_paid|money0 }} principal paid</div>
-              {% endif %}
-            </div>
-            <div class="col">
-              <div class="metric-label">Equity</div>
-              <div style="font-weight:700;color:#198754;">{{ pc.current_equity|default:0|money0 }}</div>
-              {% if pc.equity_gain is not None %}
-              <div class="small text-muted">{{ pc.equity_gain|money0:"+" }} since {{ pc.equity_gain_since }}</div>
-              {% endif %}
-            </div>
-            <div class="col">
-              <div class="metric-label">LTV</div>
-              <div style="font-weight:700;">{% if pc.current_ltv is not None %}{{ pc.current_ltv|floatformat:1 }}%{% else %}—{% endif %}</div>
-            </div>
+    <div class="ui-nw-pair">
+      {% for pc in property_charts %}{% if pc.current_market_value is not None %}
+        <section class="ui-card ui-nw-card">
+          <h2 class="ui-section-title">{{ pc.name }}</h2>
+          <div class="ui-nw-figs">
+            <div><small>Value, {% if pc.valued_on %}set {{ pc.valued_on|month }}{% else %}no valuation date{% endif %}</small><b class="ui-num">{{ pc.current_market_value|money0 }}</b></div>
+            <div><small>Mortgage left</small><b class="ui-num">{{ pc.current_mortgage|money0 }}</b></div>
+            <div><small>Yours</small><b class="ui-num">{{ pc.current_equity|money0 }}</b></div>
           </div>
-        </div>
-        <div class="chart-container" style="height:240px;">
-          <canvas id="equityChart{{ forloop.counter }}"></canvas>
-        </div>
-        <div class="chart-container" style="height:240px;">
-          <canvas id="propertyChart{{ forloop.counter }}"></canvas>
-        </div>
-      </div>
+          <div class="ui-nw-two">
+            <div><h3 class="ui-nw-small-title">Yours, after the mortgage</h3><div class="ui-chart ui-chart-small"><canvas id="equityChart{{ forloop.counter }}"></canvas></div></div>
+            <div><h3 class="ui-nw-small-title">Mortgage left</h3><div class="ui-chart ui-chart-small"><canvas id="propertyChart{{ forloop.counter }}"></canvas></div></div>
+          </div>
+        </section>
+      {% endif %}{% endfor %}
     </div>
-    {% endfor %}
-  </div>
   {% endif %}
 
-  <div class="mt-4">
-    <a class="btn btn-outline-secondary" href="{% url 'dashboard' %}">
-      ← Back to Dashboard
-    </a>
-  </div>
-</div>
-
+  {% if p.rows %}
+    <details class="ui-card ui-nw-card ui-nw-table">
+      <summary>Every month in numbers</summary>
+      <div class="ui-nw-scroll">
+        <table>
+          <thead><tr><th>Month</th><th>Cash</th><th>Investments</th><th>Homes, after mortgages</th><th>Net worth</th><th>Change</th></tr></thead>
+          <tbody>
+            {% for row in p.rows %}
+              <tr><td>{{ row.m.label }}</td><td>{{ row.m.cash|money0 }}</td><td>{{ row.m.investments|money0 }}</td><td>{{ row.m.homes|money0 }}</td>
+                <td><b>{{ row.m.total|money0 }}</b></td><td>{% if row.change is not None %}{{ row.change|money0:"+" }}{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  {% endif %}
+</main>
+{{ p.chart|json_script:"net-worth-data" }}
+{% endwith %}
 {{ property_charts_json|json_script:"property-charts-data" }}
 
 {% include "parts/charts.html" %}
 <script>
   (function () {
-    var C = FinchCharts.color;
-    FinchCharts.share('allocationChart', {
-      label: 'Assets: cash, investments and homes',
-      labels: ['Liquid Assets', 'Investments', 'Real Estate'],
-      values: [{{ liquid_assets|default:0 }}, {{ retirement_assets|default:0 }}, {{ total_property_value|default:0 }}],
-      colors: [C.cash, C.investments, C.homes]
+    var C = FinchCharts.color, data = JSON.parse(document.getElementById('net-worth-data').textContent) || {};
+    var homes = JSON.parse(document.getElementById('property-charts-data').textContent) || [];
+    var charts = [], shown = 12;
+    function last(list) { return shown ? (list || []).slice(-shown) : (list || []); }
+    function draw() {
+      charts.forEach(function (c) { if (c) c.destroy(); });
+      charts = [];
+      if (data.labels) {
+        charts.push(FinchCharts.line('netWorthChart', { label: 'Net worth by month', labels: last(data.labels),
+          series: [{ name: 'Net worth', color: C.total, data: last(data.total) }] }));
+        var parts = [{ name: 'Homes, after mortgages', color: C.homes, data: last(data.homes) },
+                     { name: 'Cash', color: C.cash, data: last(data.cash) },
+                     { name: 'Investments', color: C.investments, data: last(data.investments) }];
+        if (!data.homes.some(Boolean)) parts.shift();
+        if (data.other) parts.push({ name: 'Other', color: C.debt, data: last(data.other) });
+        charts.push(FinchCharts.stackedBar('madeOfChart', { label: 'Net worth split into homes, cash and investments',
+          labels: last(data.labels), total: 'Net worth', series: parts }));
+      }
+      homes.forEach(function (pc, i) {
+        charts.push(FinchCharts.line('equityChart' + (i + 1), { small: true, label: pc.name + ': yours, after the mortgage',
+          labels: last(pc.labels), series: [{ name: 'Yours', color: C.homes, data: last(pc.equity) }] }));
+        charts.push(FinchCharts.line('propertyChart' + (i + 1), { small: true, label: pc.name + ': mortgage left',
+          labels: last(pc.labels), series: [{ name: 'Mortgage left', color: C.debt, data: last(pc.mortgage) }] }));
+      });
+    }
+    function toggle(group, pick) {
+      if (!group) return;
+      group.addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        group.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        pick(b.dataset);
+      });
+    }
+    toggle(document.querySelector('[data-nw-range]'), function (d) { shown = +d.n; draw(); });
+    var own = document.querySelector('[data-nw-own]');
+    toggle(document.querySelector('[data-nw-mode]'), function (d) { own.dataset.mode = d.m; });
+    if (own) own.addEventListener('click', function (e) {
+      var row = e.target.closest('.ui-nw-own');
+      if (!row) return;
+      var open = row.getAttribute('aria-expanded') !== 'true';
+      row.setAttribute('aria-expanded', String(open));
+      document.getElementById(row.getAttribute('aria-controls')).hidden = !open;
     });
-    {% if historical_data %}
-    var labels = {{ chart_labels|safe }};
-    FinchCharts.line('netWorthChart', {
-      label: 'Net worth by month', labels: labels,
-      series: [{ name: 'Net Worth', color: C.total, data: {{ chart_net_worth|safe }} }]
-    });
-    FinchCharts.line('assetBreakdownChart', {
-      label: 'Assets and liabilities by month', labels: labels, zero: true,
-      series: [
-        { name: 'Liquid Assets', color: C.cash, data: {{ chart_liquid|safe }} },
-        { name: 'Investment Assets', color: C.investments, data: {{ chart_investment|safe }} },
-        { name: 'Property (Market Value)', color: C.homes, data: {{ chart_property|safe }} },
-        { name: 'Liabilities', color: C.debt, data: {{ chart_liabilities|safe }} }
-      ]
-    });
-    {% endif %}
-    var dataEl = document.getElementById('property-charts-data');
-    var propertyCharts = dataEl ? JSON.parse(dataEl.textContent) || [] : [];
-    propertyCharts.forEach(function (pc, i) {
-      // Equity gets its own scale: next to a mortgage of $400k+ its growth looks flat.
-      FinchCharts.line('equityChart' + (i + 1), { small: true, label: 'Equity by month', labels: pc.labels,
-        series: [{ name: 'Equity', color: C.homes, data: pc.equity }] });
-      FinchCharts.line('propertyChart' + (i + 1), { small: true, label: 'Mortgage balance by month', labels: pc.labels,
-        series: [{ name: 'Mortgage Balance', color: C.debt, data: pc.mortgage }] });
-    });
+    draw();
   })();
 </script>
-
 {% endblock %}
