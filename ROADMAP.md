@@ -270,6 +270,10 @@ and after each item.
   (duplicate `rental_unit`, `taxable` override); drop or auto-fill Location.
 - [ ] **FF-67 CIBC joint CSV parser.** *(Feature)* Very low priority: Mike has never imported a CIBC CSV and doesn't plan
   to (decided 2026-12-24). Split out of FF-19. Needs a sample export if it's ever picked up.
+- [ ] **FF-68 "Forgot password?" on the login page.** *(Feature)* Low priority (decided 2026-12-25). Today a forgotten
+  password is reset on the server with `manage.py changepassword` (and `axes_reset` if the login is locked). Needs email
+  sending first: an SMTP account or a sending service, set in `.env`, then Django's password-reset pages styled like the
+  login page. Keep the login limit on the reset form too, and say the same thing whether or not the email exists.
 
 ### Older items still open (from Notion, unconfirmed)
 
