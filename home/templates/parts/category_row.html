@@ -3,7 +3,7 @@
   One row on Categories and limits (FF-63): name, the limit or target box (saves when you leave it), the
   3-month average (or a bucket's balance), and a ⋯ menu. js/categories-page.js runs it.
 {% endcomment %}
-<div class="ui-cats-r{% if row.over %} is-over{% endif %}" data-cats-row data-kind="{{ row.kind }}"
+<div class="ui-cats-r{% if row.state.0 %} is-{{ row.state.0 }}{% endif %}" data-cats-row data-kind="{{ row.kind }}"
      data-url="{% url 'category_amount' row.kind row.item.pk %}" data-fields="{{ row.fields }}">
   <span class="ui-cats-name">
     {% if row.kind == "expense" %}<a href="{% url 'category_expense_list' row.item.name %}">{{ row.item.name }}</a>
@@ -22,7 +22,7 @@
   {% endif %}
   <span class="ui-cats-av">
     <b class="ui-num">{{ row.second|money0 }}</b>{% if row.kind == "bucket" %}<small class="ui-cats-av-word">in the bucket</small>{% endif %}
-    <small data-cats-over>{% if row.over %}{{ row.over_by|money0 }} over your limit{% endif %}</small>
+    <small data-cats-note>{{ row.state.1 }}</small>
   </span>
   <span class="ui-menu-wrap">
     <button type="button" class="ui-menu-btn" aria-label="More for {{ row.item.name }}" aria-expanded="false" data-cats-menu>⋯</button>

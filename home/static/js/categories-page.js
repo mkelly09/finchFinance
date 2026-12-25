@@ -51,9 +51,10 @@
       box.removeAttribute('aria-invalid');
       box.value = res.data.box;
       box.dataset.saved = res.data.box;
-      if ('over' in res.data) {
-        row.classList.toggle('is-over', res.data.over);
-        row.querySelector('[data-cats-over]').textContent = res.data.over_text;
+      if ('state' in res.data) {
+        row.classList.toggle('is-over', res.data.state === 'over');
+        row.classList.toggle('is-under', res.data.state === 'under');
+        row.querySelector('[data-cats-note]').textContent = res.data.note;
       }
       undo = isUndo ? null : { box: box, value: before };
       tell(isUndo ? 'Put back: ' + res.data.message.replace(/ saved$/, '') : res.data.message + '.', !isUndo);

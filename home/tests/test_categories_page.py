@@ -30,6 +30,12 @@ class AverageTests(TestCase):
         make_expense(999, cat, date(2026, 6, 1))                                 # this month isn't finished
         self.assertEqual(limits.spending_averages(TODAY)[cat.pk], Decimal("50.00"))
 
+    def test_compare(self):
+        self.assertEqual(limits.compare(Decimal("895"), Decimal("1000")), ("under", "$105 under your limit"))
+        self.assertEqual(limits.compare(Decimal("223"), Decimal("100")), ("over", "$123 over your limit"))
+        self.assertEqual(limits.compare(Decimal("100"), Decimal("100")), ("", ""))
+        self.assertEqual(limits.compare(Decimal("50"), Decimal("0")), ("", ""))
+
     def test_over_and_suggestion(self):
         self.assertTrue(limits.is_over(Decimal("870"), Decimal("800")))
         self.assertFalse(limits.is_over(Decimal("805"), Decimal("800")))  # within 1%, as Home
@@ -88,9 +94,13 @@ class LimitBoxTests(TestCase):
         first = limits.finished_months(today)[0]
         make_expense(1500, self.cat, first)  # $500 a month on average
         data = self.put("300").json()
-        self.assertTrue(data["over"])
-        self.assertEqual(data["over_text"], "$200 over your limit")
-        self.assertFalse(self.put("600").json()["over"])
+        self.assertEqual((data["state"], data["note"]), ("over", "$200 over your limit"))
+        data = self.put("600").json()
+        self.assertEqual((data["state"], data["note"]), ("under", "$100 under your limit"))
+        data = self.put("496").json()   # average within 1% over: nothing to say
+        self.assertEqual((data["state"], data["note"]), ("", ""))
+        data = self.put("").json()      # no limit
+        self.assertEqual((data["state"], data["note"]), ("", ""))
 
     def test_bucket_target_empty_is_none(self):
         bucket = make_bucket(account=make_account(is_withholding_account=True), monthly_target=Decimal("100"))

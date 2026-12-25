@@ -1469,6 +1469,7 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
 .ui-cats-av b { display: block; }
 .ui-cats-av .ui-cats-av-word { display: none; }  /* the column header says it on desktop */
 .is-over .ui-cats-av b { color: var(--ui-bad); }
+.is-under .ui-cats-av [data-cats-note] { color: var(--ui-go); }
 .ui-cats-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
 .ui-cats-form .ui-pop-field[hidden] { display: none; }
 .ui-cats-check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }

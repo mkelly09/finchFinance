@@ -2482,8 +2482,7 @@ def category_amount(request, kind, pk):
     out = {"box": shown, "message": said, "previous": "" if previous is None else str(previous)}
     if kind == "expense":
         average = limits.spending_averages().get(item.pk, Decimal("0.00"))
-        out["over"] = limits.is_over(average, value)
-        out["over_text"] = f"{format_money(average - value, cents=False)} over your limit" if out["over"] else ""
+        out["state"], out["note"] = limits.compare(average, value)
     return JsonResponse(out)
 
 

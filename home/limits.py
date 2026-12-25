@@ -10,6 +10,7 @@ from decimal import ROUND_CEILING, Decimal
 from django.db.models import Sum
 
 from .models import Expense, Income
+from .templatetags.finance_filters import format_money
 
 MONTHS = 3
 ZERO = Decimal("0.00")
@@ -56,6 +57,21 @@ def income_averages(today=None):
 def is_over(average, limit):
     """Red when the average is more than 1% over the limit, the same rule as Home (FF-46). No limit: never."""
     return bool(limit and limit > 0 and average > limit * Decimal("1.01"))
+
+
+def is_under(average, limit):
+    """Green when the average is below the limit. No limit: never."""
+    return bool(limit and limit > 0 and average < limit)
+
+
+def compare(average, limit):
+    """("over", "$85 over your limit"), ("under", "$105 under your limit"), or ("", "") with no limit or
+    within 1% over (the same allowance as Home)."""
+    if is_over(average, limit):
+        return "over", f"{format_money(average - limit, cents=False)} over your limit"
+    if is_under(average, limit):
+        return "under", f"{format_money(limit - average, cents=False)} under your limit"
+    return "", ""
 
 
 def suggested_limit(average):

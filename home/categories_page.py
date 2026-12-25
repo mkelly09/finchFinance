@@ -36,8 +36,9 @@ class Row:
         return self.kind == "expense" and limits.is_over(self.second, self.amount)
 
     @property
-    def over_by(self):
-        return self.second - self.amount
+    def state(self):
+        """"over", "under" or "" with its text, for spending rows (limits.compare)."""
+        return limits.compare(self.second, self.amount) if self.kind == "expense" else ("", "")
 
     @property
     def box(self):
