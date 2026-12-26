@@ -1624,8 +1624,6 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
 .ui-nw-own { display: block; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left;
     padding: 9px 0; cursor: pointer; }
 .ui-nw-own-top { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-.ui-nw-own:hover .ui-nw-own-name { text-decoration: underline; }
-.ui-nw-own[aria-expanded="true"] .ui-nw-own-name { font-weight: 600; }
 .ui-nw-pct { color: var(--ui-soft); margin-left: 8px; display: inline-block; min-width: 2.6em; text-align: right; }
 .ui-nw-bar { display: block; height: 14px; border-radius: 0 4px 4px 0; width: var(--after); }
 .ui-nw[data-mode="full"] .ui-nw-bar, [data-mode="full"] .ui-nw-bar { width: var(--full); }
@@ -1651,16 +1649,24 @@ summary.ui-tx-link::-webkit-details-marker { display: none; }
     .ui-nw-big { font-size: 34px; }
     .ui-nw-two { gap: 12px; }
 }
-/* FF-58 follow-up: lines and months that open to what's behind them. */
-.ui-nw-open { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* Rows that open to what's behind them (FF-58): the theme's row hover, and a chevron that turns when open. */
+.ui-nw-open { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ui-nw-lines > .ui-nw-open { width: 100%; border-top: 1px solid var(--ui-line); }
 .ui-nw-lines > .ui-nw-open:first-child { border-top: 0; }
-.ui-nw-open:hover .ui-nw-open-name, td > .ui-nw-open:hover { text-decoration: underline; }
-.ui-nw-open[aria-expanded="true"] .ui-nw-open-name, td > .ui-nw-open[aria-expanded="true"] { font-weight: 600; }
-.ui-nw-open:focus-visible { outline: 2px solid var(--ui-go); outline-offset: 2px; }
+.ui-nw-own:hover, .ui-nw-lines > .ui-nw-open:hover {   /* the hover colour reaches a little past the text */
+    background: var(--ui-hover); box-shadow: -10px 0 0 var(--ui-hover), 10px 0 0 var(--ui-hover); }
+.ui-nw-month:hover td { background: var(--ui-hover); }
+.ui-nw-own-name::after, .ui-nw-open-name::after, td > .ui-nw-open::after {
+    content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 0 3px 9px;
+    border: solid var(--ui-soft); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+[aria-expanded="true"] > .ui-nw-own-top .ui-nw-own-name::after, [aria-expanded="true"] > .ui-nw-open-name::after,
+td > .ui-nw-open[aria-expanded="true"]::after { transform: rotate(-135deg); margin-bottom: -1px; }
+.ui-nw-behind { color: var(--ui-soft); font-size: 15px; }
+.ui-nw-behind .ui-nw-line { padding: 7px 0; }
 .ui-nw-month { cursor: pointer; }
-.ui-nw-month:hover td { background: var(--ui-page); }
-td > .ui-nw-open { padding: 0; width: auto; }
-.ui-nw-table .ui-nw-movers td { text-align: left; white-space: normal; border-top: 0; padding: 0 6px 10px; }
-.ui-nw-movers-list { max-width: 460px; margin-left: 14px; }
+td > .ui-nw-open { padding: 0; }
+.ui-nw-table .ui-nw-movers td { text-align: left; white-space: normal; border-top: 0; padding: 0 6px 12px; }
+.ui-nw-movers-list { max-width: 460px; background: var(--ui-page); border-radius: 10px; padding: 10px 14px 4px; }
 .ui-nw-movers-list small { color: var(--ui-soft); }
 .ui-nw-movers-list .ui-nw-line { padding: 6px 0; }
+.ui-nw-movers-list small + .ui-nw-line { border-top: 0; }
