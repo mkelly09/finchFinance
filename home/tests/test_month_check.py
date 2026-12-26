@@ -5,12 +5,11 @@ from datetime import date
 from decimal import Decimal
 from unittest import mock
 
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
 from home import month_check
 from home.models import (
-    AccountSnapshot, BalanceAdjustment, BankAccount, BankAccountType, Category, ExpenseAttachment, MonthEndClose, MonthEndExpenseCategorySnapshot,
+    AccountSnapshot, BalanceAdjustment, BankAccount, BankAccountType, Category, ExpenseAttachment, MonthEndClose, ReceiptFile, MonthEndExpenseCategorySnapshot,
     NetWorthSnapshot,
 )
 from home.tests.factories import (
@@ -67,7 +66,7 @@ class CheckTests(TestCase):
         self.assertIn("receipt=no", found.url)
         self.assertIn(f"unit=p{prop.pk}", found.url)
         with self.settings(MEDIA_ROOT=self._tmp()):
-            ExpenseAttachment.objects.create(expense=water, file=SimpleUploadedFile("r.pdf", b"%PDF"))
+            ExpenseAttachment.objects.create(expense=water, receipt=ReceiptFile.objects.create(file="r.pdf"))
             self.assertEqual(run(month_check.receipts), "Every rental expense has a receipt")
 
     def _tmp(self):

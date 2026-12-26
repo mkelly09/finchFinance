@@ -6,7 +6,7 @@ from django.http import QueryDict
 from django.test import TestCase, override_settings
 
 from home import transaction_list
-from home.models import ExpenseAttachment, ImportBatch
+from home.models import ExpenseAttachment, ImportBatch, ReceiptFile
 from home.tests.factories import (
     PLAIN_STORAGES, log_in, make_account, make_bucket, make_category, make_expense, make_income, make_income_category,
     make_property, make_transfer, make_unit,
@@ -49,7 +49,7 @@ class FilterTests(TestCase):
         type(cls.rent).objects.filter(pk=cls.rent.pk).update(taxable=False)   # new income takes its source's default
         cls.back = make_income(40, day=date(2026, 12, 2), income_category=cls.refund, bank_account=cls.chequing)
         cls.move = make_transfer(200, cls.chequing, cls.dog.account, day=date(2026, 12, 14), withholding_category=cls.dog)
-        ExpenseAttachment.objects.create(expense=cls.vet, file="receipts/x.pdf", original_name="x.pdf")
+        ExpenseAttachment.objects.create(expense=cls.vet, receipt=ReceiptFile.objects.create(file="receipts/x.pdf", original_name="x.pdf"))
 
     def test_the_month_merged_newest_first_by_day(self):
         tx = build()

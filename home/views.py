@@ -30,7 +30,7 @@ from . import buckets as bucket_money
 from . import month_totals
 from . import net_worth_page
 from . import property_page
-from . import category_page
+from . import category_page, receipts
 from . import months
 from . import account_ledger, accounts_page, add_form, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
@@ -47,6 +47,7 @@ from .models import (
     Vendor,
     Expense,
     ExpenseAttachment,
+    ReceiptFile,
     Income,
     Category,
     IncomeCategory,
@@ -1231,20 +1232,10 @@ def rental_tax_summary(request, property_id):
     )
     missing_cra_count = missing_cra_expenses.count()
 
-    # ---- Expenses with CRA category but NO receipts (important for tax audit) ----
-    expenses_missing_receipts = (
-        Expense.objects
-        .filter(
-            rental_unit__property=prop,
-            date__year=year,
-            cra_category__isnull=False,  # Has CRA category (tax-deductible)
-        )
-        .annotate(attachment_count=Count("attachments"))
-        .filter(attachment_count=0)  # But no receipts
-        .select_related("category", "rental_unit", "bank_account", "cra_category")
-        .order_by("-date", "-id")
-    )
-    missing_receipts_count = expenses_missing_receipts.count()
+    # ---- Receipts (FF-60): what's missing, grouped by who sends the bill; files just added, with Undo ----
+    added_ids = [int(x) for x in request.GET.get("added", "").split(",") if x.isdigit()]
+    just_added = list(ReceiptFile.objects.filter(pk__in=added_ids, links__expense__rental_unit__property=prop)
+                      .distinct().prefetch_related("links__expense__vendor"))
 
     context = {
         "property": prop,
@@ -1262,10 +1253,48 @@ def rental_tax_summary(request, property_id):
         "shows_split": allocation["shows_split"],
         "missing_cra_count": missing_cra_count,
         "missing_cra_expenses": missing_cra_expenses,
-        "expenses_missing_receipts": expenses_missing_receipts,
-        "missing_receipts_count": missing_receipts_count,
+        "receipt_groups": receipts.missing(prop, year),
+        "receipt_summary": receipts.summary(prop, year),
+        "just_added": just_added,
+        "added": ",".join(str(r.pk) for r in just_added),
     }
     return render(request, "rental_tax_summary.html", context)
+
+
+@require_POST
+def rental_receipts(request, property_id):
+    """
+    Add receipts to a group of missing ones (FF-60): each file goes to the bill chosen for it, or to all of them. Or
+    undo a file just added. Then back to the tax summary, with what was just added shown for Undo.
+    """
+    prop = get_object_or_404(RentalProperty, pk=property_id)
+    try:
+        year = int(request.POST.get("year"))
+    except (TypeError, ValueError):
+        year = date.today().year
+    added = [x for x in request.POST.get("added", "").split(",") if x.isdigit()]
+    if request.POST.get("action") == "undo":
+        receipt = get_object_or_404(ReceiptFile.objects.filter(links__expense__rental_unit__property=prop).distinct(),
+                                    pk=request.POST.get("receipt"))
+        name = str(receipt)
+        receipts.undo(receipt)
+        added = [x for x in added if x != str(receipt.pk)]
+        messages.success(request, f"{name} is off those bills again.")
+    else:
+        uploads = request.FILES.getlist("files")
+        targets = [request.POST.get(f"for_{i}", "") for i in range(len(uploads))]
+        made, error = receipts.save_files(prop, year, request.POST.get("group", ""), uploads, targets)
+        if error:
+            messages.error(request, error)
+        else:
+            covered = sum(r.links.count() for r in made)
+            messages.success(request, f"Added {len(made)} file{'s' if len(made) != 1 else ''} "
+                                      f"for {covered} bill{'s' if covered != 1 else ''}.")
+            added += [str(r.pk) for r in made]
+    url = reverse("rental_tax_summary", args=[prop.pk]) + f"?year={year}"
+    if added:
+        url += "&added=" + ",".join(added)
+    return redirect(url + "#receipts")
 
 
 def _parse_allocation_pct(raw):
@@ -1478,7 +1507,7 @@ def rental_tax_export(request, property_id):
         Expense.objects
         .filter(date__year=year, rental_unit__property=prop, cra_category__isnull=False)
         .select_related("cra_category", "rental_unit", "category")
-        .prefetch_related("attachments")
+        .prefetch_related("attachments__receipt")
         .order_by("cra_category__sort_order", "cra_category__name", "date")
     )
 
@@ -1943,21 +1972,35 @@ def rental_tax_export(request, property_id):
         safe_prop = safe_folder(prop.name)
         zf.writestr(f"Tax_Summary_{safe_prop}_{year}_{generated_slug}.xlsx", xlsx_bytes)
 
-        # Receipts organized by CRA category
+        # Receipts organized by CRA category. A file shared by several expenses (FF-60, a yearly statement) goes in
+        # once, named after who sent it and what it covers.
+        covered = defaultdict(list)
+        for expenses in expenses_by_cat.values():
+            for exp in expenses:
+                for attachment in exp.attachments.all():
+                    covered[attachment.receipt_id].append(exp)
+        written = set()
         for cat_row in rows:
             cat = cat_row["cat"]
             expenses = expenses_by_cat.get(cat.id, [])
             for exp in expenses:
                 for attachment in exp.attachments.all():
+                    if attachment.receipt_id in written:
+                        continue
+                    written.add(attachment.receipt_id)
                     file_path = os.path.join(settings.MEDIA_ROOT, attachment.file.name)
                     if not os.path.exists(file_path):
                         continue
                     _, ext = os.path.splitext(attachment.file.name)
-                    receipt_name = (
-                        f"{exp.date.strftime('%Y-%m-%d')}_"
-                        f"{safe_folder(exp.vendor_name)}_"
-                        f"${exp.amount:.2f}{ext}"
-                    )
+                    sharing = covered[attachment.receipt_id]
+                    if len(sharing) > 1:
+                        receipt_name = receipts.zip_name(attachment.receipt, sharing)
+                    else:
+                        receipt_name = (
+                            f"{exp.date.strftime('%Y-%m-%d')}_"
+                            f"{safe_folder(exp.vendor_name)}_"
+                            f"${exp.amount:.2f}{ext}"
+                        )
                     zip_path = f"receipts/{safe_folder(cat.name)}/{receipt_name}"
                     with open(file_path, "rb") as fh:
                         zf.writestr(zip_path, fh.read())
@@ -4033,9 +4076,7 @@ def expense_edit(request, expense_id):
         delete_attachment_id = request.POST.get("delete_attachment_id")
         if delete_attachment_id:
             att = get_object_or_404(ExpenseAttachment, pk=delete_attachment_id, expense=expense)
-            if att.file:
-                att.file.delete(save=False)
-            att.delete()
+            att.delete()  # the file goes too unless other expenses share it (home/receipts.py)
             messages.success(request, "Attachment deleted.")
             return redirect("expense_edit", expense_id=expense.id)
 
@@ -4058,11 +4099,7 @@ def expense_edit(request, expense_id):
             for f in files:
                 if not f:
                     continue
-                ExpenseAttachment.objects.create(
-                    expense=expense,
-                    file=f,
-                    original_name=getattr(f, "name", "") or "",
-                )
+                receipts.attach(expense, f)
                 created += 1
 
             if created:
@@ -4090,11 +4127,7 @@ def expense_edit(request, expense_id):
                 # skip empty placeholders (some browsers can submit empties)
                 if not f:
                     continue
-                ExpenseAttachment.objects.create(
-                    expense=expense,
-                    file=f,
-                    original_name=getattr(f, "name", "") or "",
-                )
+                receipts.attach(expense, f)
                 created += 1
 
             if created:

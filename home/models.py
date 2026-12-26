@@ -439,7 +439,7 @@ def expense_attachment_upload_to(instance, filename):
     import re
     from datetime import datetime
 
-    expense = instance.expense
+    expense = instance.expense if hasattr(instance, "expense") else instance._expense
 
     # Date in YYYY-MM-DD format
     date_str = expense.date.strftime("%Y-%m-%d")
@@ -467,18 +467,63 @@ def expense_attachment_upload_to(instance, filename):
     return f"expense_attachments/{expense.date.year}/{expense.date.month:02d}/{new_filename}"
 
 
+def receipt_upload_to(instance, filename):
+    """
+    Where a receipt file is stored. A file for one expense keeps the old name (see expense_attachment_upload_to);
+    a file for several, like a yearly mortgage statement, is named after who sent it and what it covers:
+    "receipts/2026/Mortgage-interest-CIBC_covers-22_2026.pdf".
+    """
+    import os
+    import re
+
+    if getattr(instance, "_expense", None) is not None:
+        return expense_attachment_upload_to(instance, filename)
+    _, ext = os.path.splitext(filename)
+    label = re.sub(r"[-\s]+", "-", re.sub(r"[^\w\s-]", "", instance.label or "Receipt")).strip("-") or "Receipt"
+    return f"receipts/{instance.covers_year or 'other'}/{label}_covers-{instance.covers_count or 0}_{instance.covers_year or ''}{ext}"
+
+
+class ReceiptFile(models.Model):
+    """
+    One stored receipt file (FF-60). Expenses point at it through ExpenseAttachment, so a yearly statement can be the
+    receipt for all of a biller's payments. The file goes away with its last link (home/receipts.py).
+    """
+    file = models.FileField(upload_to=receipt_upload_to, max_length=255)
+    original_name = models.CharField(max_length=255, blank=True, default="")
+    label = models.CharField(max_length=150, blank=True, default="",
+                             help_text="For a file that covers several bills: who sent it, e.g. Mortgage interest, CIBC.")
+    covers_year = models.PositiveIntegerField(null=True, blank=True)
+    covers_count = models.PositiveIntegerField(null=True, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self):
+        return self.original_name or self.file.name
+
+
 class ExpenseAttachment(models.Model):
+    """One expense's receipt: a link to a ReceiptFile, which other expenses may share (FF-60)."""
     expense = models.ForeignKey(
         "Expense",
         on_delete=models.CASCADE,
         related_name="attachments",
     )
-    file = models.FileField(upload_to=expense_attachment_upload_to)
-    original_name = models.CharField(max_length=255, blank=True, default="")
+    receipt = models.ForeignKey(ReceiptFile, on_delete=models.CASCADE, related_name="links")
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-uploaded_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["expense", "receipt"], name="one_link_per_expense_and_file")]
+
+    @property
+    def file(self):
+        return self.receipt.file
+
+    @property
+    def original_name(self):
+        return self.receipt.original_name
 
     def __str__(self):
         return self.original_name or f"Attachment {self.id} (Expense {self.expense_id})"

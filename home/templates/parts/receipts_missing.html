@@ -1,0 +1,76 @@
+{% load finance_filters %}
+{% comment %}
+  Missing receipts, grouped by who sends the bill (FF-60), on the tax summary. Design: docs/ui/ff-60-receipts.html.
+  Figures: home/receipts.py. Saving: views.rental_receipts. js/receipts.js asks which bill each chosen file is for.
+{% endcomment %}
+{% with s=receipt_summary %}
+<section class="ui ui-rcpt" id="receipts">
+  <div class="ui-rcpt-top">
+    <div>
+      <h2 class="ui-rcpt-title">{{ property.name }} {{ year }}: {% if s.missing %}{{ s.missing }} receipt{{ s.missing|pluralize }} missing{% else %}all receipts are in{% endif %}</h2>
+      <p class="ui-rcpt-sub">{{ s.have }} of {{ s.total }} expense{{ s.total|pluralize }} {% if s.have == 1 %}has{% else %}have{% endif %} one.{% if s.missing %} Grouped by who sends the bill.{% endif %}</p>
+    </div>
+    <a class="ui-btn" href="{% url 'rental_tax_export' property.id %}?year={{ year }}">Export for accountant</a>
+  </div>
+  <div class="ui-rcpt-bar" role="img" aria-label="{{ s.have }} of {{ s.total }} have a receipt"><i style="width: {{ s.percent }}%"></i></div>
+
+  {% if receipt_groups %}
+  <div class="ui-card ui-rcpt-card">
+    {% for g in receipt_groups %}
+    <div class="ui-rcpt-w" data-group="{{ g.key }}">
+      <div class="ui-rcpt-g">
+        <button type="button" class="ui-rcpt-nm" aria-expanded="false" aria-controls="rcpt-{{ g.key }}">
+          <span class="ui-nw-open-name">{{ g.name }}</span><small>{{ g.words }}</small>
+        </button>
+        <b class="ui-num">{{ g.total|money }}</b>
+        <label class="ui-btn{% if g.yearly %} ui-btn-go{% endif %} ui-rcpt-add">
+          {% if g.yearly %}Add one file for {{ g.count }}{% else %}Add files{% endif %}
+          <input type="file" name="files" form="rcpt-form-{{ g.key }}" accept="image/*,.pdf" data-rcpt-files{% if not g.yearly %} multiple{% endif %} hidden>
+        </label>
+      </div>
+      <form method="post" action="{% url 'rental_receipts' property.id %}" enctype="multipart/form-data"
+            id="rcpt-form-{{ g.key }}" class="ui-rcpt-up" data-rcpt-form{% if g.yearly %} data-yearly{% endif %} hidden>
+        {% csrf_token %}
+        <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="group" value="{{ g.key }}">
+        <input type="hidden" name="added" value="{{ added }}">
+        <b>{% if g.yearly %}This file covers all {{ g.count }} payments{% else %}Which bill is each file for?{% endif %}</b>
+        <div data-rcpt-rows></div>
+        <template data-rcpt-choices>
+          <option value="">Choose a bill</option>
+          {% if g.count > 1 %}<option value="all">All {{ g.count }} of them</option>{% endif %}
+          {% for b in g.bills %}<option value="{{ b.pk }}" data-month="{{ b.date|date:'Y-m' }}">{{ b.date|day }}, {{ b.amount|money }}{% if g.mixed %}, {{ b.vendor_name }}{% endif %}</option>{% endfor %}
+        </template>
+        <p class="ui-rcpt-err" data-rcpt-err role="alert" hidden></p>
+        <div class="ui-btns"><button class="ui-btn ui-btn-go">Save</button><button type="button" class="ui-btn" data-rcpt-cancel>Cancel</button></div>
+      </form>
+      <div class="ui-rcpt-in" id="rcpt-{{ g.key }}" hidden>
+        {% for b in g.bills %}
+        <div class="ui-rcpt-r" data-edit-url="{% url 'edit_popup' 'expense' b.pk %}" tabindex="0" role="button">
+          <span>{{ b.date|day }}</span><span>{{ b.vendor_name }}</span><b class="ui-num">{{ b.amount|money }}</b>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if just_added %}
+  <div class="ui-card ui-rcpt-card ui-rcpt-ok">
+    {% for r in just_added %}
+    <div class="ui-rcpt-g">
+      <div><span aria-hidden="true">✓</span> {{ r.label|default:r.links.all.0.expense.vendor_name }}
+        <small>{{ r.original_name|default:"File" }}, covers {{ r.links.all|length }} bill{{ r.links.all|length|pluralize }}</small></div>
+      <span></span>
+      <form method="post" action="{% url 'rental_receipts' property.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="undo"><input type="hidden" name="receipt" value="{{ r.pk }}">
+        <input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="added" value="{{ added }}">
+        <button class="ui-rcpt-link">Undo</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endwith %}

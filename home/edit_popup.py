@@ -16,12 +16,12 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from . import transfer_splits
+from . import receipts, transfer_splits
 from .forms import MultipleFileField
 from .split_form import SplitMixin
 from .month_lock import LOCKED_FIELDS, MonthLockedError, locked_close_for
 from .models import (
-    BalanceAdjustment, BankAccount, Expense, ExpenseAttachment, Income, RentalUnit, Transfer,
+    BalanceAdjustment, BankAccount, Expense, Income, RentalUnit, Transfer,
     WithholdingCategory,
 )
 from .templatetags.finance_filters import format_day, format_money
@@ -218,7 +218,7 @@ def edit_popup(request, kind, pk):
                 saved = form.save()
                 if kind == "expense":
                     for f in form.cleaned_data.get("receipts") or []:
-                        ExpenseAttachment.objects.create(expense=saved, file=f, original_name=f.name or "")
+                        receipts.attach(saved, f)
                 if kind == "transfer" and not close:  # a closed month's split stays as it is
                     if request.POST.get("split_mode") == "1":
                         transfer_splits.split(saved, transfer_splits.read_parts(request.POST))

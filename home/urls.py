@@ -35,6 +35,7 @@ urlpatterns = [
     path("rental-properties/<int:property_id>/", views.rental_property_detail, name="rental_property_detail"),
     path("rental-properties/<int:property_id>/tax-summary/", views.rental_tax_summary, name="rental_tax_summary"),
     path("rental-properties/<int:property_id>/tax-summary/export/", views.rental_tax_export, name="rental_tax_export"),
+    path("rental-properties/<int:property_id>/receipts/", views.rental_receipts, name="rental_receipts"),  # FF-60
     path(
         "rental-properties/<int:property_id>/tax-summary/rules/",
         views.rental_tax_allocation_rules,

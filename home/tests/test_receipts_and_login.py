@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from home.models import ExpenseAttachment
+from home.models import ReceiptFile
 from home.tests.factories import PLAIN_STORAGES
 
 
@@ -23,7 +23,7 @@ class ReceiptAccessTests(TestCase):
         overrides = override_settings(MEDIA_ROOT=media)
         overrides.enable()
         self.addCleanup(overrides.disable)
-        self.url = ExpenseAttachment(file="Gardens_$337.60.png").file.url
+        self.url = ReceiptFile(file="Gardens_$337.60.png").file.url
 
     def log_in(self):
         self.client.force_login(get_user_model().objects.create_user("tester"))

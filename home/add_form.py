@@ -13,9 +13,9 @@ from datetime import date
 from django import forms
 from django.db.models import Q
 
-from . import months
+from . import months, receipts
 from .edit_popup import ExpensePopupForm, IncomePopupForm, TransferPopupForm, _accounts
-from .models import CRARentalExpenseCategory, Expense, ExpenseAttachment, Income, IncomeCategory, RentalUnit, Transfer
+from .models import CRARentalExpenseCategory, Expense, Income, IncomeCategory, RentalUnit, Transfer
 from .month_lock import MonthLockedError
 
 TYPES = ("expense", "income", "transfer")
@@ -184,7 +184,7 @@ def handle(request, month):
         else:
             if chosen == "expense":
                 for f in form.cleaned_data.get("receipts") or []:
-                    ExpenseAttachment.objects.create(expense=saved, file=f, original_name=f.name or "")
+                    receipts.attach(saved, f)
     kinds = [(kind, kind.capitalize(), out[kind], MORE_LINK) for kind in TYPES]
     return {"forms": out, "kinds": kinds, "chosen": chosen}, saved
 

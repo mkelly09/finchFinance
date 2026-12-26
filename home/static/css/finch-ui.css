@@ -1818,3 +1818,44 @@ a.ui-prop-onelink:hover { text-decoration: underline; }
     font-size: 13px; font-weight: 600; background: var(--ui-page); color: var(--ui-soft); }
 .ui-pop-dir.is-expense { background: #e3eae7; color: var(--ui-ink); }
 .ui-pop-dir.is-income { background: var(--ui-hover); color: var(--ui-go); }
+
+/* ----- Missing receipts, grouped by who sends the bill (FF-60): docs/ui/ff-60-receipts.html ----- */
+.ui-rcpt { margin: 0 0 24px; }
+.ui-rcpt-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ui-rcpt-title { margin: 0; font-size: 24px; font-weight: 700; }
+.ui-rcpt-sub { margin: 0; font-size: 15px; color: var(--ui-soft); }
+.ui-rcpt-bar { height: 10px; border-radius: 5px; background: var(--ui-line); margin-top: 10px; overflow: hidden; }
+.ui-rcpt-bar i { display: block; height: 100%; background: var(--ui-go); }
+.ui-rcpt-card { margin-top: 14px; padding: 4px 20px; }
+.ui-rcpt-g { display: grid; grid-template-columns: minmax(0, 1fr) 120px 190px; gap: 16px; align-items: center; padding: 11px 0;
+    border-top: 1px solid var(--ui-line); }
+.ui-rcpt-card > :first-child .ui-rcpt-g, .ui-rcpt-card > .ui-rcpt-g:first-child { border-top: 0; }
+.ui-rcpt-g > b { text-align: right; }
+.ui-rcpt-g small { display: block; color: var(--ui-soft); font-size: 13px; font-weight: 400; }
+.ui-rcpt-nm { border: 0; background: none; text-align: left; padding: 4px 0; color: inherit; font: inherit; cursor: pointer; }
+.ui-rcpt-nm:hover .ui-nw-open-name { text-decoration: underline; }
+.ui-rcpt-add { justify-self: end; }
+.ui-rcpt-up { background: var(--ui-page); border-radius: 12px; padding: 14px 16px; margin: 0 0 14px; }
+.ui-rcpt-up[hidden] { display: none; }
+.ui-rcpt-f { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 14px; align-items: center; padding: 7px 0; font-size: 15px; }
+.ui-rcpt-f span { overflow-wrap: anywhere; }
+.ui-rcpt-f select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--ui-edge); border-radius: 10px;
+    background: var(--ui-card); color: var(--ui-ink); font: 500 15px var(--ui-font); }
+.ui-rcpt-up .ui-btns { margin-top: 10px; }
+.ui-rcpt-err { margin: 8px 0 0; color: var(--ui-bad); font-size: 14px; }
+.ui-rcpt-in { padding: 0 0 14px 18px; }
+.ui-rcpt-r { display: flex; gap: 14px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--ui-line);
+    font-size: 15px; cursor: pointer; border-radius: 4px; }
+.ui-rcpt-r:hover { background: var(--ui-hover); }
+.ui-rcpt-r span:first-child { width: 74px; flex: none; color: var(--ui-soft); }
+.ui-rcpt-r b { margin-left: auto; }
+.ui-rcpt-ok form { justify-self: end; margin: 0; }
+.ui-rcpt-link { border: 0; background: none; color: var(--ui-go); text-decoration: underline; padding: 6px 0;
+    font: 14px var(--ui-font); cursor: pointer; }
+@media (max-width: 640px) {
+    .ui-rcpt-card { padding: 2px 14px; }
+    .ui-rcpt-g { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+    .ui-rcpt-add { grid-column: 1 / -1; justify-self: stretch; }
+    .ui-rcpt-f { grid-template-columns: 1fr; gap: 6px; }
+    .ui-rcpt-in { padding-left: 8px; }
+}

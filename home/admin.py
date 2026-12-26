@@ -8,6 +8,7 @@ from .models import (
     ImportBatch,
     Expense,
     ExpenseAttachment,
+    ReceiptFile,
     Income,
     RentalProperty,
     PropertyExpenseAllocationRule,
@@ -341,9 +342,15 @@ class IncomeAdmin(admin.ModelAdmin):
 
 @admin.register(ExpenseAttachment)
 class ExpenseAttachmentAdmin(admin.ModelAdmin):
-    list_display = ("id", "expense", "original_name", "uploaded_at")
+    list_display = ("id", "expense", "receipt", "uploaded_at")
     list_filter = ("uploaded_at",)
-    search_fields = ("original_name", "expense__vendor_name")
+    search_fields = ("receipt__original_name", "expense__vendor_name")
+
+
+@admin.register(ReceiptFile)
+class ReceiptFileAdmin(admin.ModelAdmin):
+    list_display = ("id", "original_name", "label", "covers_count", "uploaded_at")
+    search_fields = ("original_name", "label")
 
 # ---------- TRANSFERS ----------
 

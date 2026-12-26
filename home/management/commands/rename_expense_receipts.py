@@ -26,7 +26,10 @@ class Command(BaseCommand):
         if dry_run:
             self.stdout.write(self.style.WARNING('DRY RUN MODE - No files will be renamed\n'))
 
-        attachments = ExpenseAttachment.objects.select_related('expense', 'expense__category').all()
+        # A file shared by several expenses (FF-60) keeps the name that says what it covers
+        from django.db.models import Count
+        attachments = (ExpenseAttachment.objects.select_related('expense', 'expense__category', 'receipt')
+                       .annotate(shared=Count('receipt__links')).filter(shared=1))
         total = attachments.count()
 
         self.stdout.write(f'Found {total} expense attachments to process\n')
@@ -113,8 +116,8 @@ class Command(BaseCommand):
                     rel_path = os.path.relpath(new_path, settings.MEDIA_ROOT)
                     # Convert to forward slashes for database storage
                     rel_path = rel_path.replace('\\', '/')
-                    attachment.file.name = rel_path
-                    attachment.save(update_fields=['file'])
+                    attachment.receipt.file.name = rel_path
+                    attachment.receipt.save(update_fields=['file'])
 
                     renamed_count += 1
                     self.stdout.write(self.style.SUCCESS(f'  SUCCESS\n'))
