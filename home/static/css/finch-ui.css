@@ -1985,3 +1985,4 @@ th[aria-sort="descending"] .ui-sort::after { content: " \2193"; opacity: 1; }
 .ui-tax-norules { margin: 12px 0 0; }
 .ui-table td .ui-tx-link { display: inline; min-height: 0; padding: 0; }
 .ui-tax-table td { vertical-align: middle; }
+.dashboard-container { max-width: 1600px; margin: 0 auto; }   /* Activity (dashboard.html) */

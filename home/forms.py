@@ -356,7 +356,7 @@ class WithholdingPayoutForm(forms.Form):
             .select_related("account")
             .filter(is_archived=False)
             .order_by("account__name", "name"),
-        label="Withholding bucket",
+        label="Bucket",
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 

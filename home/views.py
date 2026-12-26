@@ -3595,7 +3595,7 @@ def withholding_overview(request):
                     return redirect("withholding_overview")
 
                 except BankAccount.DoesNotExist:
-                    messages.error(request, "Invalid withholding account selected.")
+                    messages.error(request, "That account can't hold buckets. Choose another.")
                 except Exception as e:
                     messages.error(request, f"Error creating bucket: {str(e)}")
             else:
