@@ -1,325 +1,79 @@
 {% extends "base.html" %}
-{% load finance_filters %}
-{% load humanize %}
-{% load form_filters %}
+{% load finance_filters static %}
+{% comment %}
+  One tax line of a property's tax summary (FF-65): each expense in it, split into Jenna's business, personal and
+  rental. Rows open the edit pop-up (FF-54); headings sort (js/sort-table.js).
+{% endcomment %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-
-<style>
-  /* Hover effects for table rows */
-  .finch-table tbody tr {
-    cursor: pointer;
-    transition: background-color 0.2s ease;
-  }
-
-  .finch-table tbody tr:hover {
-    background-color: #f8f9fa;
-  }
-
-  /* Table Sorting Styles */
-  .sortable-table th.sortable {
-    cursor: pointer;
-    user-select: none;
-    position: relative;
-    padding-right: 24px;
-    transition: background-color 0.2s ease;
-  }
-
-  .sortable-table th.sortable:hover {
-    background-color: #e9ecef;
-  }
-
-  .sortable-table th.sortable .sort-arrow {
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    opacity: 0.3;
-    font-size: 0.7rem;
-  }
-
-  .sortable-table th.sortable .sort-arrow::before {
-    content: "▼";
-  }
-
-  .sortable-table th.sortable.sort-asc .sort-arrow {
-    opacity: 1;
-  }
-
-  .sortable-table th.sortable.sort-asc .sort-arrow::before {
-    content: "▲";
-  }
-
-  .sortable-table th.sortable.sort-desc .sort-arrow {
-    opacity: 1;
-  }
-
-  .sortable-table th.sortable.sort-desc .sort-arrow::before {
-    content: "▼";
-  }
-
-  .receipt-thumbnail {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-    cursor: pointer;
-  }
-
-  .receipt-thumbnail:hover {
-    transform: scale(1.1);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-  }
-
-  .receipt-link {
-    text-decoration: none;
-  }
-
-  .receipt-link:hover .badge {
-    opacity: 0.8;
-  }
-</style>
-
-
-<div class="container mt-4">
-  <!-- Breadcrumb -->
-  <nav aria-label="breadcrumb" class="mb-3">
-    <ol class="breadcrumb finch-breadcrumb">
-      <li class="breadcrumb-item finch-breadcrumb-item"><a href="{% url 'rental_tax_summary' property.id %}?year={{ year }}">Tax Summary</a></li>
-      <li class="breadcrumb-item finch-breadcrumb-item active" aria-current="page">{{ cra_category.name }}</li>
-    </ol>
-  </nav>
-
-  <h1 class="finch-page-header">📋 {{ property.name }} — {{ cra_category.name }}</h1>
-  <p class="finch-page-subtitle">Tax Year: {{ year }}</p>
-
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-red">
-      <h5 class="mb-0">💸 Category Expenses</h5>
-    </div>
-      {% if expenses %}
-        <div class="table-responsive">
-          <table class="table finch-table sortable-table table-sm align-middle mb-0" id="expense-table">
-            <thead>
-              <tr>
-                <th class="sortable" data-sort="date" style="width: 120px;">Date <span class="sort-arrow"></span></th>
-                <th class="sortable" data-sort="vendor">Vendor <span class="sort-arrow"></span></th>
-                <th class="sortable" data-sort="rental-unit" style="width: 200px;">Rental Unit <span class="sort-arrow"></span></th>
-                <th class="sortable" data-sort="amount" style="width: 140px;">Amount <span class="sort-arrow"></span></th>
-                {% if has_allocation_rules %}
-                  <th class="sortable" data-sort="jenna" style="width: 150px;">Jenna's business <span class="sort-arrow"></span></th>
-                {% endif %}
-                <th class="sortable" data-sort="personal" style="width: 150px;">Personal <span class="sort-arrow"></span></th>
-                <th class="sortable" data-sort="rental" style="width: 150px;">Rental <span class="sort-arrow"></span></th>
-                {% if has_allocation_rules %}
-                  <th style="width: 200px;">Rule applied</th>
-                {% endif %}
-                <th class="sortable" data-sort="receipts" style="width: 180px;">Receipts <span class="sort-arrow"></span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for e in expenses %}
-                <tr data-edit-url="{% url 'edit_popup' 'expense' e.id %}" tabindex="0">
-                  <td>{{ e.date|day }}</td>
-                  <td>{{ e.vendor_name }}</td>
-                  <td>{% if e.rental_unit %}{{ e.rental_unit.property.name }} — {{ e.rental_unit.name }}{% else %}—{% endif %}</td>
-                  <td><span class="amount-expense">{{ e.amount|money }}</span></td>
-                  {% if has_allocation_rules %}
-                    <td><span class="amount-expense">{{ e.jenna_portion|money }}</span></td>
-                  {% endif %}
-                  <td><span class="amount-expense">{{ e.personal_portion|money }}</span></td>
-                  <td><strong class="amount-expense">{{ e.rental_portion|money }}</strong></td>
-                  {% if has_allocation_rules %}
-                    <td class="small text-muted">
-                      {{ e.allocation_rule.scope_label }}
-                      <span class="d-block">
-                        {{ e.allocation_rule.jenna_pct|floatformat:0 }}/{{ e.allocation_rule.personal_pct|floatformat:0 }}/{{ e.allocation_rule.rental_pct|floatformat:0 }}
-                      </span>
-                    </td>
-                  {% endif %}
-                  <td onclick="event.stopPropagation();">
-                    {% if e.attachments.all %}
-                      <div class="d-flex flex-wrap gap-2">
-                        {% for attachment in e.attachments.all %}
-                          <a href="{{ attachment.file.url }}" target="_blank" class="receipt-link" title="{{ attachment.file.name }}">
-                            {% if attachment.file.name|lower|slice:"-4:" == ".pdf" or attachment.file.name|lower|slice:"-4:" == ".pdf" %}
-                              <span class="badge bg-danger">📄 PDF</span>
-                            {% else %}
-                              <img src="{{ attachment.file.url }}" alt="Receipt" class="receipt-thumbnail" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px; border: 1px solid #dee2e6;">
-                            {% endif %}
-                          </a>
-                        {% endfor %}
-                      </div>
-                    {% else %}
-                      <span class="text-muted small">No receipt</span>
-                    {% endif %}
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-            <tfoot class="table-light">
-              <tr>
-                <th colspan="3">Total ({{ cra_category.name }})</th>
-                <th>{{ cat_totals.raw|money }}</th>
-                {% if has_allocation_rules %}
-                  <th>{{ cat_totals.jenna|money }}</th>
-                {% endif %}
-                <th>{{ cat_totals.personal|money }}</th>
-                <th>{{ cat_totals.rental|money }}</th>
-                {% if has_allocation_rules %}
-                  <th></th>
-                {% endif %}
-                <th></th>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      {% else %}
-        <div class="finch-empty-state">
-          <div class="finch-empty-icon">📭</div>
-          <h3>No Expenses</h3>
-          <p>No expenses in this CRA category for the selected year.</p>
-        </div>
-      {% endif %}
+<div class="ui ui-acct-page container mt-3">
+  <a class="ui-tx-link ui-acct-back" href="{% url 'rental_tax_summary' property.id %}?year={{ year }}">← {{ property.name }} tax summary</a>
+  <div>
+    <h1 class="ui-page-title ui-tight">{{ cra_category.name }}</h1>
+    <p class="ui-soft">{{ property.name }}, {{ year }}: {{ cat_totals.rental|money }} rental share of {{ cat_totals.raw|money }}</p>
   </div>
 
-  <div class="mt-4">
-    <a class="btn btn-outline-secondary finch-btn"
-       href="{% url 'rental_tax_summary' property.id %}?year={{ year }}">← Back to Tax Summary</a>
-  </div>
-</div>
-
-<script>
-  // ============================================
-  // TABLE SORTING FUNCTIONALITY
-  // ============================================
-
-  /**
-   * Initialize sorting for a table
-   */
-  function initTableSorting(tableId, columnConfig) {
-    const table = document.getElementById(tableId);
-    if (!table) return;
-
-    const tbody = table.querySelector('tbody');
-    const headers = table.querySelectorAll('th.sortable');
-
-    headers.forEach(header => {
-      header.addEventListener('click', () => {
-        const sortKey = header.getAttribute('data-sort');
-        const currentSort = header.classList.contains('sort-asc') ? 'asc' :
-                           header.classList.contains('sort-desc') ? 'desc' : 'none';
-
-        // Determine new sort direction
-        let newSort;
-        if (currentSort === 'none' || currentSort === 'desc') {
-          newSort = 'asc';
-        } else {
-          newSort = 'desc';
-        }
-
-        // Remove sort classes from all headers
-        headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
-
-        // Add sort class to clicked header
-        header.classList.add(`sort-${newSort}`);
-
-        // Sort the rows
-        sortTable(tbody, sortKey, newSort, columnConfig[sortKey]);
-      });
-    });
-  }
-
-  /**
-   * Sort table rows
-   */
-  function sortTable(tbody, sortKey, direction, extractor) {
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-
-    rows.sort((a, b) => {
-      const aVal = extractor(a);
-      const bVal = extractor(b);
-
-      // Handle null/undefined values
-      if (aVal === null || aVal === undefined) return 1;
-      if (bVal === null || bVal === undefined) return -1;
-
-      // Compare values
-      let comparison = 0;
-      if (typeof aVal === 'number' && typeof bVal === 'number') {
-        comparison = aVal - bVal;
-      } else {
-        comparison = String(aVal).localeCompare(String(bVal), undefined, { numeric: true, sensitivity: 'base' });
-      }
-
-      return direction === 'asc' ? comparison : -comparison;
-    });
-
-    // Re-append rows in sorted order
-    rows.forEach(row => tbody.appendChild(row));
-  }
-
-  /**
-   * Extract text content from a cell, handling nested elements
-   */
-  function getCellText(row, cellIndex) {
-    const cell = row.cells[cellIndex];
-    if (!cell) return '';
-    return cell.textContent.trim();
-  }
-
-  /**
-   * Parse currency string to number
-   */
-  function parseCurrency(text) {
-    // FF-52: amounts read −$1,742.36 (real minus sign), or +$2,500.00
-    const cleaned = text.replace(/\u2212/g, '-').replace(/[^0-9.-]/g, '');
-    return parseFloat(cleaned) || 0;
-  }
-
-  /**
-   * Parse date string to comparable value
-   */
-  function parseDate(dateStr) {
-    // FF-52: dates read 'Dec 16' this year and 'Nov 30, 2025' in other years
-    const text = /\d{4}/.test(dateStr) ? dateStr : dateStr + ', ' + new Date().getFullYear();
-    return new Date(text).getTime() || 0;
-  }
-
-  /**
-   * Count receipts in a cell
-   */
-  function countReceipts(row, cellIndex) {
-    const cell = row.cells[cellIndex];
-    if (!cell) return 0;
-    const links = cell.querySelectorAll('a.receipt-link');
-    const noReceipt = cell.querySelector('.text-muted');
-    return noReceipt ? 0 : links.length;
-  }
-
-  // Initialize sorting for the expense table
-  document.addEventListener('DOMContentLoaded', function() {
-    // Column indices shift when the Jenna's-business / Rule columns are shown
-    {% if has_allocation_rules %}
-    initTableSorting('expense-table', {
-      date: (row) => parseDate(getCellText(row, 0)),
-      vendor: (row) => getCellText(row, 1),
-      'rental-unit': (row) => getCellText(row, 2),
-      amount: (row) => parseCurrency(getCellText(row, 3)),
-      jenna: (row) => parseCurrency(getCellText(row, 4)),
-      personal: (row) => parseCurrency(getCellText(row, 5)),
-      rental: (row) => parseCurrency(getCellText(row, 6)),
-      receipts: (row) => countReceipts(row, 8)
-    });
+  <section class="ui-card" aria-label="Expenses">
+    {% if expenses %}
+      <div class="ui-table-wrap">
+        <table class="ui-table" data-sort-table>
+          <thead>
+            <tr>
+              <th data-sort="date">Date</th>
+              <th data-sort="text">Vendor</th>
+              <th data-sort="text">Rental unit</th>
+              <th data-sort="money" class="ui-num">Amount</th>
+              {% if has_allocation_rules %}<th data-sort="money" class="ui-num">Jenna's business</th>{% endif %}
+              <th data-sort="money" class="ui-num">Personal</th>
+              <th data-sort="money" class="ui-num">Rental</th>
+              {% if has_allocation_rules %}<th>Rule</th>{% endif %}
+              <th data-sort="count">Receipts</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in expenses %}
+              <tr data-edit-url="{% url 'edit_popup' 'expense' e.id %}" tabindex="0">
+                <td>{{ e.date|day }}</td>
+                <td>{{ e.vendor_name }}</td>
+                <td>{% if e.rental_unit %}{{ e.rental_unit.property.name }} – {{ e.rental_unit.name }}{% else %}<span class="ui-soft">None</span>{% endif %}</td>
+                <td class="ui-num">{{ e.amount|money }}</td>
+                {% if has_allocation_rules %}<td class="ui-num">{{ e.jenna_portion|money }}</td>{% endif %}
+                <td class="ui-num">{{ e.personal_portion|money }}</td>
+                <td class="ui-num"><b>{{ e.rental_portion|money }}</b></td>
+                {% if has_allocation_rules %}
+                  <td class="ui-small ui-soft">{{ e.allocation_rule.scope_label }}<br>
+                    {{ e.allocation_rule.jenna_pct|floatformat:0 }}/{{ e.allocation_rule.personal_pct|floatformat:0 }}/{{ e.allocation_rule.rental_pct|floatformat:0 }}</td>
+                {% endif %}
+                <td>
+                  {% for attachment in e.attachments.all %}
+                    <a href="{{ attachment.file.url }}" target="_blank" rel="noopener" class="ui-tx-link" data-count
+                       title="{{ attachment.original_name|default:attachment.file.name }}">{% if attachment.file.name|lower|slice:"-4:" == ".pdf" %}PDF{% else %}Image{% endif %}</a>{% if not forloop.last %}, {% endif %}
+                  {% empty %}
+                    <span class="ui-soft ui-small">None</span>
+                  {% endfor %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colspan="3">Total</th>
+              <th class="ui-num">{{ cat_totals.raw|money }}</th>
+              {% if has_allocation_rules %}<th class="ui-num">{{ cat_totals.jenna|money }}</th>{% endif %}
+              <th class="ui-num">{{ cat_totals.personal|money }}</th>
+              <th class="ui-num">{{ cat_totals.rental|money }}</th>
+              {% if has_allocation_rules %}<th></th>{% endif %}
+              <th></th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     {% else %}
-    initTableSorting('expense-table', {
-      date: (row) => parseDate(getCellText(row, 0)),
-      vendor: (row) => getCellText(row, 1),
-      'rental-unit': (row) => getCellText(row, 2),
-      amount: (row) => parseCurrency(getCellText(row, 3)),
-      personal: (row) => parseCurrency(getCellText(row, 4)),
-      rental: (row) => parseCurrency(getCellText(row, 5)),
-      receipts: (row) => countReceipts(row, 6)
-    });
+      <p class="ui-soft">No expenses on this tax line for {{ property.name }} in {{ year }}.</p>
     {% endif %}
-  });
-</script>
-
+  </section>
+</div>
+<script src="{% static 'js/sort-table.js' %}"></script>
 {% endblock %}

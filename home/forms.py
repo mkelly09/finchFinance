@@ -265,6 +265,7 @@ class ExpenseEditForm(SplitMixin, forms.ModelForm):
             "rental_unit": forms.Select(attrs={"class": "form-select"}),
             "cra_category": forms.Select(attrs={"class": "form-select"}),
         }
+        labels = {"vendor_name": "Vendor", "bank_account": "Account", "cra_category": "CRA category"}
 
 class IncomeEditForm(forms.ModelForm):
     class Meta:
@@ -289,6 +290,7 @@ class IncomeEditForm(forms.ModelForm):
             "notes": forms.Textarea(attrs={"class": "form-control", "rows": 3}),
             "bank_account": forms.Select(attrs={"class": "form-select"}),
         }
+        labels = {"income_category": "Source", "category": "Old category"}
 
 class TransferEditForm(forms.ModelForm):
     class Meta:
@@ -311,6 +313,7 @@ class TransferEditForm(forms.ModelForm):
             "to_account": forms.Select(attrs={"class": "form-select"}),
             "withholding_category": forms.Select(attrs={"class": "form-select"}),
         }
+        labels = {"withholding_category": "Bucket"}
 
 
 class BalanceAdjustmentEditForm(forms.ModelForm):

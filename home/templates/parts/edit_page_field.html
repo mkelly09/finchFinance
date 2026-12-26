@@ -1,0 +1,8 @@
+{% comment %}
+  One field of an old full-page edit form (FF-65): its label, the box and its error. Needs f (a bound form field);
+  wide=True spans the whole row.
+{% endcomment %}
+<label class="ui-pop-field{% if wide %} ui-edit-wide{% endif %}">{{ f.label }}
+  {{ f }}
+  {% for error in f.errors %}<span class="ui-pop-field-error">{{ error }}</span>{% endfor %}
+</label>

@@ -1,41 +1,26 @@
 {# Screenshot import panel (FF-38). Used on the Import page and the Activity page's Screenshot tab. #}
 {# Needs: screenshot_accounts, screenshot_default_account (an account id or ""). #}
-<style>
-  .shot-zone {
-    border: 2px dashed #adb5bd; border-radius: 8px; padding: 1.25rem;
-    text-align: center; color: #6c757d; cursor: pointer; background: #fafafa;
-  }
-  .shot-zone:focus { outline: 2px solid #0d6efd; outline-offset: 2px; }
-  .shot-item { display: flex; gap: 0.75rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid #eee; }
-  .shot-item img { width: 140px; max-height: 90px; object-fit: cover; object-position: top; border: 1px solid #dee2e6; border-radius: 4px; }
-  .shot-item .shot-num { font-weight: 600; width: 1.5rem; }
-  .shot-item select { max-width: 24rem; }
-</style>
+{# Its look: the .shot-* styles in css/finch-ui.css (FF-65). #}
 
 <form method="post" action="{% url 'import_transactions' %}" enctype="multipart/form-data" class="shot-form">
   {% csrf_token %}
   <input type="hidden" name="step" value="screenshot">
-  <input type="file" name="screenshots" class="shot-input d-none" multiple accept="image/png,image/jpeg,image/webp,image/gif">
+  <input type="file" name="screenshots" class="shot-input" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif">
 
   <div class="shot-zone" tabindex="0">
     <strong>Paste a screenshot here (Ctrl+V)</strong>, or click to choose image files.
-    <div class="small mt-1">Add as many as you like, then pick the account for each one.</div>
+    <div class="ui-small">Add as many as you like, then pick the account for each one.</div>
   </div>
 
-  <div class="shot-list mt-2"></div>
+  <div class="shot-list"></div>
 
-  <div class="form-text">
+  <p class="ui-imp-help">
     Pending transactions are included and marked. Each image is sent to Anthropic's AI to read the rows, and isn't saved
     here. You'll review every row before anything is imported.
-  </div>
+  </p>
 
-  <button type="submit" class="btn btn-primary finch-btn mt-3 shot-submit" disabled>
-    🔍 Read Screenshots
-  </button>
-  <div class="shot-spinner mt-3 text-muted small d-none">
-    <div class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></div>
-    Reading… this usually takes 5 to 20 seconds.
-  </div>
+  <button type="submit" class="ui-btn ui-btn-go shot-submit" disabled>Read screenshots</button>
+  <p class="shot-spinner ui-soft ui-small" role="status" hidden>Reading… this usually takes 5 to 20 seconds.</p>
 
   <template class="shot-account-options">
     <option value="">(Pick the account)</option>
@@ -65,7 +50,7 @@
     list.querySelectorAll(".shot-num").forEach((el, i) => { el.textContent = (i + 1) + "."; });
     const ready = shots.length > 0 && shots.every(s => s.select.value);
     submitBtn.disabled = !ready;
-    submitBtn.textContent = shots.length > 1 ? `🔍 Read ${shots.length} Screenshots` : "🔍 Read Screenshot";
+    submitBtn.textContent = shots.length > 1 ? `Read ${shots.length} screenshots` : "Read screenshot";
   }
 
   function addFile(file) {
@@ -77,8 +62,8 @@
     const url = URL.createObjectURL(file);
     const item = document.createElement("div");
     item.className = "shot-item";
-    item.innerHTML = `<span class="shot-num"></span><img alt=""><select name="accounts" class="form-select" required>${optionsHtml}</select>` +
-                     `<button type="button" class="btn btn-sm btn-outline-danger">Remove</button>`;
+    item.innerHTML = `<span class="shot-num"></span><img alt=""><select name="accounts" required aria-label="Account">${optionsHtml}</select>` +
+                     `<button type="button" class="ui-btn">Remove</button>`;
     item.querySelector("img").src = url;
     const select = item.querySelector("select");
     const previous = shots.length ? shots[shots.length - 1].select.value : defaultAccount;
@@ -129,8 +114,8 @@
     }
     sync();
     submitBtn.disabled = true;
-    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Reading...';
-    spinner.classList.remove("d-none");
+    submitBtn.textContent = "Reading…";
+    spinner.hidden = false;
   });
 })();
 </script>

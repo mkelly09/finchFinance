@@ -1,0 +1,4 @@
+{# The form's own errors (not tied to one field) on an old full-page edit form (FF-65). Needs form. #}
+{% if form.errors %}
+  <p class="ui-login-msg ui-login-bad" role="alert">Please fix what's marked below.{% for e in form.non_field_errors %} {{ e }}{% endfor %}</p>
+{% endif %}

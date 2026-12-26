@@ -1,86 +1,30 @@
 {% extends "base.html" %}
 {% load finance_filters %}
-{% load humanize %}
+{# A transfer as a page (FF-65 look). The edit pop-up (FF-54) is the usual way in; this address still works. #}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-<div class="container mt-4" style="max-width: 980px;">
-  <h1 class="finch-page-header">✏️ Edit Transfer</h1>
-  <p class="finch-page-subtitle">
-    {{ transfer.date|day }} — {{ transfer.description|default:"(no description)" }} — <span class="amount-transfer">{{ transfer.amount|money }}</span>
-  </p>
-
-
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-cyan">
-      <h5 class="mb-0">📝 Transfer Details</h5>
-    </div>
-
-      {% if form.errors %}
-        <div class="alert alert-danger">
-          <div class="fw-semibold mb-2">Please correct the errors below.</div>
-
-          {{ form.non_field_errors }}
-
-          <ul class="mb-0">
-            {% for field in form %}
-              {% for error in field.errors %}
-                <li><strong>{{ field.label }}:</strong> {{ error }}</li>
-              {% endfor %}
-            {% endfor %}
-          </ul>
-        </div>
-      {% endif %}
-
-      <form method="post">
-        {% csrf_token %}
-
-        <div class="row g-3">
-          <div class="col-md-3">
-            <label class="finch-form-label">Date</label>
-            {{ form.date }}
-          </div>
-
-          <div class="col-md-3">
-            <label class="finch-form-label">Amount</label>
-            {{ form.amount }}
-          </div>
-
-          <div class="col-md-6">
-            <label class="finch-form-label">Description</label>
-            {{ form.description }}
-          </div>
-
-          <div class="col-md-6">
-            <label class="finch-form-label">From Account</label>
-            {{ form.from_account }}
-          </div>
-
-          <div class="col-md-6">
-            <label class="finch-form-label">To Account</label>
-            {{ form.to_account }}
-          </div>
-
-          <div class="col-md-6">
-            <label class="finch-form-label">Withholding Category</label>
-            {{ form.withholding_category }}
-          </div>
-
-          <div class="col-md-12">
-            <label class="finch-form-label">Notes</label>
-            {{ form.notes }}
-          </div>
-        </div>
-
-        <hr class="my-4">
-
-        <div class="d-flex gap-2">
-          <button class="btn btn-primary finch-btn" type="submit">💾 Save Changes</button>
-          <a class="btn btn-outline-secondary finch-btn" href="{% url 'dashboard' %}?month={{ transfer.date|date:"Y-m" }}">
-            ← Back to Dashboard
-          </a>
-        </div>
-      </form>
+<div class="ui ui-acct-page ui-edit container mt-3">
+  <a class="ui-tx-link ui-acct-back" href="{% url 'dashboard' %}?month={{ transfer.date|date:'Y-m' }}">← Activity</a>
+  <div>
+    <h1 class="ui-page-title ui-tight">{{ transfer.description|default:"Transfer" }}</h1>
+    <p class="ui-soft">Money moved, {{ transfer.date|day }}: {{ transfer.amount|money }}</p>
   </div>
 
+  <form method="post" class="ui-card">
+    {% csrf_token %}
+    {% include "parts/edit_page_errors.html" %}
+    <div class="ui-edit-grid">
+      {% include "parts/edit_page_field.html" with f=form.date %}
+      {% include "parts/edit_page_field.html" with f=form.amount %}
+      {% include "parts/edit_page_field.html" with f=form.description %}
+      {% include "parts/edit_page_field.html" with f=form.from_account %}
+      {% include "parts/edit_page_field.html" with f=form.to_account %}
+      {% include "parts/edit_page_field.html" with f=form.withholding_category %}
+      {% include "parts/edit_page_field.html" with f=form.notes wide=True %}
+    </div>
+    <div class="ui-btns ui-edit-btns"><button class="ui-btn ui-btn-go" type="submit">Save changes</button></div>
+  </form>
 </div>
 {% endblock %}

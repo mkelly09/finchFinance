@@ -223,14 +223,14 @@ class ScreenshotImportPageTests(TestCase):
             page = self.client.get(self.url).content.decode()
             account_page = self.client.get(reverse("bank_account_detail", args=[self.visa.pk])).content.decode()
             activity = self.client.get(reverse("dashboard")).content.decode()
-        self.assertNotIn("Import from Screenshots", page)
+        self.assertNotIn("From screenshots", page)
         self.assertNotIn("Import from screenshot", account_page)
         self.assertNotIn('data-entry-type="screenshot"', activity)
-        self.assertIn("Import from a CSV File", page)
+        self.assertIn("From a CSV file", page)
 
     def test_shown_with_key(self):
         page = self.client.get(self.url + f"?account={self.visa.pk}").content.decode()
-        self.assertIn("Import from Screenshots", page)
+        self.assertIn("From screenshots", page)
         self.assertIn(f'const defaultAccount = "{self.visa.pk}";', page)
         account_page = self.client.get(reverse("bank_account_detail", args=[self.visa.pk])).content.decode()
         self.assertIn("Import from screenshot", account_page)

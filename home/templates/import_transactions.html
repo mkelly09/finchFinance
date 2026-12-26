@@ -3,7 +3,7 @@
 {% load static %}
 {% load humanize %}
 
-{% block body_attrs %}{% if step == "review" %} class="ui-body"{% endif %}{% endblock %}
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
 
@@ -61,151 +61,92 @@
 </div>
 <script src="{% static 'js/import-review.js' %}"></script>
 {% else %}
-<div class="container my-4">
+<div class="ui ui-acct-page container mt-3">
+  <div>
+    <h1 class="ui-page-title ui-tight">Import</h1>
+    <p class="ui-soft">Upload a bank CSV{% if screenshot_enabled %} or a screenshot of the bank's transaction list{% endif %}. You check every row before anything is saved.</p>
+  </div>
 
-    <h1 class="finch-page-header">📥 Import Transactions</h1>
-    <p class="finch-page-subtitle">Upload a bank CSV{% if screenshot_enabled %} or a screenshot of the bank's transaction list{% endif %} to categorize and import transactions.</p>
+  {% if screenshot_enabled %}
+  <section class="ui-card" id="screenshot">
+    <h2 class="ui-section-title">From screenshots</h2>
+    {% include "_screenshot_import.html" %}
+  </section>
+  {% endif %}
 
+  <section class="ui-card">
+    <h2 class="ui-section-title">From a CSV file</h2>
+    <form method="post" enctype="multipart/form-data" id="upload-form" class="ui-imp-upload">
+      {% csrf_token %}
+      <input type="hidden" name="step" value="upload">
+      <label class="ui-pop-field">{{ upload_form.csv_file.label }}
+        {{ upload_form.csv_file }}
+        <span class="ui-imp-help">You can pick several files for one account (say, one per month); a row that's in two
+          files is shown once.</span>
+      </label>
+      <label class="ui-pop-field">{{ upload_form.bank_account.label }}
+        {{ upload_form.bank_account }}
+        <span class="ui-imp-help">The account the files belong to.</span>
+      </label>
+      <div class="ui-btns">
+        <button type="submit" class="ui-btn ui-btn-go" id="upload-submit-btn">Upload and preview</button>
+      </div>
+      <p id="upload-spinner" class="ui-soft ui-small" role="status" hidden>Reading the file. Larger files can take a few seconds.</p>
+    </form>
+  </section>
 
-        {% if screenshot_enabled %}
-        <div class="finch-card mb-4" id="screenshot">
-            <div class="finch-card-header gradient-purple">
-                <h4 class="mb-0">📸 Import from Screenshots</h4>
-            </div>
-            {% include "_screenshot_import.html" %}
-        </div>
-        {% endif %}
-
-        <div class="finch-card">
-            <div class="finch-card-header gradient-purple">
-                <h4 class="mb-0">📂 Import from a CSV File</h4>
-            </div>
-                <form method="post" enctype="multipart/form-data" id="upload-form">
-                    {% csrf_token %}
-                    <input type="hidden" name="step" value="upload">
-
-                    <div class="mb-3">
-                        {{ upload_form.csv_file.label_tag }}
-                        {{ upload_form.csv_file }}
-                        <div class="form-text">
-                            You can pick several files for one account (say, one per month); a row that's in two
-                            files is shown once. Larger files can take a few seconds to read.
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        {{ upload_form.bank_account.label_tag }}
-                        {{ upload_form.bank_account }}
-                        <div class="form-text">
-                            Choose which bank account the file(s) belong to.
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary finch-btn" id="upload-submit-btn">
-                        📤 Upload &amp; Preview
-                    </button>
-                    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary finch-btn">
-                        ← Back to Dashboard
-                    </a>
-
-                    <!-- Loading indicator shown while CSV is being uploaded/parsed -->
-                    <div id="upload-spinner" class="mt-3 text-muted small d-none">
-                        <div class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></div>
-                        Processing CSV… this may take a few seconds for larger files.
-                    </div>
-                </form>
-        </div>
-
-        {% if recent_batches %}
-            <div class="finch-card mt-4">
-                <div class="finch-card-header gradient-cyan">
-                    <h4 class="mb-0">📋 Recent Imports</h4>
-                </div>
-                <p class="text-muted mb-3">
-                    The last {{ recent_batches|length }} import batches. Use this to confirm what date ranges
-                    you've already imported for each account.
-                </p>
-                <div class="table-responsive">
-                    <table class="table finch-table table-sm align-middle">
-                        <thead>
-                            <tr>
-                                <th>Imported At</th>
-                                <th>Bank Account</th>
-                                <th>Date Range</th>
-                                <th>Income</th>
-                                <th>Expenses</th>
-                                <th>Net</th>
-                                <th>Transactions</th>
-                                <th>File</th>
-                                <th></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for batch in recent_batches %}
-                                <tr>
-                                    <td>{{ batch.imported_at|day }}, {{ batch.imported_at|time:"g:i a" }}</td>
-                                    <td>{{ batch.bank_account }}</td>
-                                    <td>
-                                        {{ batch.earliest_date|day }} &rarr;
-                                        {{ batch.latest_date|day }}
-                                    </td>
-                                    <td class="amount-income">
-                                        {{ batch.total_income_amount|money }}
-                                    </td>
-                                    <td class="amount-expense">
-                                        {{ batch.total_expense_amount|money }}
-                                    </td>
-                                    <td class="amount-net">
-                                        {{ batch.net_amount|money }}
-                                    </td>
-                                    <td>{{ batch.total_transactions }}</td>
-                                    <td>{{ batch.filename }}</td>
-                                    <td class="text-end">
-                                        <a href="{% url 'import_batch_detail' batch.id %}"
-                                           class="btn btn-sm btn-outline-secondary finch-btn-sm">
-                                            📊 View details
-                                        </a>
-                                    </td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-        {% else %}
-            <div class="finch-card mt-4">
-                <div class="finch-empty-state">
-                    <div class="finch-empty-icon">📥</div>
-                    <h3>No Imports Yet</h3>
-                    <p>Once you import your first CSV, recent batches will appear here.</p>
-                </div>
-            </div>
-        {% endif %}
-
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                const form = document.getElementById("upload-form");
-                const submitBtn = document.getElementById("upload-submit-btn");
-                const spinner = document.getElementById("upload-spinner");
-
-                if (form) {
-                    form.addEventListener("submit", function () {
-                        if (submitBtn) {
-                            submitBtn.disabled = true;
-                            submitBtn.innerHTML =
-                                '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>' +
-                                'Uploading &amp; Analyzing...';
-                        }
-                        if (spinner) {
-                            spinner.classList.remove("d-none");
-                        }
-                    });
-                }
-            });
-        </script>
-
+  <section class="ui-card">
+    <h2 class="ui-section-title">Recent imports</h2>
+    {% if recent_batches %}
+      <p class="ui-soft ui-small">The last {{ recent_batches|length }}, to check which dates each account already has.</p>
+      <div class="ui-table-wrap">
+        <table class="ui-table ui-imp-recent">
+          <thead>
+            <tr>
+              <th>Imported</th>
+              <th>Account</th>
+              <th>Dates</th>
+              <th class="ui-num">Money in</th>
+              <th class="ui-num">Spent</th>
+              <th class="ui-num">Net</th>
+              <th class="ui-num">Rows</th>
+              <th>File</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for batch in recent_batches %}
+              <tr>
+                <td><a class="ui-tx-link" href="{% url 'import_batch_detail' batch.id %}">{{ batch.imported_at|day }}, {{ batch.imported_at|time:"g:i a" }}</a></td>
+                <td>{{ batch.bank_account }}</td>
+                <td class="ui-num">{{ batch.earliest_date|day }} to {{ batch.latest_date|day }}</td>
+                <td class="ui-num">{{ batch.total_income_amount|money }}</td>
+                <td class="ui-num">{{ batch.total_expense_amount|money }}</td>
+                <td class="ui-num">{{ batch.net_amount|money }}</td>
+                <td class="ui-num">{{ batch.total_transactions }}</td>
+                <td class="ui-imp-file">{{ batch.filename }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="ui-soft">Nothing imported yet. Each import shows here once it's saved.</p>
+    {% endif %}
+  </section>
 </div>
+<script>
+  // While the file uploads: say so, and don't send it twice
+  (function () {
+    var form = document.getElementById('upload-form');
+    if (!form) return;
+    form.addEventListener('submit', function () {
+      var button = document.getElementById('upload-submit-btn');
+      button.disabled = true;
+      button.textContent = 'Reading…';
+      document.getElementById('upload-spinner').hidden = false;
+    });
+  })();
+</script>
 {% endif %}
 
 {% endblock %}

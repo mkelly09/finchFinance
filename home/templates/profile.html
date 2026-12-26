@@ -1,119 +1,66 @@
 {% extends 'base.html' %}
 
+{% block body_attrs %} class="ui-body"{% endblock %}
+
 {% block content %}
-<div class="container mt-4">
-  <div class="row justify-content-center">
-    <div class="col-md-6 col-lg-5">
+<div class="ui ui-acct-page ui-profile container mt-3">
+  <a class="ui-tx-link ui-acct-back" href="{% url 'category_list' %}">← Settings</a>
+  <h1 class="ui-page-title ui-tight">My profile</h1>
 
-      <h2 class="mb-4">👤 My Profile</h2>
-
-
-      <!-- Profile Info -->
-      <div class="card mb-4">
-        <div class="card-header fw-semibold">Account Details</div>
-        <div class="card-body">
-          <form method="post">
-            {% csrf_token %}
-            <div class="mb-3">
-              <label class="form-label">Username</label>
-              <input type="text" class="form-control" value="{{ user.username }}" disabled>
-            </div>
-            <div class="row g-3 mb-3">
-              <div class="col">
-                <label class="form-label">First Name</label>
-                <input type="text" class="form-control" name="first_name" value="{{ user.first_name }}">
-              </div>
-              <div class="col">
-                <label class="form-label">Last Name</label>
-                <input type="text" class="form-control" name="last_name" value="{{ user.last_name }}">
-              </div>
-            </div>
-            <div class="mb-4">
-              <label class="form-label">Email</label>
-              <input type="email" class="form-control" name="email" value="{{ user.email }}">
-            </div>
-            <button type="submit" class="btn btn-primary w-100">Save Changes</button>
-          </form>
-        </div>
-      </div>
-
-      <!-- Password -->
-      <div class="card mb-4">
-        <div class="card-header fw-semibold">Password</div>
-        <div class="card-body">
-          <p class="text-muted small mb-3">Change your password using the link below.</p>
-          <a href="{% url 'password_change' %}" class="btn btn-outline-secondary w-100">Change Password</a>
-        </div>
-      </div>
-
-      <!-- Off-server backups (FF-09) -->
-      <div class="card mb-4" id="backups">
-        <div class="card-header fw-semibold">Off-server backups</div>
-        <div class="card-body">
-          {% if not offsite_backup %}
-            <p class="mb-0 text-muted">Not set up on this server (see BACKUPS.md).</p>
-          {% else %}
-            <p class="mb-2">
-              Last successful backup:
-              {% if offsite_backup.last_ok %}<strong>{{ offsite_backup.last_ok.finished_at|date:"M j, Y g:i a" }}</strong>
-              ({{ offsite_backup.last_ok.size_bytes|filesizeformat }}){% else %}<strong>none yet</strong>{% endif %}
-            </p>
-            {% if offsite_backup.recent %}
-              <table class="table table-sm mb-0">
-                <thead><tr><th>Started</th><th>Result</th></tr></thead>
-                <tbody>
-                  {% for run in offsite_backup.recent %}
-                    <tr>
-                      <td>{{ run.started_at|date:"M j, Y g:i a" }}</td>
-                      <td>{% if run.ok %}✅ {{ run.size_bytes|filesizeformat }}{% elif run.finished_at %}❌ {{ run.error|truncatechars:80 }}{% else %}running…{% endif %}</td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            {% endif %}
-          {% endif %}
-        </div>
-      </div>
-
-      <!-- Passkeys -->
-      <div class="card">
-        <div class="card-header fw-semibold">Face ID / Passkeys</div>
-        <div class="card-body">
-          <p class="text-muted small mb-3">
-            Register this device to sign in with Face ID, Touch ID, or your device PIN — no password needed.
-          </p>
-
-          {% if credentials %}
-          <ul class="list-group mb-3">
-            {% for cred in credentials %}
-            <li class="list-group-item d-flex justify-content-between align-items-center">
-              <span>🔑 {{ cred.device_name }} <small class="text-muted">— {{ cred.created_at|date:"M d, Y" }}</small></span>
-              <form method="post" action="{% url 'webauthn_delete' %}" style="margin:0;">
-                {% csrf_token %}
-                <input type="hidden" name="credential_id" value="{{ cred.pk }}">
-                <button type="submit" class="btn btn-sm btn-outline-danger"
-                        onclick="return confirm('Remove this passkey?');">Remove</button>
-              </form>
-            </li>
-            {% endfor %}
-          </ul>
-          {% endif %}
-
-          <div id="passkey-status" class="alert d-none mb-3"></div>
-
-          <div class="mb-3">
-            <label class="form-label small text-muted">Device nickname (optional)</label>
-            <input type="text" id="device-name" class="form-control form-control-sm"
-                   placeholder="e.g. iPhone, MacBook">
-          </div>
-          <button id="register-passkey-btn" class="btn btn-primary w-100">
-            Add Passkey for This Device
-          </button>
-        </div>
-      </div>
-
+  <form method="post" class="ui-card ui-profile-form">
+    {% csrf_token %}
+    <h2 class="ui-section-title">Account details</h2>
+    <label class="ui-pop-field">Username<input type="text" value="{{ user.username }}" disabled></label>
+    <div class="ui-form-pair">
+      <label class="ui-pop-field">First name<input type="text" name="first_name" value="{{ user.first_name }}" autocomplete="given-name"></label>
+      <label class="ui-pop-field">Last name<input type="text" name="last_name" value="{{ user.last_name }}" autocomplete="family-name"></label>
     </div>
-  </div>
+    <label class="ui-pop-field">Email<input type="email" name="email" value="{{ user.email }}" autocomplete="email"></label>
+    <div class="ui-btns"><button type="submit" class="ui-btn ui-btn-go">Save changes</button></div>
+  </form>
+
+  <section class="ui-card">
+    <h2 class="ui-section-title">Password</h2>
+    <a href="{% url 'password_change' %}" class="ui-btn">Change password</a>
+  </section>
+
+  <section class="ui-card" id="backups">
+    <h2 class="ui-section-title">Off-server backups</h2>
+    {% if not offsite_backup %}
+      <p class="ui-soft">Not set up on this server (see BACKUPS.md).</p>
+    {% else %}
+      <p>Last good backup:
+        {% if offsite_backup.last_ok %}<b>{{ offsite_backup.last_ok.finished_at|date:"M j, Y g:i a" }}</b>
+        ({{ offsite_backup.last_ok.size_bytes|filesizeformat }}){% else %}<b>none yet</b>{% endif %}</p>
+      {% for run in offsite_backup.recent %}
+        <div class="ui-row">
+          <div class="ui-row-main">{{ run.started_at|date:"M j, Y g:i a" }}</div>
+          <div class="ui-row-amount">{% if run.ok %}<span class="ui-good">✓ {{ run.size_bytes|filesizeformat }}</span>{% elif run.finished_at %}<span class="ui-bad">Failed: {{ run.error|truncatechars:80 }}</span>{% else %}<span class="ui-soft">Running…</span>{% endif %}</div>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </section>
+
+  <section class="ui-card">
+    <h2 class="ui-section-title">Face ID and passkeys</h2>
+    <p class="ui-soft ui-small">Add this device to sign in with Face ID, Touch ID or the device PIN, with no password.</p>
+    {% for cred in credentials %}
+      <div class="ui-row">
+        <div class="ui-row-main">{{ cred.device_name }}<span class="ui-row-detail">Added {{ cred.created_at|date:"M j, Y" }}</span></div>
+        <form method="post" action="{% url 'webauthn_delete' %}" class="ui-profile-rm">
+          {% csrf_token %}
+          <input type="hidden" name="credential_id" value="{{ cred.pk }}">
+          <button type="submit" class="ui-btn" onclick="return confirm('Remove this passkey?');">Remove</button>
+        </form>
+      </div>
+    {% endfor %}
+    <p id="passkey-status" class="ui-login-msg" role="status" hidden></p>
+    <div class="ui-profile-add">
+      <label class="ui-pop-field">Device nickname (optional)
+        <input type="text" id="device-name" placeholder="e.g. iPhone, MacBook"></label>
+      <button id="register-passkey-btn" class="ui-btn ui-btn-go">Add a passkey for this device</button>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -123,7 +70,8 @@ document.getElementById('register-passkey-btn').addEventListener('click', async 
 
   function showStatus(msg, type) {
     statusEl.textContent = msg;
-    statusEl.className = `alert alert-${type}`;
+    statusEl.hidden = false;
+    statusEl.classList.toggle('ui-login-bad', type === 'danger');
   }
 
   try {

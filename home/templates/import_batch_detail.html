@@ -1,154 +1,53 @@
 {% extends "base.html" %}
 {% load finance_filters %}
-{% load humanize %}
+{% comment %}
+  One import (FF-65 look): when and from what, its totals, then what it added. Rows open the edit pop-up (FF-54).
+{% endcomment %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-  <!-- Breadcrumb -->
-  <nav aria-label="breadcrumb" class="mb-3">
-    <ol class="breadcrumb finch-breadcrumb">
-      <li class="breadcrumb-item finch-breadcrumb-item"><a href="{% url 'import_transactions' %}">Import</a></li>
-      <li class="breadcrumb-item finch-breadcrumb-item active" aria-current="page">Batch #{{ batch.id }}</li>
-    </ol>
-  </nav>
-
-  <h1 class="finch-page-header">📦 Import Batch #{{ batch.id }}</h1>
-  <p class="finch-page-subtitle">
-    Imported at {{ batch.imported_at|day }}, {{ batch.imported_at|time:"g:i a" }}{% if batch.bank_account %} for
-    <strong>{{ batch.bank_account }}</strong>{% endif %}.
-  </p>
-
-  <div class="row g-3 mb-4">
-    <div class="col-md-3">
-      <div class="finch-summary-card">
-        <div class="finch-summary-icon">💰</div>
-        <div class="finch-summary-label">Total Income</div>
-        <div class="finch-summary-value amount-income">
-          {{ batch.total_income_amount|money }}
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3">
-      <div class="finch-summary-card">
-        <div class="finch-summary-icon">💸</div>
-        <div class="finch-summary-label">Total Expenses</div>
-        <div class="finch-summary-value amount-expense">
-          {{ batch.total_expense_amount|money }}
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3">
-      <div class="finch-summary-card">
-        <div class="finch-summary-icon">📊</div>
-        <div class="finch-summary-label">Net Amount</div>
-        <div class="finch-summary-value {% if batch.net_amount < 0 %}amount-expense{% else %}amount-income{% endif %}">
-          {{ batch.net_amount|money }}
-        </div>
-      </div>
-    </div>
-    <div class="col-md-3">
-      <div class="finch-summary-card">
-        <div class="finch-summary-icon">🔢</div>
-        <div class="finch-summary-label">Transactions</div>
-        <div class="finch-summary-value amount-net">
-          {{ batch.total_transactions }}
-        </div>
-      </div>
-    </div>
+<div class="ui ui-acct-page container mt-3">
+  <a class="ui-tx-link ui-acct-back" href="{% url 'import_transactions' %}">← Import</a>
+  <div>
+    <h1 class="ui-page-title ui-tight">Import #{{ batch.id }}{% if batch.bank_account %}: {{ batch.bank_account }}{% endif %}</h1>
+    <p class="ui-soft">Imported {{ batch.imported_at|day }}, {{ batch.imported_at|time:"g:i a" }}{% if batch.filename %}
+      from {{ batch.filename }}{% endif %}{% if batch.earliest_date %}. Covers {{ batch.earliest_date|day }} to {{ batch.latest_date|day }}{% endif %}.</p>
   </div>
 
-  <div class="finch-card mb-4">
-    <p class="mb-0"><strong>📅 Date Range:</strong> {{ batch.earliest_date|day }} → {{ batch.latest_date|day }}</p>
-  </div>
+  <section class="ui-card ui-batch-sum" aria-label="Totals">
+    <div><span class="ui-soft ui-small">Transactions</span><b class="ui-num">{{ batch.total_transactions }}</b></div>
+    <div><span class="ui-soft ui-small">Money in</span><b class="ui-num">{{ batch.total_income_amount|money }}</b></div>
+    <div><span class="ui-soft ui-small">Spent</span><b class="ui-num">{{ batch.total_expense_amount|money }}</b></div>
+    <div><span class="ui-soft ui-small">Net</span><b class="ui-num">{{ batch.net_amount|money }}</b></div>
+  </section>
 
-  {% if batch.filename %}
-    <div class="finch-card mb-4">
-      <p class="mb-0"><strong>📄 Source file:</strong> <code>{{ batch.filename }}</code></p>
-    </div>
-  {% endif %}
+  <div class="ui-batch-two">
+    <section class="ui-card">
+      <h2 class="ui-section-title">Money in</h2>
+      {% for income in incomes %}
+        <div class="ui-row" data-edit-url="{% url 'edit_popup' 'income' income.id %}" tabindex="0">
+          <div class="ui-row-main">{{ income.income_category.name|default:income.category|default:"Income" }}
+            <span class="ui-row-detail">{{ income.date|day }}{% if income.notes %} · {{ income.notes|truncatechars:60 }}{% endif %}</span></div>
+          <div class="ui-row-amount">+{{ income.amount|money }}</div>
+        </div>
+      {% empty %}
+        <p class="ui-soft">No money in from this import.</p>
+      {% endfor %}
+    </section>
 
-  <div class="row g-3">
-    <div class="col-md-6">
-      <div class="finch-card">
-        <div class="finch-card-header gradient-green">
-          <h5 class="mb-0">💰 Income in this batch</h5>
+    <section class="ui-card">
+      <h2 class="ui-section-title">Spending</h2>
+      {% for expense in expenses %}
+        <div class="ui-row" data-edit-url="{% url 'edit_popup' 'expense' expense.id %}" tabindex="0">
+          <div class="ui-row-main">{{ expense.vendor_name }}
+            <span class="ui-row-detail">{{ expense.date|day }} · {{ expense.category.name }}{% if expense.notes %} · {{ expense.notes|truncatechars:60 }}{% endif %}</span></div>
+          <div class="ui-row-amount">{{ expense.amount|money }}</div>
         </div>
-      {% if incomes %}
-        <div class="table-responsive">
-        <table class="table finch-table table-sm align-middle mb-0">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Source</th>
-              <th>Amount</th>
-              <th>Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for income in incomes %}
-              <tr>
-                <td>{{ income.date|day }}</td>
-                <td>{{ income.category }}</td>
-                <td><span class="amount-income">{{ income.amount|money:"+" }}</span></td>
-                <td>{{ income.notes }}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        </div>
-      {% else %}
-        <div class="finch-empty-state py-4">
-          <div class="finch-empty-icon">📭</div>
-          <p class="mb-0">No income transactions in this batch.</p>
-        </div>
-      {% endif %}
-      </div>
-    </div>
-
-    <div class="col-md-6">
-      <div class="finch-card">
-        <div class="finch-card-header gradient-red">
-          <h5 class="mb-0">💸 Expenses in this batch</h5>
-        </div>
-      {% if expenses %}
-        <div class="table-responsive">
-        <table class="table finch-table table-sm align-middle mb-0">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Vendor</th>
-              <th>Category</th>
-              <th>Amount</th>
-              <th>Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for expense in expenses %}
-              <tr>
-                <td>{{ expense.date|day }}</td>
-                <td>{{ expense.vendor_name }}</td>
-                <td>{{ expense.category.name }}</td>
-                <td><span class="amount-expense">{{ expense.amount|money }}</span></td>
-                <td>{{ expense.notes }}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        </div>
-      {% else %}
-        <div class="finch-empty-state py-4">
-          <div class="finch-empty-icon">📭</div>
-          <p class="mb-0">No expense transactions in this batch.</p>
-        </div>
-      {% endif %}
-      </div>
-    </div>
-  </div>
-
-  <div class="mt-4">
-    <a href="{% url 'import_transactions' %}" class="btn btn-outline-secondary finch-btn">
-      ← Back to Import Transactions
-    </a>
+      {% empty %}
+        <p class="ui-soft">No spending from this import.</p>
+      {% endfor %}
+    </section>
   </div>
 </div>
 {% endblock %}

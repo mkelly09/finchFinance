@@ -1,114 +1,35 @@
 {% extends "base.html" %}
 {% load finance_filters %}
-{% load humanize %}
+{# A balance adjustment as a page (FF-65 look). The edit pop-up (FF-54) is the usual way in; this address still works. #}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-<div class="container mt-4" style="max-width: 980px;">
-  <h1 class="finch-page-header">✏️ Edit Balance Adjustment</h1>
-  <p class="finch-page-subtitle">
-    {{ adjustment.date|day }} — {{ adjustment.bank_account.name }} —
-    {% if adjustment.amount >= 0 %}
-      <span class="amount-income">{{ adjustment.amount|money:"+" }}</span>
-    {% else %}
-      <span class="amount-expense">{{ adjustment.amount|abs|negate|money }}</span>
-    {% endif %}
-  </p>
-
-
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-orange">
-      <h5 class="mb-0">⚖️ Adjustment Details</h5>
-    </div>
-
-      {% if form.errors %}
-        <div class="alert alert-danger">
-          <div class="fw-semibold mb-2">Please correct the errors below.</div>
-
-          {{ form.non_field_errors }}
-
-          <ul class="mb-0">
-            {% for field in form %}
-              {% for error in field.errors %}
-                <li><strong>{{ field.label }}:</strong> {{ error }}</li>
-              {% endfor %}
-            {% endfor %}
-          </ul>
-        </div>
-      {% endif %}
-
-      <form method="post">
-        {% csrf_token %}
-
-        <div class="row g-3">
-          <div class="col-md-4">
-            <label class="finch-form-label">Date</label>
-            {{ form.date }}
-          </div>
-
-          <div class="col-md-4">
-            <label class="finch-form-label">Amount</label>
-            {{ form.amount }}
-            <small class="text-muted d-block">Positive = increase, Negative = decrease</small>
-          </div>
-
-          <div class="col-md-4">
-            <label class="finch-form-label">Bank Account</label>
-            {{ form.bank_account }}
-          </div>
-
-          <div class="col-md-12">
-            <label class="finch-form-label">Reason</label>
-            {{ form.reason }}
-          </div>
-
-          <div class="col-md-12">
-            <label class="finch-form-label">Notes</label>
-            {{ form.notes }}
-          </div>
-        </div>
-
-        <hr class="my-4">
-
-        <div class="d-flex justify-content-between align-items-center">
-          <div class="d-flex gap-2">
-            <button class="btn btn-primary finch-btn" type="submit">💾 Save Changes</button>
-            <a class="btn btn-outline-secondary finch-btn" href="{% url 'bank_account_detail' adjustment.bank_account.id %}">
-              ← Back to Account
-            </a>
-          </div>
-
-          <!-- Delete Button -->
-          <button type="button" class="btn btn-outline-danger finch-btn" data-bs-toggle="modal" data-bs-target="#deleteModal">
-            🗑️ Delete Adjustment
-          </button>
-        </div>
-      </form>
+<div class="ui ui-acct-page ui-edit container mt-3">
+  <a class="ui-tx-link ui-acct-back" href="{% url 'bank_account_detail' adjustment.bank_account.id %}">← {{ adjustment.bank_account.name }}</a>
+  <div>
+    <h1 class="ui-page-title ui-tight">Balance adjustment</h1>
+    <p class="ui-soft">{{ adjustment.date|day }}, {{ adjustment.bank_account.name }}: {% if adjustment.amount >= 0 %}+{{ adjustment.amount|money }}{% else %}{{ adjustment.amount|money }}{% endif %}</p>
   </div>
 
-</div>
-
-<!-- Delete Confirmation Modal -->
-<div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="deleteModalLabel">Delete Balance Adjustment?</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body">
-        <p>Are you sure you want to delete this balance adjustment?</p>
-        <p class="mb-0"><strong>This action cannot be undone.</strong></p>
-        <p class="text-muted small">The account balance will be automatically recalculated.</p>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-        <form method="post" style="display: inline;">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="delete">
-          <button type="submit" class="btn btn-danger">Delete Adjustment</button>
-        </form>
-      </div>
+  <form method="post" class="ui-card">
+    {% csrf_token %}
+    {% include "parts/edit_page_errors.html" %}
+    <div class="ui-edit-grid">
+      {% include "parts/edit_page_field.html" with f=form.date %}
+      {% include "parts/edit_page_field.html" with f=form.amount %}
+      {% include "parts/edit_page_field.html" with f=form.bank_account %}
+      {% include "parts/edit_page_field.html" with f=form.reason %}
+      {% include "parts/edit_page_field.html" with f=form.notes wide=True %}
     </div>
-  </div>
+    <div class="ui-btns ui-edit-btns"><button class="ui-btn ui-btn-go" type="submit">Save changes</button></div>
+  </form>
+
+  <form method="post" class="ui-card ui-edit-delete" onsubmit="return confirm('Delete this balance adjustment? The account balance is worked out again, and this can\'t be undone.');">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="delete">
+    <p class="ui-soft ui-small">Deleting it works the account's balance out again. This can't be undone.</p>
+    <button type="submit" class="ui-btn">Delete adjustment</button>
+  </form>
 </div>
 {% endblock %}

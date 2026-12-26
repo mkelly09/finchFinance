@@ -1,91 +1,37 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block body_attrs %} class="ui-body"{% endblock %}
+
 {% block content %}
-<div class="container">
-  <div class="row justify-content-center align-items-center" style="min-height: 70vh;">
-    <div class="col-md-5 col-lg-4">
+<main class="ui ui-login">
+  <section class="ui-card ui-login-card">
+    <h1 class="ui-page-title ui-tight">Finch Finance</h1>
+    <p class="ui-soft ui-small">Sign in to see your money.</p>
 
-      <div class="finch-card">
-        <div class="finch-card-header gradient-purple text-center">
-          <h3 class="mb-0">🐦 Finch Finance</h3>
-        </div>
+    {% for message in messages %}<p class="ui-login-msg" role="status">{{ message }}</p>{% endfor %}
+    {% if form.errors %}
+      <p class="ui-login-msg ui-login-bad" role="alert">Wrong username or password. After 5 failed tries, sign-in pauses for 15 minutes.</p>
+    {% endif %}
 
-        <div class="text-center mb-4">
-          <h5>Welcome Back</h5>
-          <p class="text-muted small mb-0">Sign in to access your financial dashboard</p>
-        </div>
-
-        {% if messages %}
-          {% for message in messages %}
-            <div class="finch-alert finch-alert-{{ message.tags }} mb-3">
-              {{ message }}
-            </div>
-          {% endfor %}
-        {% endif %}
-
-        {% if form.errors %}
-          <div class="alert alert-danger">Wrong username or password. After 5 failed tries, sign-in pauses for 15 minutes.</div>
-        {% endif %}
-
-        <form action="" method="post">
-          {% csrf_token %}
-
-          <div class="mb-3">
-            <label class="finch-form-label" for="username">Username</label>
-            <input
-              type="text"
-              class="form-control"
-              id="username"
-              name="username"
-              placeholder="Enter your username"
-              required
-              autofocus>
-          </div>
-
-          <div class="mb-4">
-            <label class="finch-form-label" for="password">Password</label>
-            <input
-              type="password"
-              class="form-control"
-              id="password"
-              name="password"
-              placeholder="Enter your password"
-              required>
-          </div>
-
-          <button type="submit" class="btn btn-primary finch-btn w-100 mb-3">
-            🔐 Sign In
-          </button>
-
-          <div id="passkey-error" class="alert alert-danger d-none mb-2"></div>
-
-          <button type="button" id="passkey-login-btn" class="btn btn-outline-secondary w-100 mb-3">
-            🪪 Sign in with Face ID / Passkey
-          </button>
-
-          <div class="text-center">
-            <p class="text-muted small mb-0">
-              Contact the administrator to get access.
-            </p>
-          </div>
-        </form>
-      </div>
-
-      <div class="text-center mt-4">
-        <p class="text-muted small">
-          © 2024 Finch Finance • Your Personal Finance Manager
-        </p>
-      </div>
-
-    </div>
-  </div>
-</div>
+    <form action="" method="post" class="ui-login-form">
+      {% csrf_token %}
+      <label class="ui-pop-field">Username
+        <input type="text" id="username" name="username" autocomplete="username" required autofocus></label>
+      <label class="ui-pop-field">Password
+        <input type="password" id="password" name="password" autocomplete="current-password" required></label>
+      <button type="submit" class="ui-btn ui-btn-go">Sign in</button>
+      <p id="passkey-error" class="ui-login-msg ui-login-bad" role="alert" hidden></p>
+      <button type="button" id="passkey-login-btn" class="ui-btn">Sign in with Face ID or a passkey</button>
+    </form>
+    <p class="ui-soft ui-small ui-login-foot">No account? Ask the administrator for one.</p>
+  </section>
+</main>
 
 <script>
 document.getElementById('passkey-login-btn').addEventListener('click', async () => {
   const errEl = document.getElementById('passkey-error');
-  errEl.classList.add('d-none');
+  errEl.hidden = true;
 
   try {
     // Step 1: get challenge
@@ -125,12 +71,12 @@ document.getElementById('passkey-login-btn').addEventListener('click', async () 
       window.location.href = '/';
     } else {
       errEl.textContent = result.error || 'Sign in failed.';
-      errEl.classList.remove('d-none');
+      errEl.hidden = false;
     }
   } catch (err) {
     if (err.name !== 'NotAllowedError') {
       errEl.textContent = err.message;
-      errEl.classList.remove('d-none');
+      errEl.hidden = false;
     }
   }
 });

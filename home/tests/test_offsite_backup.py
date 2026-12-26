@@ -249,4 +249,4 @@ class BackupPagesTests(TestCase):
             OffsiteBackup.objects.create(ok=True, finished_at=timezone.now(), size_bytes=50_000_000)
             page = self.client.get("/activity/")
             self.assertNotContains(page, "alert-warning mt-3")
-            self.assertContains(self.client.get("/profile/"), "Last successful backup")
+            self.assertContains(self.client.get("/profile/"), "Last good backup")
