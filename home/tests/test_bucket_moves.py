@@ -53,13 +53,21 @@ class BucketFollowsItsMoneyTests(TestCase):
 
     def test_bucket_page_keeps_its_history(self):
         self.move(tagged=True)
-        response = self.client.get(reverse("withholding_category_detail", args=[self.wedding.pk]) + "?range=2026")
-        self.assertEqual(response.context["derived_balance"], Decimal("1300.00"))
-        kinds = [(row["kind"], row["signed_amount"]) for row in reversed(response.context["derived_rows"])]
-        self.assertEqual(kinds, [
-            ("transfer_in", Decimal("1000")), ("transfer_in", Decimal("500")), ("expense", Decimal("-200")),
-            ("transfer_other", Decimal("0.00")),
+        url = reverse("withholding_category_detail", args=[self.wedding.pk])
+        response = self.client.get(url + "?month=2026-12&when=year")
+        self.assertEqual(response.context["r"].balance, Decimal("1300.00"))
+        rows = [(row.kind, row.change, row.detail) for row in reversed(response.context["tx"].rows)]
+        expense = response.context["tx"].rows[1].obj
+        self.assertEqual(rows, [
+            ("transfer", Decimal("1000"), "Into the bucket"), ("transfer", Decimal("500"), "Into the bucket"),
+            ("expense", Decimal("-200"), expense.category.name),
+            ("transfer", Decimal("0"), "Moved between bucket accounts"),
         ])
+        html = response.content.decode()
+        self.assertIn("+$1,000.00", html)
+        self.assertIn("−$200.00", html)
+        self.assertNotIn('name="bucket"', html)          # locked to the bucket: no Bucket filter
+        self.assertNotIn('value="income"', html)         # buckets hold no income
 
     def test_money_leaving_for_a_normal_account_still_counts(self):
         self.move(tagged=False)

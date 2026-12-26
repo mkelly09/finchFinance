@@ -1859,3 +1859,13 @@ a.ui-prop-onelink:hover { text-decoration: underline; }
     .ui-rcpt-f { grid-template-columns: 1fr; gap: 6px; }
     .ui-rcpt-in { padding-left: 8px; }
 }
+
+/* ----- The bucket page (FF-65): withholding_category_detail.html ----- */
+.ui-bkt-goal { display: grid; grid-template-columns: 1fr 220px; gap: 24px; align-items: center; padding: 16px 20px; }
+.ui-bkt-goal-main { display: grid; gap: 6px; }
+.ui-bkt-nogoal { margin: 0; }
+.ui-bkt-month { display: grid; gap: 2px; justify-items: end; text-align: right; }
+@media (max-width: 600px) {
+    .ui-bkt-goal { grid-template-columns: 1fr; gap: 12px; }
+    .ui-bkt-month { justify-items: start; text-align: left; }
+}

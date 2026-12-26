@@ -5,6 +5,8 @@
   makes every change apply at once; without it the Apply buttons do. Rows open the edit pop-up (FF-54).
   With tx_account (the account page, FF-55) the list is locked to that account: no Account filter or saved views,
   amounts signed by what they do to the account, and a Balance column when tx.balances.
+  With tx_bucket (the bucket page, FF-65) it is locked to that bucket the same way: no Bucket filter or saved views,
+  amounts signed by what they do to the bucket.
   Design: docs/ui/ff-50-activity-list.html, docs/ui/ff-55-account-page.html.
 {% endcomment %}
 {% with f=tx.filters %}
@@ -81,10 +83,12 @@
               <datalist id="tx-vendors">{% for name in tx_options.vendors %}<option value="{{ name }}">{% endfor %}</datalist>
               {% if tx_options.units %}<p class="ui-tx-head">Property</p>{% endif %}
               {% for o in tx_options.units %}{% include "parts/transaction_list_opt.html" with name="unit" %}{% endfor %}
+              {% if not tx_bucket %}
               {% if tx_options.buckets %}<p class="ui-tx-head">Bucket</p>{% endif %}
               <div class="ui-tx-scroll">
               {% for o in tx_options.buckets %}{% include "parts/transaction_list_opt.html" with name="bucket" %}{% endfor %}
               </div>
+              {% endif %}
             </div>
             <div>
               <p class="ui-tx-head">Receipt</p>
@@ -125,7 +129,7 @@
     <div class="ui-tx-tags">
       {% for label, href in tx_tags %}<a class="ui-tx-tag" href="{{ href }}" aria-label="Remove {{ label }}">{{ label }} ✕</a>{% endfor %}
       <a class="ui-tx-link" href="{{ tx_clear }}">Clear all</a>
-      {% if not tx_account %}
+      {% if not tx_account and not tx_bucket %}
       <details class="ui-tx-dd" data-tx-dd="save">
         <summary class="ui-tx-link">Save this view</summary>
         <div class="ui-tx-panel">

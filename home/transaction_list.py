@@ -90,9 +90,10 @@ class Filters:
     sort: str = "newest"
     show: int = PAGE
     account: object = None      # the account page's own account (FF-55): every row touches it
+    bucket: object = None       # the bucket page's own bucket (FF-65): every row moves its money
 
     @classmethod
-    def from_query(cls, query, month, account=None):
+    def from_query(cls, query, month, account=None, bucket=None):
         def one(key, choices, default):
             value = (query.get(key) or "").strip()
             return value if value in choices else default
@@ -105,13 +106,13 @@ class Filters:
         except ValueError:
             show = PAGE
         accounts = {account.pk} if account else _ids(query.getlist("acc"))
-        return cls(account=account,
+        return cls(account=account, bucket=bucket,
             month=month, q=(query.get("q") or "").strip()[:100], type=one("type", TYPES, "all"), when=when,
             start=start, end=end, cats=[c for c in query.getlist("cat") if c[:1] in "ei" and c[1:].isdigit()],
             leave_out=query.get("not") == "1", accounts=accounts,
             min=_money(query.get("min")), max=_money(query.get("max")),
             units=[u for u in query.getlist("unit") if u[:1] in "pu" and u[1:].isdigit()],
-            buckets=_ids(query.getlist("bucket")), receipt=one("receipt", RECEIPT, ""),
+            buckets={bucket.pk} if bucket else _ids(query.getlist("bucket")), receipt=one("receipt", RECEIPT, ""),
             entered=one("entered", ENTERED, ""), taxable=one("taxable", TAXABLE, ""),
             vendor=" ".join((query.get("vendor") or "").split())[:100],
             sort=one("sort", SORTS, "newest"), show=show,
@@ -165,7 +166,7 @@ class Filters:
     def narrows(self):
         """Is a filter on that leaves some of the date range's rows out?"""
         return bool(self.type != "all" or self.cats or (self.accounts and not self.account) or self.min is not None
-                    or self.max is not None or self.units or self.buckets or self.receipt or self.entered
+                    or self.max is not None or self.units or (self.buckets and not self.bucket) or self.receipt or self.entered
                     or self.taxable or self.vendor)
 
     @property
@@ -385,6 +386,15 @@ def _change(row, account):
                - (m.amount if m.from_account_id == account.pk else ZERO) for m in moves)
 
 
+def _bucket_change(row, bucket):
+    """What a row does to the bucket's balance (the same rule as home/buckets.py)."""
+    from .buckets import transfer_effect
+    if row.kind == "expense":
+        return -row.amount
+    moves = list(row.obj.splits.all()) if row.obj.is_split_parent else [row.obj]
+    return sum((transfer_effect(m) for m in moves if m.withholding_category_id == bucket.pk), ZERO)
+
+
 def _fill_balances(rows, f):
     """The balance after each row, newest row first, from the live balance (as account_ledger.fill_balances)."""
     account = f.account
@@ -423,10 +433,10 @@ def _total(qs):
     return Decimal(qs.order_by().aggregate(t=Sum("amount"))["t"] or 0).quantize(Decimal("0.01"))
 
 
-def build(query, month, everything=False, account=None):
+def build(query, month, everything=False, account=None, bucket=None):
     """The list for these ?query values. everything=True returns every row (for the CSV), not just a page.
-    With an account, the list is locked to it (the account page, FF-55)."""
-    f = Filters.from_query(query, month, account)
+    With an account, the list is locked to it (the account page, FF-55); with a bucket, to that bucket (FF-65)."""
+    f = Filters.from_query(query, month, account, bucket)
     kinds = f.kinds()
     e = expenses(f) if "expense" in kinds else Expense.objects.none()
     i = incomes(f) if "income" in kinds else Income.objects.none()
@@ -456,6 +466,19 @@ def build(query, month, everything=False, account=None):
     if account:
         for row in rows:
             row.change = _change(row, account)
+    elif bucket:
+        for row in rows:
+            row.change = _bucket_change(row, bucket)
+            if row.kind == "expense":
+                row.detail = row.obj.category.name
+            elif not row.obj.is_split_parent:
+                t = row.obj
+                if row.change > 0:
+                    row.name, row.detail = "From " + (_short(t.from_account) or "outside"), "Into the bucket"
+                elif row.change < 0:
+                    row.name, row.detail = "To " + (_short(t.to_account) or "outside"), "Out of the bucket"
+                else:
+                    row.detail = "Moved between bucket accounts"
     if f.runs:
         _fill_balances(rows, f)
 
@@ -559,7 +582,8 @@ def tags(query, f, opts):
     labels = {o["value"]: o["label"] for o in opts["categories"] + opts["sources"] + opts["units"]}
     for c in f.cats:
         out.append((("Not " if f.leave_out else "") + labels.get(c, "Category"), _with(query, [("cat", c)])))
-    for kind, values, group in (("acc", set() if f.account else f.accounts, "accounts"), ("bucket", f.buckets, "buckets")):
+    for kind, values, group in (("acc", set() if f.account else f.accounts, "accounts"),
+                                ("bucket", set() if f.bucket else f.buckets, "buckets")):
         names = {o["value"]: o["label"] for o in opts[group]}
         for pk in sorted(values):
             label = names.get(str(pk), "?") + (" bucket" if kind == "bucket" else "")
@@ -584,25 +608,29 @@ def clear_all(query):
     return _with(query, [(k, None) for k in KEYS if k not in ("q", "sort")])
 
 
-def context(request, month, account=None, query=None):
-    """Everything parts/transaction_list.html needs, as tx_* names. With an account: the account page's list."""
+def context(request, month, account=None, query=None, bucket=None):
+    """Everything parts/transaction_list.html needs, as tx_* names. With an account: the account page's list;
+    with a bucket: the bucket page's."""
     from .templatetags.finance_filters import MONTHS
     query = request.GET if query is None else query
-    tx = build(query, month, account=account)
+    tx = build(query, month, account=account, bucket=bucket)
     f = tx.filters
     opts = options(f)
     return {
         "tx": tx, "tx_options": opts, "tx_tags": tags(query, f, opts), "tx_clear": clear_all(query),
         "tx_month": f"{month:%Y-%m}", "tx_month_name": f"{MONTHS[month.month - 1]} {month.year}",
-        "tx_types": list(TYPES.items()), "tx_when": list(WHEN.items()), "tx_sorts": list(SORTS.items()),
+        "tx_types": [(k, v) for k, v in TYPES.items() if not (bucket and k == "income")],   # buckets hold no income
+        "tx_when": list(WHEN.items()), "tx_sorts": list(SORTS.items()),
         "tx_receipt": list(RECEIPT.items()), "tx_entered": list(ENTERED.items()), "tx_taxable": list(TAXABLE.items()),
-        "tx_more_count": (len(f.units) + len(f.buckets) + bool(f.receipt) + bool(f.entered) + bool(f.taxable)
+        "tx_more_count": (len(f.units) + (0 if bucket else len(f.buckets)) + bool(f.receipt) + bool(f.entered) + bool(f.taxable)
                           + bool(f.vendor)),
         "tx_more_href": _with(query, show=str(f.show + PAGE)),
         "tx_csv_href": reverse("activity_csv") + "?" + _with(query, [("month", None)], month=f"{month:%Y-%m}",
-                                                            **({"acc": str(account.pk)} if account else {}))[1:],
+                                                            **({"acc": str(account.pk)} if account else {}),
+                                                            **({"bucket": str(bucket.pk)} if bucket else {}))[1:],
         "tx_account": account,
-        "tx_views": [] if account else saved_views(request),
+        "tx_bucket": bucket,
+        "tx_views": [] if account or bucket else saved_views(request),
         "tx_save_query": query_to_save(query),
     }
 

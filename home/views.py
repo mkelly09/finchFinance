@@ -3837,162 +3837,17 @@ def _undo_funding(request, month_start):
 
 def withholding_category_detail(request, pk):
     """
-    Detail view for a single withholding bucket with date range filtering.
-    Supports inline editing of expenses and transfers.
+    The bucket page (FF-65): its balance, goal and this month's deposits (home/bucket_funding.py, as on Buckets),
+    then the shared transaction list (home/transaction_list.py) locked to the bucket.
     """
-    category = get_object_or_404(
-        WithholdingCategory.objects.select_related("account"),
-        pk=pk,
-    )
-
-    # ---------- Date Range Selection ----------
-    today = date.today()
-    selected_range = request.GET.get("range", "12")  # Default: Last 12 months
-
-    # Build range options
-    current_year = today.year
-    range_options = [
-        ("12", "Last 12 months"),
-        ("ytd", f"Year to Date ({current_year})"),
-    ]
-    # Add previous years
-    for year in range(current_year, current_year - 5, -1):
-        range_options.append((str(year), str(year)))
-
-    # Calculate date range based on selection
-    if selected_range == "ytd":
-        first_day = date(current_year, 1, 1)
-        last_day = date(current_year, 12, 31)  # Include future transactions through end of year
-    elif selected_range == "12":
-        # Last 12 months
-        first_day = date(today.year - 1, today.month, 1)
-        last_day = date(today.year, today.month, monthrange(today.year, today.month)[1])
-    else:
-        # Specific year
-        try:
-            year = int(selected_range)
-            first_day = date(year, 1, 1)
-            last_day = date(year, 12, 31)
-        except (ValueError, TypeError):
-            # Fallback to last 12 months
-            first_day = date(today.year - 1, today.month, 1)
-            last_day = date(today.year, today.month, monthrange(today.year, today.month)[1])
-
-    # ---------- Derived history from Transfers + Expenses (filtered by date range) ----------
-
-    # Transfers tagged with this bucket (within date range)
-    transfer_qs = (
-        Transfer.objects.filter(
-            withholding_category=category,
-            date__range=(first_day, last_day)
-        )
-        .select_related("from_account", "to_account")
-        .order_by("date", "id")
-    )
-
-    # Expenses funded from this bucket (within date range)
-    expense_qs = (
-        Expense.objects.filter(
-            withholding_category=category,
-            date__range=(first_day, last_day)
-        )
-        .select_related("category", "bank_account", "rental_unit", "cra_category")
-        .order_by("date", "id")
-    )
-
-    derived_events = []
-
-    # Transfers: in, out, or a move between bucket accounts (home/buckets.py)
-    for t in transfer_qs:
-        desc = t.description or "Transfer"
-        signed = bucket_money.transfer_effect(t)
-        if signed > 0:
-            kind = "transfer_in"
-        elif signed < 0:
-            kind = "transfer_out"
-        else:
-            kind = "transfer_other"
-
-        derived_events.append(
-            {
-                "kind": kind,
-                "date": t.date,
-                "signed_amount": signed,
-                "description": desc,
-                "transfer_id": t.id,
-                "expense_id": None,
-            }
-        )
-
-    # Expenses
-    for e in expense_qs:
-        if e.vendor_name:
-            desc = e.vendor_name
-        elif e.category_id:
-            desc = e.category.name
-        else:
-            desc = "Expense"
-
-        # Expense funded from bucket always reduces it
-        signed = -e.amount
-
-        derived_events.append(
-            {
-                "kind": "expense",
-                "date": e.date,
-                "signed_amount": signed,
-                "description": desc,
-                "transfer_id": None,
-                "expense_id": e.id,
-            }
-        )
-
-    # Sort by date (ascending) to build running total
-    derived_events.sort(key=lambda ev: (ev["date"],))
-
-    derived_running = Decimal("0.00")
-    derived_rows_chron = []
-    for ev in derived_events:
-        derived_running += ev["signed_amount"]
-        row_data = {
-            "date": ev["date"],
-            "kind": ev["kind"],
-            "description": ev["description"],
-            "signed_amount": ev["signed_amount"],
-            "balance_after": derived_running,
-            "transfer_id": ev.get("transfer_id"),
-            "expense_id": ev.get("expense_id"),
-        }
-        derived_rows_chron.append(row_data)
-
-    # Balance today (all-time, not just the selected range), from home/buckets.py (FF-14)
-    derived_balance = bucket_money.balance(category)
-
-    # Calculate total for the selected range
-    range_total = sum(ev["signed_amount"] for ev in derived_events)
-
-    # Context data for modals
-    all_categories = Category.objects.filter(is_archived=False).order_by("name")
-    accounts = BankAccount.objects.all().order_by("name")
-    all_rental_units = RentalUnit.objects.select_related("property").order_by("property__name", "name")
-    cra_categories = CRARentalExpenseCategory.objects.all().order_by("name")
-    withholding_categories = WithholdingCategory.objects.select_related("account").all().order_by("account__name", "name")
-    income_categories = IncomeCategory.objects.all().order_by("name")
-
+    category = get_object_or_404(WithholdingCategory.objects.select_related("account"), pk=pk)
+    month = months.selected(request, remember=False)
+    row = bucket_funding.rows([category], month)[0]
     context = {
-        "category": category,
-        "derived_rows": list(reversed(derived_rows_chron)),  # newest first for display
-        "derived_balance": derived_balance,  # Current balance (all-time)
-        "range_total": range_total,  # Total change in selected period
-        "range_options": range_options,
-        "selected_range": selected_range,
-        # For modals
-        "all_categories": all_categories,
-        "accounts": accounts,
-        "all_rental_units": all_rental_units,
-        "cra_categories": cra_categories,
-        "withholding_categories": withholding_categories,
-        "income_categories": income_categories,
+        "bucket": category,
+        "r": row,
+        "selected_month": month,
+        **transaction_list.context(request, month, bucket=category),
     }
     return render(request, "withholding_category_detail.html", context)
 

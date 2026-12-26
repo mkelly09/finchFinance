@@ -1,311 +1,54 @@
 {% extends 'base.html' %}
 {% load finance_filters %}
+{% load month_picker %}
+{% comment %}
+  The bucket page (FF-65): the balance, progress to the goal and this month's deposits (the same figures as the
+  Buckets page, home/bucket_funding.py), then the bucket's transactions in the shared list (parts/transaction_list.html)
+  locked to the bucket. Design: docs/ui/ff-44-bucket-bars.html and docs/ui/ff-50-activity-list.html.
+{% endcomment %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-
-<style>
-  /* Hover effects for table rows */
-  .finch-table tbody tr {
-    cursor: pointer;
-    transition: background-color 0.2s ease;
-  }
-
-  .finch-table tbody tr:hover {
-    background-color: #f8f9fa;
-  }
-
-  /* Table Sorting Styles */
-  .sortable-table th.sortable {
-    cursor: pointer;
-    user-select: none;
-    position: relative;
-    padding-right: 24px;
-    transition: background-color 0.2s ease;
-  }
-
-  .sortable-table th.sortable:hover {
-    background-color: #e9ecef;
-  }
-
-  .sortable-table th.sortable .sort-arrow {
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    opacity: 0.3;
-    font-size: 0.7rem;
-  }
-
-  .sortable-table th.sortable .sort-arrow::before {
-    content: "▼";
-  }
-
-  .sortable-table th.sortable.sort-asc .sort-arrow {
-    opacity: 1;
-  }
-
-  .sortable-table th.sortable.sort-asc .sort-arrow::before {
-    content: "▲";
-  }
-
-  .sortable-table th.sortable.sort-desc .sort-arrow {
-    opacity: 1;
-  }
-
-  .sortable-table th.sortable.sort-desc .sort-arrow::before {
-    content: "▼";
-  }
-</style>
-
-<div class="container mt-4">
-
-  <!-- Breadcrumb -->
-  <nav aria-label="breadcrumb" class="mb-3">
-    <ol class="breadcrumb finch-breadcrumb">
-      <li class="breadcrumb-item finch-breadcrumb-item"><a href="{% url 'withholding_overview' %}">Withholding Overview</a></li>
-      <li class="breadcrumb-item finch-breadcrumb-item active" aria-current="page">{{ category.name }}</li>
-    </ol>
-  </nav>
-
-  <h1 class="finch-page-header">🪣 {{ category.name }}</h1>
-  <p class="finch-page-subtitle">
-    {% if category.target_amount %}
-      Target: <strong class="amount-net">{{ category.target_amount|money }}</strong>
-      {% if category.next_due_date %}• Next due: {{ category.next_due_date|day }}{% endif %}
-    {% else %}
-      Withholding bucket transaction history
-    {% endif %}
-  </p>
-
-  <!-- Date Range Selector -->
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-cyan">
-      <h5 class="mb-0">📅 Select Date Range</h5>
+<div class="ui ui-acct-page container mt-3">
+  <a class="ui-tx-link ui-acct-back" href="{% url 'withholding_overview' %}">← Buckets</a>
+  <div class="ui-acct-head">
+    <div class="ui-acct-sum">
+      <h1 class="ui-acct-name">{{ bucket.name }}</h1>
+      <div class="ui-big">{{ r.balance|money }}</div>
+      <p class="ui-acct-line">
+        {% if bucket.account %}In {{ bucket.account.name }}{% else %}Not linked to an account{% endif %}{% if r.due %},
+        {% if r.past_due %}<span class="ui-bad">was due {{ r.due_text }}</span>{% else %}due {{ r.due_text }}{% endif %}{% endif %}
+      </p>
     </div>
-      <form method="get" class="row g-3">
-        <div class="col-md-9">
-          <label for="range" class="finch-form-label">Time period</label>
-          <select name="range" id="range" class="form-select">
-            {% for key, label in range_options %}
-              <option value="{{ key }}" {% if selected_range == key %}selected{% endif %}>
-                {{ label }}
-              </option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="col-md-3 d-flex align-items-end">
-          <button type="submit" class="btn btn-primary finch-btn w-100">📊 Apply</button>
-        </div>
-      </form>
-  </div>
-
-  <!-- Balance & Summary -->
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-purple">
-      <div class="d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">💰 Balance & Activity</h5>
-        <div>
-          Total for period: <strong>{{ range_total|money }}</strong>
-        </div>
-      </div>
-    </div>
-    <div class="row g-3">
-      <div class="col-md-6">
-        <div class="finch-summary-card border-start-purple">
-          <div class="finch-summary-icon">💰</div>
-          <div class="finch-summary-label">Current Balance</div>
-          <div class="finch-summary-value amount-net">
-            {{ derived_balance|money }}
-          </div>
-        </div>
-      </div>
-      <div class="col-md-6">
-        <div class="finch-summary-card border-start-cyan">
-          <div class="finch-summary-icon">📊</div>
-          <div class="finch-summary-label">Account</div>
-          <div class="finch-summary-value" style="font-size: 1.2rem; color: #495057;">
-            {% if category.account %}
-              {{ category.account.name }}
-            {% else %}
-              <span class="text-muted">Not linked</span>
-            {% endif %}
-          </div>
-        </div>
-      </div>
+    <div class="ui-acct-btns">
+      {% month_picker selected_month %}
     </div>
   </div>
 
-  <!-- Transaction History -->
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-green">
-      <h5 class="mb-0">📜 Transaction History</h5>
-    </div>
-
-      {% if derived_rows %}
-        <div class="table-responsive">
-          <table class="table finch-table sortable-table table-sm align-middle" id="transactions-table">
-            <thead>
-              <tr>
-                <th class="sortable" data-sort="date" style="width: 120px;">Date <span class="sort-arrow"></span></th>
-                <th class="sortable" data-sort="type" style="width: 140px;">Type <span class="sort-arrow"></span></th>
-                <th class="sortable" data-sort="description">Description <span class="sort-arrow"></span></th>
-                <th class="sortable text-end" data-sort="amount" style="width: 140px;">Amount <span class="sort-arrow"></span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for row in derived_rows %}
-                <tr data-transaction-type="{% if row.expense_id %}expense{% elif row.transfer_id %}transfer{% else %}other{% endif %}"
-                    data-transaction-id="{% if row.expense_id %}{{ row.expense_id }}{% elif row.transfer_id %}{{ row.transfer_id }}{% endif %}"
-                    {% if row.expense_id %}data-edit-url="{% url 'edit_popup' 'expense' row.expense_id %}" tabindex="0"
-                    {% elif row.transfer_id %}data-edit-url="{% url 'edit_popup' 'transfer' row.transfer_id %}" tabindex="0"{% endif %}>
-                  <td>{{ row.date|day }}</td>
-                  <td>
-                    {% if row.kind == "transfer_in" %}
-                      <span class="badge bg-success-subtle text-success border border-success-subtle">Transfer in</span>
-                    {% elif row.kind == "transfer_out" %}
-                      <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Transfer out</span>
-                    {% elif row.kind == "expense" %}
-                      <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Expense</span>
-                    {% else %}
-                      <span class="badge bg-light text-muted border">Other</span>
-                    {% endif %}
-                  </td>
-                  <td>{{ row.description }}</td>
-                  <td class="text-end">
-                    {% if row.signed_amount >= 0 %}
-                      <span class="amount-income">{{ row.signed_amount|money:"+" }}</span>
-                    {% else %}
-                      <span class="amount-expense">{{ row.signed_amount|money }}</span>
-                    {% endif %}
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+  <section class="ui-card ui-bkt-goal" aria-label="Goal and this month">
+    <div class="ui-bkt-goal-main">
+      {% if r.has_goal %}
+        <div class="ui-bar" role="img" aria-label="{{ r.balance|money0 }} of {{ r.goal|money0 }}, {{ r.percent }}%">
+          <span class="{% if r.past_due %}ui-bar-bad{% endif %}" style="width: {{ r.bar_before }}%"></span>{% if r.bar_added %}<span class="ui-bar-new" style="width: {{ r.bar_added }}%"></span>{% endif %}
+        </div>
+        <div class="ui-goal-labels ui-small">
+          <span>{{ r.balance|money0 }} of {{ r.goal|money0 }} goal</span>
+          {% if r.goal_reached %}<span class="ui-good">Goal reached{% if r.extra >= 1 %}, {{ r.extra|money0 }} extra{% endif %}</span>
+          {% elif r.past_due %}<span class="ui-bad">{{ r.to_go|money0 }} to go</span>
+          {% else %}<span class="ui-soft">{{ r.percent }}%, {{ r.to_go|money0 }} to go</span>{% endif %}
         </div>
       {% else %}
-        <div class="finch-empty-state">
-          <div class="finch-empty-icon">📭</div>
-          <h3>No Transactions in Period</h3>
-          <p>No transfers or expenses have been recorded for this bucket in the selected time period.</p>
-        </div>
+        <p class="ui-soft ui-small ui-bkt-nogoal">No total goal. You can set one on the Buckets page.</p>
       {% endif %}
-  </div>
+    </div>
+    <div class="ui-bkt-month">
+      <span class="ui-soft ui-small">Put in this month</span>
+      {% include "parts/bucket_month.html" %}
+      {% if r.paid_out > 0 %}<span class="ui-soft ui-small">{{ r.paid_out|money0 }} taken out</span>{% endif %}
+    </div>
+  </section>
 
-  <div class="mt-4">
-    <a href="{% url 'withholding_overview' %}" class="btn btn-outline-secondary finch-btn">
-      ← Back to withholding overview
-    </a>
-  </div>
-
+  {% include "parts/transaction_list.html" %}
 </div>
-
-<script>
-  // ============================================
-  // TABLE SORTING FUNCTIONALITY
-  // ============================================
-
-  /**
-   * Initialize sorting for a table
-   */
-  function initTableSorting(tableId, columnConfig) {
-    const table = document.getElementById(tableId);
-    if (!table) return;
-
-    const tbody = table.querySelector('tbody');
-    const headers = table.querySelectorAll('th.sortable');
-
-    headers.forEach(header => {
-      header.addEventListener('click', () => {
-        const sortKey = header.getAttribute('data-sort');
-        const currentSort = header.classList.contains('sort-asc') ? 'asc' :
-                           header.classList.contains('sort-desc') ? 'desc' : 'none';
-
-        // Determine new sort direction
-        let newSort;
-        if (currentSort === 'none' || currentSort === 'desc') {
-          newSort = 'asc';
-        } else {
-          newSort = 'desc';
-        }
-
-        // Remove sort classes from all headers
-        headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
-
-        // Add sort class to clicked header
-        header.classList.add(`sort-${newSort}`);
-
-        // Sort the rows
-        sortTable(tbody, sortKey, newSort, columnConfig[sortKey]);
-      });
-    });
-  }
-
-  /**
-   * Sort table rows
-   */
-  function sortTable(tbody, sortKey, direction, extractor) {
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-
-    rows.sort((a, b) => {
-      const aVal = extractor(a);
-      const bVal = extractor(b);
-
-      // Handle null/undefined values
-      if (aVal === null || aVal === undefined) return 1;
-      if (bVal === null || bVal === undefined) return -1;
-
-      // Compare values
-      let comparison = 0;
-      if (typeof aVal === 'number' && typeof bVal === 'number') {
-        comparison = aVal - bVal;
-      } else {
-        comparison = String(aVal).localeCompare(String(bVal), undefined, { numeric: true, sensitivity: 'base' });
-      }
-
-      return direction === 'asc' ? comparison : -comparison;
-    });
-
-    // Re-append rows in sorted order
-    rows.forEach(row => tbody.appendChild(row));
-  }
-
-  /**
-   * Extract text content from a cell, handling nested elements
-   */
-  function getCellText(row, cellIndex) {
-    const cell = row.cells[cellIndex];
-    if (!cell) return '';
-    return cell.textContent.trim();
-  }
-
-  /**
-   * Parse currency string to number
-   */
-  function parseCurrency(text) {
-    // FF-52: amounts read −$1,742.36 (real minus sign), or +$2,500.00
-    const cleaned = text.replace(/\u2212/g, '-').replace(/[^0-9.-]/g, '');
-    return parseFloat(cleaned) || 0;
-  }
-
-  /**
-   * Parse date string to comparable value
-   */
-  function parseDate(dateStr) {
-    // FF-52: dates read 'Dec 16' this year and 'Nov 30, 2025' in other years
-    const text = /\d{4}/.test(dateStr) ? dateStr : dateStr + ', ' + new Date().getFullYear();
-    return new Date(text).getTime() || 0;
-  }
-
-  // Initialize sorting for transactions table
-  document.addEventListener('DOMContentLoaded', function() {
-    initTableSorting('transactions-table', {
-      date: (row) => parseDate(getCellText(row, 0)),
-      type: (row) => getCellText(row, 1),
-      description: (row) => getCellText(row, 2),
-      amount: (row) => parseCurrency(getCellText(row, 3))
-    });
-  });
-</script>
-
 {% endblock %}

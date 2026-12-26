@@ -136,7 +136,7 @@ class SharedBucketFunctionTests(TestCase):
 
     def test_bucket_page(self):
         response = self.client.get(reverse("withholding_category_detail", args=[self.insurance.pk]))
-        self.assertEqual(response.context["derived_balance"], Decimal("370.00"))
+        self.assertEqual(response.context["r"].balance, Decimal("370.00"))
 
 
 @override_settings(STORAGES=PLAIN_STORAGES)
