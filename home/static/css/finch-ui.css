@@ -1869,3 +1869,8 @@ a.ui-prop-onelink:hover { text-decoration: underline; }
     .ui-bkt-goal { grid-template-columns: 1fr; gap: 12px; }
     .ui-bkt-month { justify-items: start; text-align: left; }
 }
+
+/* ----- An income source's page (FF-65): income_category_income_list.html, the category page's parts ----- */
+.ui-catp-pay .ui-catp-row:first-child { border-top: 0; }
+.ui-catp-total { cursor: default; font-weight: 600; border-top: 2px solid var(--ui-line); }
+.ui-catp-total:hover { background: none; }

@@ -49,7 +49,7 @@
   function short(v) {
     var a = Math.abs(v), s = v < 0 ? "\u2212$" : "$";
     if (a >= 1e6) return s + +(a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + "M";
-    if (a >= 1e3) return s + Math.round(a / 1e3) + "K";
+    if (a >= 1e3) return s + +(a / 1e3).toFixed(a >= 1e4 || a % 1e3 === 0 ? 0 : 1) + "K";   // $1.5K, never $2K twice
     return s + Math.round(a);
   }
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -1,5 +1,6 @@
 // The category page (FF-59, category_expense_list.html): the monthly graph, vendors that open, "Same as another
-// vendor?" and the limit box.
+// vendor?" and the limit box. An income source's page (FF-65, income_category_income_list.html) uses the graph and
+// the box, for its monthly target.
 (function () {
   var data = JSON.parse(document.getElementById('category-months-data').textContent);
   var money = FinchCharts.money;
@@ -12,9 +13,9 @@
   }
   if (data.labels.length) {
     var lines = [{ value: data.average, name: 'Average', color: FinchCharts.color.moneyOut, dash: true }];
-    if (data.limit) lines.push({ value: data.limit, name: 'Limit', color: getComputedStyle(document.documentElement).getPropertyValue('--ui-warn').trim() || '#8a5a00' });
+    if (data.limit) lines.push({ value: data.limit, name: data.limit_name || 'Limit', color: getComputedStyle(document.documentElement).getPropertyValue('--ui-warn').trim() || '#8a5a00' });
     FinchCharts.bars('categoryMonthsChart', {
-      name: 'Spent', label: 'Spending each month. Arrow keys read a month, Enter shows only that month.',
+      name: data.name || 'Spent', label: (data.what || 'Spending each month') + '. Arrow keys read a month, Enter shows only that month.',
       labels: data.labels, data: data.totals, color: FinchCharts.color.moneyIn, picked: data.picked, lines: lines,
       onPick: go,
       footer: function (i) {

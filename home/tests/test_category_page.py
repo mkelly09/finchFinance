@@ -115,3 +115,39 @@ class CategoryPageTests(TestCase):
         self.assertIn('id="categoryMonthsChart"', html)
         self.assertIn("data-edit-url=", html)                     # each expense opens the edit pop-up
         self.assertIn("Same as another vendor?", html)
+
+
+@override_settings(STORAGES=PLAIN_STORAGES)
+class IncomePageTests(TestCase):
+    """An income source's page (FF-65): the same graph and figures, then each payment."""
+
+    def setUp(self):
+        from home.tests.factories import make_income, make_income_category, make_property, make_unit
+        log_in(self.client)
+        self.source = make_income_category("Test rent", monthly_target=D("1600"))
+        unit = make_unit(make_property("Testhouse"), "LOFT")
+        make_income(1600, date(2026, 5, 1), income_category=self.source, rental_unit=unit)
+        make_income(1600, date(2026, 6, 1), income_category=self.source, notes="June rent\nlate by a day")
+        make_income(800, date(2026, 7, 1), income_category=self.source)
+        make_income(999, date(2025, 3, 1), income_category=self.source)
+
+    def test_figures(self):
+        page = category_page.build_income(self.source, TODAY)
+        self.assertEqual(page["total"], D("4000"))
+        self.assertEqual(page["average"], D("533.33"))                 # Jan to Jun, July is not over
+        self.assertEqual(page["target"], D("1600"))
+        self.assertEqual([r for r, _ in page["ranges"]], ["ytd", "12", "2025"])
+        self.assertEqual([p["name"] for p in page["payments"]], ["Test rent", "June rent", "Rent, LOFT"])
+        self.assertEqual(page["chart"]["name"], "Received")
+        self.assertEqual(page["chart"]["limit"], 1600.0)
+
+    def test_picked_month(self):
+        page = category_page.build_income(self.source, TODAY, "ytd", "2026-06")
+        self.assertEqual([p["income"].amount for p in page["payments"]], [D("1600")])
+        self.assertEqual(page["listed_total"], D("1600"))
+
+    def test_page(self):
+        html = self.client.get(reverse("income_category_income_list", args=[self.source.pk])).content.decode()
+        self.assertIn("Target $1,600 a month.", html)
+        self.assertIn(reverse("category_amount", args=["income", self.source.pk]), html)
+        self.assertIn("3 payments", html)

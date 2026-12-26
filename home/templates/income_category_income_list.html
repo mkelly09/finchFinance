@@ -1,308 +1,75 @@
-{% extends "base.html" %}
-{% load finance_filters %}
-{% load humanize %}
+{% extends 'base.html' %}
+{% load finance_filters static %}
+{% comment %}
+  An income source's page (FF-65): FF-59's category page with each payment listed instead of vendors (income has no
+  payer). Design: docs/ui/ff-59-category-page.html. Figures: home/category_page.py (build_income).
+{% endcomment %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
+{% with p=page %}
+<main class="ui ui-catp">
+  <div class="ui-catp-top">
+    <div>
+      <h1 class="ui-page-title ui-catp-title">{{ source.name }}</h1>
+      <div class="ui-catp-big ui-num">{{ p.total|money0 }}</div>
+      <p class="ui-catp-sub">{{ p.words }}{% if p.average is not None %}, about {{ p.average|money0 }} in a full month{% endif %}.
+        {% if p.target %}Target {{ p.target|money0 }} a month.{% else %}No monthly target.{% endif %}</p>
+    </div>
+    <div class="ui-catp-act">
+      <nav class="ui-toggle" aria-label="Period">
+        {% for key, label in p.ranges %}<a href="?range={{ key }}"{% if key == p.range %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+      </nav>
+      <details class="ui-catp-limit" data-limit>
+        <summary>{% if p.target %}Change the target{% else %}Set a target{% endif %}</summary>
+        <form class="ui-catp-limit-form" data-url="{% url 'category_amount' 'income' source.pk %}">
+          {% csrf_token %}
+          <label class="ui-pop-field">Monthly target
+            <input type="text" inputmode="decimal" name="value" autocomplete="off" placeholder="No target"
+                   value="{% if p.target %}{{ p.target|stringformat:'s' }}{% endif %}">
+          </label>
+          <button class="ui-btn ui-btn-go">Save</button>
+          <p class="ui-catp-limit-msg" data-limit-msg role="status"></p>
+        </form>
+      </details>
+    </div>
+  </div>
 
-<style>
-  /* Hover effects for table rows */
-  .finch-table tbody tr {
-    cursor: pointer;
-    transition: background-color 0.2s ease;
-  }
+  <section class="ui-card ui-catp-card">
+    <div class="ui-nw-head">
+      <h2 class="ui-section-title">Each month</h2>
+      <small class="ui-catp-hint">{% if p.picked %}Showing {{ p.picked|month }} below. Click it again for the whole period.{% else %}Click a month to see only that month{% endif %}</small>
+    </div>
+    <div class="ui-chart ui-catp-chart"><canvas id="categoryMonthsChart"></canvas></div>
+    <noscript>
+      <p>{% for m in p.months %}<a href="?range={{ p.range }}&amp;month={{ m.key }}">{{ m.month|month }}: {{ m.total|money0 }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+    </noscript>
+  </section>
 
-  .finch-table tbody tr:hover {
-    background-color: #f8f9fa;
-  }
-
-  /* Table Sorting Styles */
-  .sortable-table th.sortable {
-    cursor: pointer;
-    user-select: none;
-    position: relative;
-    padding-right: 24px;
-    transition: background-color 0.2s ease;
-  }
-
-  .sortable-table th.sortable:hover {
-    background-color: #e9ecef;
-  }
-
-  .sortable-table th.sortable .sort-arrow {
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    opacity: 0.3;
-    font-size: 0.7rem;
-  }
-
-  .sortable-table th.sortable .sort-arrow::before {
-    content: "▼";
-  }
-
-  .sortable-table th.sortable.sort-asc .sort-arrow {
-    opacity: 1;
-  }
-
-  .sortable-table th.sortable.sort-asc .sort-arrow::before {
-    content: "▲";
-  }
-
-  .sortable-table th.sortable.sort-desc .sort-arrow {
-    opacity: 1;
-  }
-
-  .sortable-table th.sortable.sort-desc .sort-arrow::before {
-    content: "▼";
-  }
-</style>
-
-<div class="container mt-4">
-  <!-- Breadcrumb -->
-  <nav aria-label="breadcrumb" class="mb-3">
-    <ol class="breadcrumb finch-breadcrumb">
-      <li class="breadcrumb-item finch-breadcrumb-item"><a href="{% url 'category_progress' %}">Category Progress</a></li>
-      <li class="breadcrumb-item finch-breadcrumb-item active" aria-current="page">{{ income_category.name }}</li>
-    </ol>
-  </nav>
-
-  <h1 class="finch-page-header">💵 {{ income_category.name }} — Income History</h1>
-  <p class="finch-page-subtitle">
-    {% if has_target %}
-      Monthly target: <strong class="amount-income">{{ monthly_target|money }}</strong>
+  <section class="ui-card ui-catp-card">
+    <div class="ui-nw-head">
+      <h2 class="ui-section-title">Each payment{% if p.picked %} in {{ p.picked|month }}{% endif %}</h2>
+      {% if p.picked %}<a class="ui-catp-link" href="?range={{ p.range }}">Show the whole period</a>{% endif %}
+    </div>
+    {% if not p.payments %}
+      <p class="ui-soft">Nothing received from {{ source.name }} {% if p.picked %}in {{ p.picked|month }}{% else %}{{ p.words }}{% endif %}.</p>
     {% else %}
-      No monthly target set for this category.
+      <div class="ui-catp-list ui-catp-pay">
+        {% for it in p.payments %}{% with i=it.income %}
+          <div class="ui-catp-row" data-edit-url="{{ it.edit_url }}" tabindex="0" role="button" aria-label="Edit {{ it.name }}, {{ i.date|day }}, {{ i.amount|money }}">
+            <span class="ui-catp-d">{{ i.date|day }}</span>
+            <span class="ui-catp-t">{{ it.name }} <small>{{ i.bank_account.name|default:"" }}</small></span>
+            <b class="ui-num">{{ i.amount|money }}</b>
+          </div>
+        {% endwith %}{% endfor %}
+        <div class="ui-catp-row ui-catp-total"><span class="ui-catp-t">{{ p.payments|length }} payment{{ p.payments|length|pluralize }}</span><b class="ui-num">{{ p.listed_total|money }}</b></div>
+      </div>
     {% endif %}
-  </p>
-
-  <!-- Date Range Selector -->
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-green">
-      <h5 class="mb-0">📅 Select Date Range</h5>
-    </div>
-      <form method="get" class="row g-3">
-        <div class="col-md-9">
-          <label for="range" class="finch-form-label">Time period</label>
-          <select name="range" id="range" class="form-select">
-            {% for key, label in range_options %}
-              <option value="{{ key }}" {% if selected_range == key %}selected{% endif %}>
-                {{ label }}
-              </option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="col-md-3 d-flex align-items-end">
-          <button type="submit" class="btn btn-primary finch-btn w-100">📊 Apply</button>
-        </div>
-      </form>
-  </div>
-
-  <!-- Chart + total -->
-  {{ trend_labels|json_script:"trend-labels" }}
-  {{ trend_values|json_script:"trend-values" }}
-
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-green">
-      <div class="d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">📈 Income over time</h5>
-        <div>
-          Total for range: <strong>{{ range_total|money }}</strong>
-        </div>
-      </div>
-    </div>
-      <div class="ui-chart"><canvas id="incomeTrendChart"></canvas></div>
-  </div>
-
-  <!-- Buttons directly under chart -->
-  <div class="mb-4">
-    <a class="btn btn-outline-secondary finch-btn" href="{% url 'category_progress' %}">← Back to Category Progress</a>
-    <a class="btn btn-outline-secondary finch-btn ms-2" href="{% url 'dashboard' %}">← Back to Dashboard</a>
-  </div>
-
-  {% include "parts/charts.html" %}
-  <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      const read = (id) => JSON.parse(document.getElementById(id).textContent);
-      FinchCharts.line("incomeTrendChart", { label: "Received by month", labels: read("trend-labels"), zero: true,
-        series: [{ name: "Monthly total", color: FinchCharts.color.total, data: read("trend-values") }] });
-    });
-  </script>
-
-  <!-- Monthly cards -->
-  {% for row in month_rows %}
-    <div class="finch-card mb-3">
-      <div class="finch-card-header gradient-green">
-        <div class="d-flex justify-content-between align-items-center">
-          <h5 class="mb-0">📅 {{ row.month|month }}</h5>
-          <div>
-            Total: <strong>{{ row.total|money }}</strong>
-          </div>
-        </div>
-      </div>
-
-        <div class="mb-3">
-          <div class="text-muted small">
-            {% if has_target %}
-              <strong>{{ row.percent }}%</strong> of target:
-              <span class="amount-income">{{ row.total|money }}</span> / {{ monthly_target|money }}
-            {% else %}
-              Total: <span class="amount-income">{{ row.total|money }}</span>
-            {% endif %}
-          </div>
-        </div>
-
-        {% if row.incomes %}
-          <div class="table-responsive mt-3">
-            <table class="table finch-table sortable-table table-sm align-middle mb-0" id="income-table-{{ forloop.counter }}">
-              <thead>
-                <tr>
-                  <th class="sortable" data-sort="date" style="width: 120px;">Date <span class="sort-arrow"></span></th>
-                  <th class="sortable" data-sort="amount" style="width: 140px;">Amount <span class="sort-arrow"></span></th>
-                  <th class="sortable" data-sort="taxable" style="width: 110px;">Taxable <span class="sort-arrow"></span></th>
-                  <th class="sortable" data-sort="account" style="width: 160px;">Account <span class="sort-arrow"></span></th>
-                  <th class="sortable" data-sort="notes">Notes <span class="sort-arrow"></span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for inc in row.incomes %}
-                  <tr data-edit-url="{% url 'edit_popup' 'income' inc.id %}" tabindex="0">
-                    <td>{{ inc.date|day }}</td>
-                    <td><span class="amount-income">{{ inc.amount|money:"+" }}</span></td>
-                    <td>{{ inc.taxable|yesno:"Yes,No" }}</td>
-                    <td>
-                      {% if inc.bank_account %}
-                        {{ inc.bank_account.name }}
-                      {% else %}
-                        <span class="text-muted">—</span>
-                      {% endif %}
-                    </td>
-                    <td>{{ inc.notes }}</td>
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        {% else %}
-          <div class="finch-empty-state py-4">
-            <div class="finch-empty-icon">📭</div>
-            <p class="mb-0">No income transactions found for this month.</p>
-          </div>
-        {% endif %}
-    </div>
-  {% endfor %}
-</div>
-
-<script>
-  // ============================================
-  // TABLE SORTING FUNCTIONALITY
-  // ============================================
-
-  /**
-   * Initialize sorting for a table
-   */
-  function initTableSorting(tableId, columnConfig) {
-    const table = document.getElementById(tableId);
-    if (!table) return;
-
-    const tbody = table.querySelector('tbody');
-    const headers = table.querySelectorAll('th.sortable');
-
-    headers.forEach(header => {
-      header.addEventListener('click', () => {
-        const sortKey = header.getAttribute('data-sort');
-        const currentSort = header.classList.contains('sort-asc') ? 'asc' :
-                           header.classList.contains('sort-desc') ? 'desc' : 'none';
-
-        // Determine new sort direction
-        let newSort;
-        if (currentSort === 'none' || currentSort === 'desc') {
-          newSort = 'asc';
-        } else {
-          newSort = 'desc';
-        }
-
-        // Remove sort classes from all headers
-        headers.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
-
-        // Add sort class to clicked header
-        header.classList.add(`sort-${newSort}`);
-
-        // Sort the rows
-        sortTable(tbody, sortKey, newSort, columnConfig[sortKey]);
-      });
-    });
-  }
-
-  /**
-   * Sort table rows
-   */
-  function sortTable(tbody, sortKey, direction, extractor) {
-    const rows = Array.from(tbody.querySelectorAll('tr'));
-
-    rows.sort((a, b) => {
-      const aVal = extractor(a);
-      const bVal = extractor(b);
-
-      // Handle null/undefined values
-      if (aVal === null || aVal === undefined) return 1;
-      if (bVal === null || bVal === undefined) return -1;
-
-      // Compare values
-      let comparison = 0;
-      if (typeof aVal === 'number' && typeof bVal === 'number') {
-        comparison = aVal - bVal;
-      } else {
-        comparison = String(aVal).localeCompare(String(bVal), undefined, { numeric: true, sensitivity: 'base' });
-      }
-
-      return direction === 'asc' ? comparison : -comparison;
-    });
-
-    // Re-append rows in sorted order
-    rows.forEach(row => tbody.appendChild(row));
-  }
-
-  /**
-   * Extract text content from a cell, handling nested elements
-   */
-  function getCellText(row, cellIndex) {
-    const cell = row.cells[cellIndex];
-    if (!cell) return '';
-    return cell.textContent.trim();
-  }
-
-  /**
-   * Parse currency string to number
-   */
-  function parseCurrency(text) {
-    // FF-52: amounts read −$1,742.36 (real minus sign), or +$2,500.00
-    const cleaned = text.replace(/\u2212/g, '-').replace(/[^0-9.-]/g, '');
-    return parseFloat(cleaned) || 0;
-  }
-
-  /**
-   * Parse date string to comparable value
-   */
-  function parseDate(dateStr) {
-    // FF-52: dates read 'Dec 16' this year and 'Nov 30, 2025' in other years
-    const text = /\d{4}/.test(dateStr) ? dateStr : dateStr + ', ' + new Date().getFullYear();
-    return new Date(text).getTime() || 0;
-  }
-
-  // Initialize sorting for all income tables on the page
-  document.addEventListener('DOMContentLoaded', function() {
-    const incomeTables = document.querySelectorAll('table[id^="income-table-"]');
-    incomeTables.forEach(table => {
-      initTableSorting(table.id, {
-        date: (row) => parseDate(getCellText(row, 0)),
-        amount: (row) => parseCurrency(getCellText(row, 1)),
-        taxable: (row) => getCellText(row, 2),
-        account: (row) => getCellText(row, 3),
-        notes: (row) => getCellText(row, 4)
-      });
-    });
-  });
-</script>
-
+  </section>
+</main>
+{{ p.chart|json_script:"category-months-data" }}
+{% endwith %}
+{% include "parts/charts.html" %}
+<script src="{% static 'js/category-page.js' %}"></script>
 {% endblock %}
