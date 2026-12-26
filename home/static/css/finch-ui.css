@@ -1969,3 +1969,19 @@ th[aria-sort="descending"] .ui-sort::after { content: " \2193"; opacity: 1; }
     .ui-imp-recent th:nth-child(n+4):nth-child(-n+5), .ui-imp-recent td:nth-child(n+4):nth-child(-n+5),
     .ui-imp-recent th:nth-child(8), .ui-imp-recent td:nth-child(8) { display: none; }
 }
+
+/* ----- A property's tax summary (FF-65): rental_tax_summary.html ----- */
+.ui-tax-missing { margin-bottom: 12px; padding: 10px 0; border-bottom: 1px solid var(--ui-line); }
+.ui-tax-missing summary, .ui-tax-rules summary { cursor: pointer; list-style: none; min-height: 32px; }
+.ui-tax-missing summary::-webkit-details-marker, .ui-tax-rules summary::-webkit-details-marker { display: none; }
+.ui-tax-missing .ui-row[data-edit-url] { cursor: pointer; }
+.ui-tax-missing .ui-row[data-edit-url]:hover { background: var(--ui-hover); }
+.ui-tax-sub-btn { margin-left: 8px; border: 0; background: none; padding: 0; color: var(--ui-go); font: 13px var(--ui-font);
+    text-decoration: underline; cursor: pointer; min-height: 32px; }
+.ui-tax-sub td { background: var(--ui-page); font-size: 14px; }
+.ui-tax-sub td:first-child { padding-left: 24px; }
+.ui-tax-rules { margin-top: 14px; }
+.ui-tax-rules[open] .ui-btn { margin-top: 10px; }
+.ui-tax-norules { margin: 12px 0 0; }
+.ui-table td .ui-tx-link { display: inline; min-height: 0; padding: 0; }
+.ui-tax-table td { vertical-align: middle; }

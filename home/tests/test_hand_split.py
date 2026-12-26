@@ -113,7 +113,7 @@ class FourPagesTests(TestCase):
         page = self.client.get(reverse("rental_tax_summary", args=[arnprior.pk]) + f"?year={YEAR}")
         self.assertTrue(page.context["shows_split"])
         self.assertFalse(page.context["has_allocation_rules"])
-        self.assertContains(page, "Jenna's business portion")
+        self.assertContains(page, '<th class="ui-num">Jenna\'s business</th>')
 
 
 @override_settings(STORAGES=PLAIN_STORAGES)

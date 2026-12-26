@@ -2,339 +2,141 @@
 {% load month_picker %}
 {% load finance_filters %}
 {% load static %}
-{% load humanize %}
+{% comment %}
+  A property's tax summary for the T776 (FF-65 look): missing receipts (FF-60), income (Part 3) and expenses by CRA
+  category (Part 4), split between Jenna's business, personal and rental by the allocation rules.
+{% endcomment %}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
+<div class="ui ui-acct-page container mt-3">
+  <a class="ui-tx-link ui-acct-back" href="{% url 'rental_property_detail' property.id %}?year={{ year }}">← {{ property.name }}</a>
+  <div class="ui-acct-head">
+    <div>
+      <h1 class="ui-page-title ui-tight">{{ property.name }} tax summary</h1>
+      <p class="ui-soft">For the T776, with no short-term rentals.</p>
+    </div>
+    <div class="ui-acct-btns">{% year_picker year year_options %}</div>
+  </div>
 
-<style>
-        .cra-label {
-            font-size: 0.95rem;
-            font-weight: 600;
-        }
-        .cra-box {
-            border: 1px solid #dee2e6;
-            border-radius: 0.5rem;
-            padding: 1rem;
-            background: #fff;
-        }
-        .cra-subtle {
-            color: #6c757d;
-            font-size: 0.85rem;
-        }
-        .cra-section-title {
-            font-size: 1.1rem;
-            font-weight: 700;
-            margin-bottom: 0.75rem;
-        }
-        .cra-total-row td {
-            font-weight: 700;
-            background: #f8f9fa;
-        }
-        /* Bootstrap's .collapse sets display:block, which breaks table rows */
-        tr.alloc-subrow.collapse.show {
-            display: table-row;
-        }
-        .alloc-subrow td {
-            background: #fbfbfc;
-            font-size: 0.9rem;
-        }
-        .alloc-subtoggle {
-            font-size: 0.8rem;
-            text-decoration: none;
-        }
-    </style>
+  {% include "parts/receipts_missing.html" %}
 
-<div class="container my-4">
-    <h1 class="finch-page-header">📄 Tax Summary — {{ property.name }}</h1>
-    <p class="finch-page-subtitle">CRA-style view for T776 (no short-term rentals)</p>
+  <section class="ui-card">
+    <h2 class="ui-section-title">Income (Part 3)</h2>
+    <div class="ui-row">
+      <div class="ui-row-main">Number of units<span class="ui-row-detail">Not counting the shared part</span></div>
+      <div class="ui-row-amount">{{ unit_count }}</div>
+    </div>
+    <div class="ui-row">
+      <div class="ui-row-main">Gross rents in {{ year }}<span class="ui-row-detail">No short-term rentals</span></div>
+      <div class="ui-row-amount">{{ income_total|money }}</div>
+    </div>
+  </section>
 
-    <div class="mb-4">
-        {% year_picker year year_options %}
+  <section class="ui-card">
+    <h2 class="ui-section-title">Expenses (Part 4)</h2>
+
+    {% if missing_cra_count %}
+      <details class="ui-tax-missing">
+        <summary><span class="ui-warn">{{ missing_cra_count }} expense{{ missing_cra_count|pluralize }} without a CRA category</span>,
+          so not in the totals below. <span class="ui-tx-link">Show</span></summary>
+        <p class="ui-soft ui-small">They have a rental unit on {{ property.name }} but no CRA category. Mortgage principal is a common one.</p>
+        {% for e in missing_cra_expenses %}
+          <div class="ui-row" data-edit-url="{% url 'edit_popup' 'expense' e.id %}" tabindex="0">
+            <div class="ui-row-main">{{ e.vendor_name }}
+              <span class="ui-row-detail">{{ e.date|day }} · {{ e.category.name }}{% if e.rental_unit %} · {{ e.rental_unit.name }}{% endif %}{% if e.notes %} · {{ e.notes|truncatechars:60 }}{% endif %}</span></div>
+            <div class="ui-row-amount">{{ e.amount|money }}</div>
+          </div>
+        {% endfor %}
+      </details>
+    {% endif %}
+
+    <div class="ui-table-wrap">
+      <table class="ui-table ui-tax-table">
+        <thead>
+          <tr>
+            <th>CRA category</th>
+            <th class="ui-num">Total</th>
+            {% if shows_split %}<th class="ui-num">Jenna's business</th>{% endif %}
+            <th class="ui-num">Personal</th>
+            <th class="ui-num">Rental{% if shows_split %} (deductible){% endif %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>
+              <td><a class="ui-tx-link" href="{% url 'rental_tax_category_detail' property.id r.cat.id %}?year={{ year }}">{{ r.cat.name }}</a>
+                {% if r.subrows %}<button type="button" class="ui-tax-sub-btn" aria-expanded="false" data-sub="{{ r.cat.id }}">By rule</button>{% endif %}</td>
+              <td class="ui-num">{{ r.total_raw|money }}</td>
+              {% if shows_split %}<td class="ui-num">{{ r.total_jenna|money }}</td>{% endif %}
+              <td class="ui-num">{{ r.total_personal|money }}</td>
+              <td class="ui-num"><b>{{ r.total_rental|money }}</b></td>
+            </tr>
+            {% for sub in r.subrows %}
+              <tr class="ui-tax-sub" data-sub-of="{{ r.cat.id }}" hidden>
+                <td>{{ sub.label }} <span class="ui-soft">({{ sub.rule.jenna_pct|floatformat:0 }}/{{ sub.rule.personal_pct|floatformat:0 }}/{{ sub.rule.rental_pct|floatformat:0 }})</span></td>
+                <td class="ui-num">{{ sub.raw|money }}</td>
+                {% if shows_split %}<td class="ui-num">{{ sub.jenna|money }}</td>{% endif %}
+                <td class="ui-num">{{ sub.personal|money }}</td>
+                <td class="ui-num">{{ sub.rental|money }}</td>
+              </tr>
+            {% endfor %}
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th>Total expenses</th>
+            <th class="ui-num">{{ total_expenses_raw|money }}</th>
+            {% if shows_split %}<th class="ui-num">{{ total_expenses_jenna|money }}</th>{% endif %}
+            <th class="ui-num">{{ total_expenses_personal|money }}</th>
+            <th class="ui-num">{{ total_expenses_rental|money }}</th>
+          </tr>
+        </tfoot>
+      </table>
     </div>
 
-
-    <div class="d-flex gap-2 mb-4">
-        <a class="btn btn-outline-secondary finch-btn" href="{% url 'rental_properties' %}">← Back to properties</a>
-        <a class="btn btn-outline-secondary finch-btn" href="{% url 'rental_property_detail' property.id %}">🏠 Property detail</a>
-    </div>
-
-    {% include "parts/receipts_missing.html" %}
-
-    <!-- Part 3 — Income -->
-    <div class="finch-card mb-4">
-        <div class="finch-card-header gradient-green">
-            <h5 class="mb-0">💰 Part 3 — Income</h5>
-        </div>
-        <div class="row g-3">
-            <div class="col-md-8">
-                <div class="cra-label">Rental property</div>
-                <div class="cra-subtle">
-                    (For now: shown at the property level; unit count excludes Shared/Common.)
-                </div>
-                <div class="mt-2">
-                    <div><strong>{{ property.name }}</strong></div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="cra-label">Number of units</div>
-                <div class="mt-2 fs-5"><strong>{{ unit_count }}</strong></div>
-            </div>
-
-            <div class="col-md-8">
-                <div class="cra-label">Total of all your gross rents in the year</div>
-                <div class="cra-subtle">No short-term rentals included.</div>
-            </div>
-            <div class="col-md-4 text-md-end">
-                <div class="fs-5 amount-income"><strong>{{ income_total|money }}</strong></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Part 4 — Expenses -->
-    <div class="finch-card">
-        <div class="finch-card-header gradient-red">
-            <h5 class="mb-0">💸 Part 4 — Expenses</h5>
-        </div>
-
-        {% if missing_cra_count %}
-    <div class="alert alert-warning py-2 mb-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-            <strong>{{ missing_cra_count }}</strong> expense(s) are missing a CRA category for this property/year.
-            <span class="d-block small">(These won’t be included in the CRA category totals below.)</span>
-        </div>
-
-        <button class="btn btn-sm btn-outline-dark d-flex align-items-center gap-1"
-        type="button"
-        data-bs-toggle="collapse"
-        data-bs-target="#missingCraExpenses"
-        aria-expanded="false"
-        aria-controls="missingCraExpenses"
-        id="missingCraToggleBtn">
-    <span class="arrow" style="transition: transform 0.2s;">▸</span>
-    <span class="label">Show expenses</span>
-</button>
-
-    </div>
-
-    <div class="collapse" id="missingCraExpenses">
-        <div class="card card-body mb-3">
-            <div class="small text-muted mb-2">
-                These are expenses with a rental unit on this property, but no CRA category selected.
-                (Mortgage principal is a common example.)
-            </div>
-
-            <div class="table-responsive">
-                <table class="table finch-table table-sm table-bordered align-middle mb-0">
-                    <thead>
-                    <tr>
-                        <th style="width: 120px;">Date</th>
-                        <th>Vendor</th>
-                        <th style="width: 220px;">Category</th>
-                        <th style="width: 220px;">Rental Unit</th>
-                        <th style="width: 140px;">Amount</th>
-                        <th>Notes</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for e in missing_cra_expenses %}
-                        <tr>
-                            <td>{{ e.date|day }}</td>
-                            <td>{{ e.vendor_name }}</td>
-                            <td>{{ e.category.name }}</td>
-                            <td>
-                                {% if e.rental_unit %}
-                                    {{ e.rental_unit.property.name }} — {{ e.rental_unit.name }}
-                                {% else %}
-                                    <span class="text-muted">—</span>
-                                {% endif %}
-                            </td>
-                            <td>{{ e.amount|money }}</td>
-                            <td class="text-truncate" style="max-width: 420px;">
-                                {{ e.notes|default:"" }}
-                            </td>
-                        </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-{% endif %}
-
-
-        <div class="table-responsive">
-            <table class="table table-sm table-bordered align-middle mb-0">
-                <thead class="table-light">
+    {% if has_allocation_rules %}
+      <details class="ui-tax-rules">
+        <summary class="ui-tx-link">Allocation rules</summary>
+        <p class="ui-soft ui-small">Each expense uses the most specific rule: a split set by hand on the expense, then its
+          budget category, CRA category, then the property default. Jenna's business share comes off the top; the rest
+          splits between personal and rental.</p>
+        <div class="ui-table-wrap">
+          <table class="ui-table">
+            <thead><tr><th>Applies to</th><th class="ui-num">Jenna's business</th><th class="ui-num">Personal</th><th class="ui-num">Rental</th><th>Why</th></tr></thead>
+            <tbody>
+              {% for rule in allocation_rules %}
                 <tr>
-                    <th>CRA expense category</th>
-                    <th style="width: 160px;">Total expenses</th>
-                    {% if shows_split %}
-                        <th style="width: 180px;">Jenna's business portion</th>
-                    {% endif %}
-                    <th style="width: 180px;">Personal portion of total expenses</th>
-                    <th style="width: 200px;">Rental portion {% if shows_split %}(deductible){% endif %}</th>
+                  <td>{{ rule.scope_label }}{% if rule.budget_category_id %} <span class="ui-tag">Utility split</span>{% elif not rule.cra_category_id %} <span class="ui-tag">Default</span>{% endif %}</td>
+                  <td class="ui-num">{{ rule.jenna_pct|floatformat:2 }}%</td>
+                  <td class="ui-num">{{ rule.personal_pct|floatformat:2 }}%</td>
+                  <td class="ui-num"><b>{{ rule.rental_pct|floatformat:2 }}%</b></td>
+                  <td class="ui-soft ui-small">{{ rule.note }}</td>
                 </tr>
-                </thead>
-                <tbody>
-                {% for r in rows %}
-                    <tr>
-                        <td>
-                            <a href="{% url 'rental_tax_category_detail' property.id r.cat.id %}?year={{ year }}">
-                                {{ r.cat.name }}
-                            </a>
-                            {% if r.subrows %}
-                                <button class="btn btn-sm btn-link p-0 ms-2 alloc-subtoggle"
-                                        type="button"
-                                        data-bs-toggle="collapse"
-                                        data-bs-target=".alloc-sub-{{ r.cat.id }}"
-                                        aria-expanded="false">
-                                    breakdown
-                                </button>
-                            {% endif %}
-                        </td>
-                        <td>{{ r.total_raw|money }}</td>
-                        {% if shows_split %}
-                            <td>{{ r.total_jenna|money }}</td>
-                        {% endif %}
-                        <td>{{ r.total_personal|money }}</td>
-                        <td><strong>{{ r.total_rental|money }}</strong></td>
-                    </tr>
-                    {% for sub in r.subrows %}
-                        <tr class="collapse alloc-sub-{{ r.cat.id }} alloc-subrow">
-                            <td class="ps-4">
-                                ↳ {{ sub.label }}
-                                <span class="cra-subtle">
-                                    ({{ sub.rule.jenna_pct|floatformat:0 }}/{{ sub.rule.personal_pct|floatformat:0 }}/{{ sub.rule.rental_pct|floatformat:0 }})
-                                </span>
-                            </td>
-                            <td>{{ sub.raw|money }}</td>
-                            {% if shows_split %}
-                                <td>{{ sub.jenna|money }}</td>
-                            {% endif %}
-                            <td>{{ sub.personal|money }}</td>
-                            <td>{{ sub.rental|money }}</td>
-                        </tr>
-                    {% endfor %}
-                {% endfor %}
-
-                <tr class="cra-total-row">
-                    <td>Total expenses</td>
-                    <td>{{ total_expenses_raw|money }}</td>
-                    {% if shows_split %}
-                        <td>{{ total_expenses_jenna|money }}</td>
-                    {% endif %}
-                    <td>{{ total_expenses_personal|money }}</td>
-                    <td>{{ total_expenses_rental|money }}</td>
-                </tr>
-                </tbody>
-            </table>
+              {% endfor %}
+            </tbody>
+          </table>
         </div>
-
-        {% if has_allocation_rules %}
-            <div class="mt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <button class="btn btn-sm btn-outline-dark d-flex align-items-center gap-1"
-                        type="button"
-                        data-bs-toggle="collapse"
-                        data-bs-target="#allocationRules"
-                        aria-expanded="false"
-                        aria-controls="allocationRules"
-                        id="allocationRulesToggleBtn">
-                    <span class="arrow" style="transition: transform 0.2s;">▸</span>
-                    <span class="label">Show allocation rules</span>
-                </button>
-                <a class="btn btn-sm btn-outline-primary"
-                   href="{% url 'rental_tax_allocation_rules' property.id %}?year={{ year }}">
-                    ⚙ Edit allocation rules
-                </a>
-            </div>
-
-            <div class="collapse" id="allocationRules">
-                <div class="card card-body mt-2">
-                    <div class="cra-subtle mb-2">
-                        Each expense uses the finest matching rule:
-                        <strong>split set by hand on the expense → budget category → CRA category → property default</strong>.
-                        Jenna's business share comes off the top; what's left splits personal/rental.
-                        <br>
-                        <code>personal% = (100 − jenna%) × (1 − rental-share%)</code> ·
-                        <code>rental% = (100 − jenna%) × rental-share%</code>
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-bordered align-middle mb-0">
-                            <thead class="table-light">
-                            <tr>
-                                <th>Applies to</th>
-                                <th style="width: 110px;">Jenna's business</th>
-                                <th style="width: 110px;">Personal</th>
-                                <th style="width: 110px;">Rental</th>
-                                <th>Why</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            {% for rule in allocation_rules %}
-                                <tr>
-                                    <td>
-                                        {{ rule.scope_label }}
-                                        {% if rule.budget_category_id %}
-                                            <span class="badge bg-light text-dark">utility sub-split</span>
-                                        {% elif not rule.cra_category_id %}
-                                            <span class="badge bg-light text-dark">fallback</span>
-                                        {% endif %}
-                                    </td>
-                                    <td>{{ rule.jenna_pct|floatformat:2 }}%</td>
-                                    <td>{{ rule.personal_pct|floatformat:2 }}%</td>
-                                    <td><strong>{{ rule.rental_pct|floatformat:2 }}%</strong></td>
-                                    <td class="cra-subtle">{{ rule.note|default:"—" }}</td>
-                                </tr>
-                            {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        {% else %}
-            <div class="mt-2 cra-subtle d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div>
-                    This property has no allocation rules, so expenses are treated as
-                    <strong>100% rental</strong> unless an expense has its own split, set by hand
-                    under CRA split when you edit it.
-                </div>
-                <a class="btn btn-sm btn-outline-primary"
-                   href="{% url 'rental_tax_allocation_rules' property.id %}?year={{ year }}">
-                    ⚙ Set up allocation rules
-                </a>
-            </div>
-        {% endif %}
-    </div>
-
+        <a class="ui-btn" href="{% url 'rental_tax_allocation_rules' property.id %}?year={{ year }}">Change the rules</a>
+      </details>
+    {% else %}
+      <p class="ui-soft ui-small ui-tax-norules">No allocation rules, so expenses count as 100% rental unless one has its own
+        split, set by hand under CRA split when you edit it.
+        <a class="ui-tx-link" href="{% url 'rental_tax_allocation_rules' property.id %}?year={{ year }}">Set up allocation rules</a></p>
+    {% endif %}
+  </section>
 </div>
 
 <script>
-document.addEventListener("DOMContentLoaded", function () {
-    function wireToggle(collapseId, btnId, showText, hideText) {
-        const collapseEl = document.getElementById(collapseId);
-        const toggleBtn = document.getElementById(btnId);
-        if (!collapseEl || !toggleBtn) return;
-
-        const arrow = toggleBtn.querySelector(".arrow");
-        const label = toggleBtn.querySelector(".label");
-
-        collapseEl.addEventListener("show.bs.collapse", function () {
-            arrow.style.transform = "rotate(90deg)";
-            label.textContent = hideText;
-        });
-
-        collapseEl.addEventListener("hide.bs.collapse", function () {
-            arrow.style.transform = "rotate(0deg)";
-            label.textContent = showText;
-        });
-    }
-
-    wireToggle("missingCraExpenses", "missingCraToggleBtn", "Show expenses", "Hide expenses");
-    wireToggle("allocationRules", "allocationRulesToggleBtn",
-               "Show allocation rules", "Hide allocation rules");
-});
-
+  // "By rule" shows a category's split by each allocation rule
+  document.querySelectorAll('.ui-tax-sub-btn').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var open = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(open));
+      document.querySelectorAll('[data-sub-of="' + button.dataset.sub + '"]').forEach(function (row) { row.hidden = !open; });
+    });
+  });
 </script>
 <script src="{% static 'js/receipts.js' %}"></script>
-
 {% endblock %}
