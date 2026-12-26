@@ -112,3 +112,46 @@ def merge(source, target):
         source.expenses.update(vendor=target)
         source.delete()
     return target
+
+
+# ----- FF-59: e-transfers and separating a spelling again -----
+
+E_TRANSFER_WORDS = {"E", "TRANSFER", "ETRANSFER", "TFR", "SEND", "SENT", "INTERAC", "EMAIL", "MONEY"}
+
+
+def is_bare_e_transfer(name):
+    """Is this spelling only "e-transfer" ("E transfer", "SEND E-TFR ***pfP"), with nothing about who it went to?"""
+    head = (name or "").split("*")[0]                     # "SEND E-TFR ***pfP": the code after * says nothing
+    words = re.sub(r"[^A-Z0-9]+", " ", head.upper()).split()
+    if not any(w in ("TRANSFER", "ETRANSFER", "TFR") for w in words):
+        return False
+    return all(w in E_TRANSFER_WORDS for w in words)
+
+
+def spellings_by_key(vendor):
+    """{alias key: [the spellings of it used on expenses]} for one vendor."""
+    from .models import Expense
+
+    found = {alias.key: set() for alias in vendor.aliases.all()}
+    for spelling in Expense.objects.filter(vendor=vendor).values_list("vendor_name", flat=True).distinct():
+        found.setdefault(vendor_key(spelling), set()).add(spelling)
+    return {key: sorted(found[key], key=str.lower) for key in sorted(found)}
+
+
+def separate(vendor, key):
+    """
+    Undo a "same as": the spelling `key` becomes its own vendor again, with its expenses. Returns the new vendor, or
+    None when `key` isn't one of the vendor's spellings or is its only one.
+    """
+    from .models import Expense, Vendor
+
+    if vendor.aliases.count() < 2 or not vendor.aliases.filter(key=key).exists():
+        return None
+    moving = [e.pk for e in Expense.objects.filter(vendor=vendor).only("pk", "vendor_name")
+              if vendor_key(e.vendor_name) == key]
+    spellings = Expense.objects.filter(pk__in=moving).values_list("vendor_name", flat=True)
+    with transaction.atomic():
+        new = Vendor.objects.create(name=_unique_name(best_name(spellings) or _tidy(key)))
+        vendor.aliases.filter(key=key).update(vendor=new)
+        Expense.objects.filter(pk__in=moving).update(vendor=new)
+    return new

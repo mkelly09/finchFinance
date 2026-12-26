@@ -1757,3 +1757,58 @@ a.ui-prop-onelink:hover { text-decoration: underline; }
     .ui-prop [data-ahead] { display: flex; width: 100%; }
     .ui-prop [data-ahead] button { flex: 1; padding: 7px 4px; }
 }
+
+/* ----- Category page (FF-59): docs/ui/ff-59-category-page.html ----- */
+.ui-catp { max-width: 1100px; margin: 0 auto; padding: 22px 24px 30px; }
+.ui-catp-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.ui-catp-title { margin: 0; }
+.ui-catp-big { font-size: 42px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.ui-catp-sub { margin: 0; font-size: 15px; color: var(--ui-soft); }
+.ui-catp-act { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; position: relative; }
+.ui-catp-act .ui-toggle a { min-height: 34px; font-size: 14px; padding: 0 13px; }
+.ui-catp-limit summary, .ui-catp-link { list-style: none; border: 0; background: none; padding: 6px 0; cursor: pointer;
+    font: 600 14px var(--ui-font); color: var(--ui-go); text-decoration: underline; }
+.ui-catp-limit summary::-webkit-details-marker { display: none; }
+.ui-catp-limit[open] .ui-catp-limit-form { position: absolute; right: 0; top: 100%; z-index: 5; margin-top: 6px;
+    background: var(--ui-card); border: 1px solid var(--ui-line); border-radius: 12px; padding: 14px;
+    box-shadow: 0 6px 18px #1d2a2f2b; display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; width: 280px; }
+.ui-catp-limit-form input { display: block; width: 150px; min-height: 44px; margin-top: 2px; padding: 0 10px;
+    border: 1px solid var(--ui-edge); border-radius: 10px; font: 16px var(--ui-font); }
+.ui-catp-limit-msg { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--ui-bad); }
+.ui-catp-limit-msg:empty { display: none; }
+.ui-catp-card { margin-top: 14px; }
+.ui-catp-hint { color: var(--ui-soft); font-size: 13px; }
+.ui-catp-chart { height: 250px; margin-top: 8px; }
+.ui-catp-list { margin-top: 8px; }
+.ui-catp-v { display: grid; grid-template-columns: 230px minmax(0, 1fr) 90px 84px; gap: 16px; align-items: center; width: 100%;
+    min-height: 44px; border: 0; border-top: 1px solid var(--ui-line); background: none; color: inherit; font: inherit;
+    text-align: left; padding: 8px 0; cursor: pointer; }
+.ui-catp-list > .ui-catp-v:first-child { border-top: 0; }
+.ui-catp-v:hover { background: var(--ui-hover); box-shadow: -10px 0 0 var(--ui-hover), 10px 0 0 var(--ui-hover); }
+.ui-catp-n { font-weight: 600; overflow-wrap: anywhere; }
+.ui-catp-b { display: block; height: 14px; border-radius: 0 4px 4px 0; background: var(--ui-go); }
+.ui-catp-v > b { text-align: right; }
+.ui-catp-v > small { text-align: right; color: var(--ui-soft); font-size: 13px; }
+.ui-catp-in { padding: 0 0 12px 18px; font-size: 15px; }
+.ui-catp-row { display: flex; gap: 16px; align-items: baseline; padding: 7px 4px; border-top: 1px solid var(--ui-line);
+    cursor: pointer; border-radius: 4px; }
+.ui-catp-row:hover { background: var(--ui-hover); }
+.ui-catp-d { width: 64px; flex: none; color: var(--ui-soft); }
+.ui-catp-t { min-width: 0; overflow-wrap: anywhere; }
+.ui-catp-t small { color: var(--ui-soft); font-size: 13px; }
+.ui-catp-row > b { margin-left: auto; font-weight: 600; }
+.ui-catp-names { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; padding-top: 10px;
+    border-top: 1px solid var(--ui-line); font-size: 14px; color: var(--ui-soft); }
+.ui-catp-spelling { display: inline-flex; gap: 8px; align-items: center; margin: 0; }
+.ui-catp-spelling .ui-catp-link { font-size: 13px; padding: 0; }
+.ui-catp-merge { margin: 0; }
+.ui-catp-merge select { font: 14px var(--ui-font); min-height: 36px; padding: 0 10px; border: 1px solid var(--ui-edge);
+    border-radius: 8px; background: var(--ui-card); color: var(--ui-ink); margin-left: 6px; }
+@media (max-width: 700px) {
+    .ui-catp { padding: 16px 14px; }
+    .ui-catp-big { font-size: 34px; }
+    .ui-catp-v { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+    .ui-catp-v > .ui-catp-n { order: 1; } .ui-catp-v > b { order: 2; }
+    .ui-catp-v > .ui-catp-w { order: 3; } .ui-catp-v > small { order: 4; }
+    .ui-catp-limit[open] .ui-catp-limit-form { right: auto; left: 0; }
+}

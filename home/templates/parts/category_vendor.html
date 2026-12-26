@@ -1,0 +1,50 @@
+{% load finance_filters %}
+{% comment %}
+  One vendor in "Where it went" on the category page (FF-59): its line, then its expenses (each opens FF-54's edit
+  pop-up) and its names: the spellings it includes, each one can be separated again, and "Same as another vendor?".
+  Needs v (a category_page.Vendor), n (a unique number) and p (the page).
+{% endcomment %}
+<button type="button" class="ui-catp-v" aria-expanded="false" aria-controls="catp-v{{ n }}">
+  <span class="ui-catp-n ui-nw-open-name">{{ v.name }}</span>
+  <span class="ui-catp-w" aria-hidden="true"><span class="ui-catp-b" style="width: {{ v.width }}%"></span></span>
+  <b class="ui-num">{{ v.total|money0 }}</b>
+  <small>{{ v.count }} item{{ v.count|pluralize }}</small>
+</button>
+<div class="ui-catp-in" id="catp-v{{ n }}" hidden>
+  {% for it in v.items %}{% with e=it.expense %}
+    <div class="ui-catp-row" data-edit-url="{{ it.edit_url }}" tabindex="0" role="button" aria-label="Edit {{ e.vendor_name }}, {{ e.date|day }}, {{ e.amount|money }}">
+      <span class="ui-catp-d">{{ e.date|day }}</span>
+      <span class="ui-catp-t">{{ e.vendor_name }}{% if e.notes and v.vendor %} <small>{{ e.notes|truncatechars:60 }}</small>{% endif %}</span>
+      <b class="ui-num">{{ e.amount|money }}</b>
+    </div>
+  {% endwith %}{% endfor %}
+  {% if v.vendor %}
+    <div class="ui-catp-names">
+      {% if v.spellings %}
+        <span>Includes:</span>
+        {% for s in v.spellings %}
+          <form method="post" class="ui-catp-spelling">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="separate"><input type="hidden" name="vendor" value="{{ v.vendor.pk }}">
+            <input type="hidden" name="key" value="{{ s.key }}">
+            <span>{{ s.names|join:", " }}</span>
+            <button class="ui-catp-link" aria-label="Separate {{ s.names.0 }} from {{ v.name }}">Separate</button>
+          </form>
+        {% endfor %}
+      {% endif %}
+      {% if p.merge_targets|length > 1 %}
+        <form method="post" class="ui-catp-merge">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="merge"><input type="hidden" name="vendor" value="{{ v.vendor.pk }}">
+          <label>Same as another vendor?
+            <select name="target" data-merge>
+              <option value="">Choose</option>
+              {% for o in p.merge_targets %}{% if o.vendor.pk != v.vendor.pk %}<option value="{{ o.vendor.pk }}">{{ o.name }}</option>{% endif %}{% endfor %}
+            </select>
+          </label>
+          <noscript><button class="ui-btn">Join</button></noscript>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+</div>

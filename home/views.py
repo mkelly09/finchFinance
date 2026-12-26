@@ -30,6 +30,7 @@ from . import buckets as bucket_money
 from . import month_totals
 from . import net_worth_page
 from . import property_page
+from . import category_page
 from . import months
 from . import account_ledger, accounts_page, add_form, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
@@ -43,6 +44,7 @@ from .import_matching import (
 from .forms import CSVUploadForm, TransactionImportForm, ExpenseEditForm, ExpenseAttachmentUploadForm, WithholdingPayoutForm, IncomeEditForm, TransferEditForm, BalanceAdjustmentEditForm
 from .models import (
     CategoryMonthDone,
+    Vendor,
     Expense,
     ExpenseAttachment,
     Income,
@@ -720,112 +722,27 @@ def _mark_category_done(request, first_day):
 
 
 def category_expense_list(request, category_name):
-    today = date.today()
-    selected_range = request.GET.get("range", "12")  # Default: Last 12 months
-
+    """
+    One expense category (FF-59): the total, one bar a month with the average, and which vendors the money went to.
+    Figures: home/category_page.py. "Same as another vendor?" and "Separate" save FF-15's vendor names.
+    """
     category = get_object_or_404(Category, name=category_name)
+    if request.method == "POST":
+        vendor = Vendor.objects.filter(pk=request.POST.get("vendor")).first()
+        action = request.POST.get("action")
+        if vendor and action == "merge":
+            target = Vendor.objects.filter(pk=request.POST.get("target")).first()
+            if target and target.pk != vendor.pk:
+                vendors.merge(vendor, target)
+                messages.success(request, f"{vendor.name} is now part of {target.name}.")
+        elif vendor and action == "separate":
+            new = vendors.separate(vendor, request.POST.get("key", ""))
+            if new:
+                messages.success(request, f"{new.name} is its own vendor again.")
+        return redirect(request.get_full_path())
+    page = category_page.build(category, range_key=request.GET.get("range"), month_key=request.GET.get("month"))
+    return render(request, "category_expense_list.html", {"category": category, "page": page})
 
-    # Build range options
-    current_year = today.year
-    range_options = [
-        ("12", "Last 12 months"),
-        ("ytd", f"Year to Date ({current_year})"),
-    ]
-    # Add previous years
-    for year in range(current_year, current_year - 5, -1):
-        range_options.append((str(year), str(year)))
-
-    # Calculate date range based on selection
-    if selected_range == "ytd":
-        first_day = date(current_year, 1, 1)
-        last_day = date(current_year, 12, 31)  # Include future transactions through end of year
-    elif selected_range == "12":
-        # Last 12 months
-        first_day = date(today.year - 1, today.month, 1)
-        last_day = date(today.year, today.month, monthrange(today.year, today.month)[1])
-    else:
-        # Specific year
-        try:
-            year = int(selected_range)
-            first_day = date(year, 1, 1)
-            last_day = date(year, 12, 31)
-        except (ValueError, TypeError):
-            # Fallback to last 12 months
-            first_day = date(today.year - 1, today.month, 1)
-            last_day = date(today.year, today.month, monthrange(today.year, today.month)[1])
-
-    # Generate month buckets within the date range
-    def add_months(d: date, delta_months: int) -> date:
-        y = d.year + (d.month - 1 + delta_months) // 12
-        m = (d.month - 1 + delta_months) % 12 + 1
-        return date(y, m, 1)
-
-    month_starts = []
-    cur = date(first_day.year, first_day.month, 1)
-    end_month = date(last_day.year, last_day.month, 1)
-    while cur <= end_month:
-        month_starts.append(cur)
-        cur = add_months(cur, 1)
-
-    monthly_limit = category.monthly_limit or Decimal("0.00")
-    has_limit = category.monthly_limit is not None and category.monthly_limit > 0
-
-    month_rows = []
-    trend_labels = []
-    trend_values = []
-
-    month_starts_chrono = list(reversed(month_starts))
-
-    for m in month_starts_chrono:
-        start = date(m.year, m.month, 1)
-        end = date(m.year, m.month, monthrange(m.year, m.month)[1])
-
-        expenses_qs = (
-            Expense.objects
-            .filter(category=category, date__range=(start, end))
-            .select_related("bank_account")
-            .order_by("-date", "-id")
-        )
-
-        total = expenses_qs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-        percent = (total / monthly_limit * 100) if has_limit else 0
-
-        month_rows.append({
-            "month": m,
-            "expenses": expenses_qs,
-            "total": total,
-            "percent": round(percent, 1),
-        })
-
-        trend_labels.append(m.strftime("%b %Y"))
-        trend_values.append(float(total))
-
-    # Reverse trend data so graph shows oldest on left, newest on right
-    trend_labels = list(reversed(trend_labels))
-    trend_values = list(reversed(trend_values))
-
-    # Keep month_rows in reverse chronological order (newest first) for table display
-    # (Do NOT reverse month_rows - we want newest at top)
-
-    range_total = sum((r["total"] for r in month_rows), Decimal("0.00"))
-
-    context = {
-        "category": category,
-        "selected_range": selected_range,
-        "range_options": range_options,
-        "has_limit": has_limit,
-        "monthly_limit": monthly_limit,
-        "month_rows": month_rows,
-        "trend_labels": trend_labels,
-        "trend_values": trend_values,
-        "range_total": range_total,
-        # Modal dropdowns
-        "all_categories": Category.objects.filter(is_archived=False).order_by("name"),
-        "accounts": BankAccount.objects.all().order_by("institution", "name"),
-        "all_rental_units": RentalUnit.objects.select_related("property").order_by("property__name", "name"),
-        "cra_categories": CRARentalExpenseCategory.objects.filter(is_active=True).order_by("sort_order", "name"),
-    }
-    return render(request, "category_expense_list.html", context)
 
 def income_category_income_list(request, pk):
     today = date.today()

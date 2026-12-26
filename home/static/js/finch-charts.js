@@ -212,5 +212,63 @@
     }, { label: opts.label || opts.labels.join(", ") });
   }
 
-  window.FinchCharts = { line: line, stackedBar: stackedBar, share: share, color: color, money: money, short: short };
+  // One bar a month (FF-59) with level lines across it (an average dashed, a limit), named at the right.
+  // opts: labels, data, name, color; picked (index, or -1) fades the other bars; lines: [{ value, name, color, dash }];
+  // footer(i): extra lines for the pop-up; onPick(i): a click, a tap or Enter on a month.
+  function bars(canvas, opts) {
+    var faded = "#a9cbbf", lines = (opts.lines || []).filter(function (l) { return l.value !== null && l.value !== undefined; });
+    var colors = opts.data.map(function (_, i) { return opts.picked >= 0 && i !== opts.picked ? faded : opts.color; });
+    var levels = {
+      id: "levels",
+      afterDatasetsDraw: function (chart) {
+        var ctx = chart.ctx, area = chart.chartArea, y = chart.scales.y;
+        // Names sit beside their lines, pushed apart when two lines are close (an average near the limit)
+        var named = lines.map(function (l) { return { l: l, at: y.getPixelForValue(l.value) }; })
+          .sort(function (a, b) { return a.at - b.at; });
+        named.forEach(function (n, i) { n.text = i ? Math.max(n.at, named[i - 1].text + 32) : n.at; });
+        named.forEach(function (n) {
+          var l = n.l, at = n.at;
+          ctx.save();
+          ctx.strokeStyle = l.color; ctx.lineWidth = 1.5; ctx.setLineDash(l.dash ? [6, 4] : []);
+          ctx.beginPath(); ctx.moveTo(area.left, at); ctx.lineTo(area.right, at); ctx.stroke();
+          ctx.setLineDash([]); ctx.fillStyle = soft; ctx.font = "12px " + Chart.defaults.font.family;
+          ctx.fillText(l.name, area.right + 8, n.text - 3);
+          ctx.fillText(money(l.value), area.right + 8, n.text + 12);
+          ctx.restore();
+        });
+      },
+    };
+    var top = Math.max.apply(null, opts.data.concat(lines.map(function (l) { return l.value; })).concat([0]));
+    var tip = tooltip({ series: [{ data: opts.data }] });
+    tip.callbacks.footer = function (items) { return items.length && opts.footer ? opts.footer(items[0].dataIndex) : ""; };
+    var pick = function (i) { if (opts.onPick && i >= 0 && i < opts.data.length) opts.onPick(i); };
+    var chart = make(canvas, {
+      type: "bar",
+      data: { labels: opts.labels, datasets: [{ label: opts.name, data: opts.data, backgroundColor: colors,
+        hoverBackgroundColor: colors, maxBarThickness: 28, borderRadius: 4, borderSkipped: "start",
+        categoryPercentage: 0.7, barPercentage: 0.9 }] },
+      options: {
+        layout: { padding: { right: lines.length ? 70 : 0 } },
+        interaction: { mode: "index", intersect: false },
+        plugins: { legend: { display: false }, tooltip: tip },
+        scales: (function () {
+          var s = scales({ zero: true });
+          s.y.suggestedMax = top * 1.08;
+          s.x.ticks.callback = function (v) { return word(this.getLabelForValue(v)); };
+          return s;
+        })(),
+        onClick: function (e, els, c) { pick(Math.round(c.scales.x.getValueForPixel(e.x))); },
+        onHover: function (e) { if (opts.onPick) e.native.target.style.cursor = "pointer"; },
+      },
+      plugins: [levels],
+    }, { label: opts.label || opts.name, series: [{}] });
+    if (chart) chart.canvas.addEventListener("keydown", function (e) {
+      var active = chart.getActiveElements();
+      if (e.key === "Enter" && active.length) { e.preventDefault(); pick(active[0].index); }
+    });
+    return chart;
+  }
+
+  window.FinchCharts = { line: line, stackedBar: stackedBar, bars: bars, share: share, color: color, money: money,
+                         short: short };
 })();
