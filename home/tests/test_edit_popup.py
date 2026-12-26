@@ -57,9 +57,9 @@ class OpenFromEveryListTests(TestCase):
 
     def test_says_what_is_being_edited(self):
         html = self.client.get(edit_popup.url_for("expense", self.expense)).content.decode()
-        self.assertIn(f"Money out · {self.expense.vendor_name} · ", html)
+        self.assertIn('is-expense">Money out</span>', html)
         html = self.client.get(edit_popup.url_for("income", self.income)).content.decode()
-        self.assertIn("Money in · ", html)
+        self.assertIn('is-income">Money in</span>', html)
 
     def test_category_page(self):
         self.assert_opens(reverse("category_expense_list", args=["Food"]), ("expense", self.expense))

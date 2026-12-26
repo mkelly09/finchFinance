@@ -1813,5 +1813,8 @@ a.ui-prop-onelink:hover { text-decoration: underline; }
     .ui-catp-limit[open] .ui-catp-limit-form { right: auto; left: 0; }
 }
 
-/* Edit pop-up: what is being edited, under the title */
-.ui-pop-about { margin: -6px 0 12px; color: var(--ui-soft); font-size: 14px; overflow-wrap: anywhere; }
+/* Edit pop-up: which way the money went, beside the title */
+.ui-pop-dir { display: inline-block; vertical-align: middle; margin-left: 8px; padding: 2px 10px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; background: var(--ui-page); color: var(--ui-soft); }
+.ui-pop-dir.is-expense { background: #e3eae7; color: var(--ui-ink); }
+.ui-pop-dir.is-income { background: var(--ui-hover); color: var(--ui-go); }

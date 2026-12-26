@@ -5,8 +5,7 @@
 {% endcomment %}
 <form method="post" action="{{ action_url }}" enctype="multipart/form-data" class="ui-pop" data-edit-form novalidate>
   {% csrf_token %}
-  <h2 id="edit-popup-title">{{ title }}</h2>
-  <p class="ui-pop-about">{{ about }}</p>
+  <h2 id="edit-popup-title">{{ title }} <span class="ui-pop-dir is-{{ kind }}">{{ direction }}</span></h2>
 
   {% if close %}
   <p class="ui-pop-lock">{{ close.month_display }} is closed. You can still change {{ still_editable }}.</p>
