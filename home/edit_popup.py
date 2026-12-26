@@ -157,13 +157,31 @@ STILL_EDITABLE = {
 }
 
 
+def describe(kind, obj):
+    """One line under the title saying what is being edited, as it was saved: "Money out · TAX REFUND REIT ·
+    $4,892.84 · Apr 27, 2026 · TD Chequing". A big "expense" named like income is easy to spot."""
+    from .templatetags.finance_filters import money
+
+    if kind == "expense":
+        word, name, account = "Money out", obj.vendor_name, obj.bank_account
+    elif kind == "income":
+        word, name, account = "Money in", obj.income_category or obj.category, obj.bank_account
+    elif kind == "transfer":
+        word, name = "Moved", obj.description
+        account = " to ".join(str(a) for a in (obj.from_account, obj.to_account) if a)
+    else:
+        word, name, account = "Balance fix", obj.reason, obj.bank_account
+    day = f"{obj.date:%b} {obj.date.day}, {obj.date.year}" if obj.date else ""
+    return " · ".join(str(p) for p in (word, name, money(obj.amount), day, account) if p)
+
+
 def url_for(kind, obj):
     return reverse("edit_popup", args=[kind, obj.pk])
 
 
 def _context(kind, obj, form, title, extra=None):
     context = {
-        "kind": kind, "obj": obj, "form": form, "title": title, "close": form.close,
+        "kind": kind, "obj": obj, "form": form, "title": title, "close": form.close, "about": describe(kind, obj),
         "still_editable": STILL_EDITABLE[kind], "action_url": url_for(kind, obj),
     }
     if kind == "expense":

@@ -7,6 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
+from home import edit_popup
 from home.models import BalanceAdjustment, Expense, MonthEndClose, Transfer
 from home.tests.factories import (
     PLAIN_STORAGES, cra_category, log_in, make_account, make_bucket, make_category, make_expense, make_income,
@@ -53,6 +54,12 @@ class OpenFromEveryListTests(TestCase):
     def test_activity(self):
         self.assert_opens(f"/activity/?month={TODAY:%Y-%m}",
                           ("expense", self.expense), ("income", self.income), ("transfer", self.transfer))
+
+    def test_says_what_is_being_edited(self):
+        html = self.client.get(edit_popup.url_for("expense", self.expense)).content.decode()
+        self.assertIn(f"Money out · {self.expense.vendor_name} · ", html)
+        html = self.client.get(edit_popup.url_for("income", self.income)).content.decode()
+        self.assertIn("Money in · ", html)
 
     def test_category_page(self):
         self.assert_opens(reverse("category_expense_list", args=["Food"]), ("expense", self.expense))

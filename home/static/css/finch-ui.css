@@ -1812,3 +1812,6 @@ a.ui-prop-onelink:hover { text-decoration: underline; }
     .ui-catp-v > .ui-catp-w { order: 3; } .ui-catp-v > small { order: 4; }
     .ui-catp-limit[open] .ui-catp-limit-form { right: auto; left: 0; }
 }
+
+/* Edit pop-up: what is being edited, under the title */
+.ui-pop-about { margin: -6px 0 12px; color: var(--ui-soft); font-size: 14px; overflow-wrap: anywhere; }
