@@ -29,6 +29,7 @@ from django.utils import timezone
 from . import buckets as bucket_money
 from . import month_totals
 from . import net_worth_page
+from . import property_page
 from . import months
 from . import account_ledger, accounts_page, add_form, bucket_funding, card_payments, category_groups, home_card, net_worth, transaction_list, vendors
 from .templatetags.finance_filters import MONTHS as MONTHS_FULL, format_day, format_money
@@ -937,280 +938,17 @@ def income_category_income_list(request, pk):
 # -------------------------
 
 def rental_properties(request):
-    """
-    Owned properties overview:
-      - income / expenses / net over a selected year
-      - mortgage summary (if configured)
-      - equity, if an estimated value is set
-    """
-    year_param = request.GET.get("year")
-    today = date.today()
-
-    # Parse year or default to current year
-    if year_param:
-        try:
-            selected_year = int(year_param)
-        except (ValueError, TypeError):
-            selected_year = today.year
-    else:
-        selected_year = today.year
-
-    # Determine if YTD or full year
-    is_ytd = (year_param == "ytd" or selected_year == today.year)
-
-    if is_ytd and selected_year == today.year:
-        range_start = date(today.year, 1, 1)
-        range_end = today
-        period_label = f"YTD {today.year}"
-    else:
-        range_start = date(selected_year, 1, 1)
-        range_end = date(selected_year, 12, 31)
-        period_label = str(selected_year)
-
-    properties = RentalProperty.objects.filter(is_active=True).order_by("name")
-
-    rows = []
-    for prop in properties:
-        income_total = (
-            Income.objects.filter(
-                rental_unit__property=prop,
-                date__range=(range_start, range_end),
-            ).aggregate(total=Sum("amount"))["total"]
-            or Decimal("0.00")
-        )
-        expense_total = (
-            Expense.objects.filter(
-                rental_unit__property=prop,
-                date__range=(range_start, range_end),
-            ).aggregate(total=Sum("amount"))["total"]
-            or Decimal("0.00")
-        )
-        net_total = income_total - expense_total
-
-        active_mortgage = prop.mortgages.filter(is_active=True).order_by("id").first()
-        if active_mortgage:
-            balance_as_of = active_mortgage.principal_balance_as_of(range_end)
-            mortgage_info = {
-                "name": active_mortgage.name,
-                "lender_name": active_mortgage.lender_name,
-                "current_balance": balance_as_of,
-                "rate": active_mortgage.interest_rate_percent,
-                "term_end": active_mortgage.term_end_date,
-            }
-        else:
-            balance_as_of = None
-            mortgage_info = None
-
-        # Equity/LTV: use balance as-of range_end with current estimated value
-        # (We don't store historical valuations; balance change is still meaningful year-over-year)
-        est_value = prop.estimated_value
-        if est_value is not None and balance_as_of is not None:
-            equity_as_of = est_value - balance_as_of
-            ltv_as_of = (balance_as_of / est_value) * Decimal("100.0") if est_value else None
-        elif est_value is not None and active_mortgage is None:
-            equity_as_of = est_value
-            ltv_as_of = Decimal("0.0")
-        else:
-            equity_as_of = None
-            ltv_as_of = None
-
-        # Three-way split of the CRA-categorized (deductible) expenses, for
-        # mixed-use properties with allocation rules. Raw totals above are unchanged.
-        allocation = compute_property_allocation(prop, range_start, range_end)
-        alloc_totals = allocation["totals"]
-
-        rows.append({
-            "property": prop,
-            "mortgage": mortgage_info,
-            "estimated_value": est_value,
-            "equity": equity_as_of,
-            "ltv_pct": ltv_as_of,
-            "income_total": income_total,
-            "expense_total": expense_total,
-            "net_total": net_total,
-            "has_allocation_rules": allocation["shows_split"],
-            "alloc_jenna": alloc_totals["jenna"],
-            "alloc_personal": alloc_totals["personal"],
-            "alloc_rental": alloc_totals["rental"],
-        })
-
-    # Generate year options (current year + 5 years back)
-    year_options = []
-    year_options.append(("ytd", f"YTD {today.year}"))
-    for y in range(today.year, today.year - 6, -1):
-        year_options.append((str(y), str(y)))
-
-    context = {
-        "rows": rows,
-        "selected_year": year_param if year_param else "ytd",
-        "year_options": year_options,
-        "range_start": range_start,
-        "range_end": range_end,
-        "period_label": period_label,
-        "is_ytd": is_ytd,
-    }
-    return render(request, "rental_properties.html", context)
+    """The properties page is now one page per property (FF-61): open the first one, keeping the year."""
+    first = RentalProperty.objects.filter(is_active=True).order_by("name").first()
+    if first is None:
+        return render(request, "rental_property_detail.html", {"property": None, "properties": []})
+    url = reverse("rental_property_detail", args=[first.pk])
+    year = request.GET.get("year")
+    return redirect(f"{url}?year={year}" if year and year.isdigit() else url)
 
 
-
-def rental_property_detail(request, property_id):
-    # Allow POST to carry the same month/range as GET
-    range_key = request.POST.get("range") or request.GET.get("range", "6")
-    today = date.today()
-
-    selected_first = months.selected(request)
-    year, month = selected_first.year, selected_first.month
-    selected_month_str = selected_first.strftime("%Y-%m")
-
-    prop = get_object_or_404(RentalProperty.objects.prefetch_related("mortgages"), pk=property_id)
-
-    # --- Property value update (sale price / estimated value) ---
-    if request.method == "POST" and request.POST.get("action") == "update_property_value":
-        value_str = (request.POST.get("estimated_value") or "").strip()
-        valued_date_str = (request.POST.get("last_valued_date") or "").strip()
-
-        try:
-            prop.estimated_value = Decimal(value_str) if value_str else None
-        except (InvalidOperation, ValueError):
-            messages.error(request, "Could not parse estimated value. Please enter a valid number.")
-        else:
-            if valued_date_str:
-                try:
-                    prop.last_valued_date = date.fromisoformat(valued_date_str)
-                except ValueError:
-                    messages.error(request, "Could not parse valuation date. Please use YYYY-MM-DD.")
-            else:
-                prop.last_valued_date = None
-
-            prop.save()
-            messages.success(request, "Property value updated.")
-
-        # Redirect (PRG) so a refresh doesn't resubmit the form
-        return redirect(f"{request.path}?month={selected_month_str}&range={range_key}")
-
-    # -----------------------
-    # Anchor month + range → list of months
-    # -----------------------
-    anchor_month_start = date(year, month, 1)
-
-    def add_months(d: date, delta_months: int) -> date:
-        y = d.year + (d.month - 1 + delta_months) // 12
-        m = (d.month - 1 + delta_months) % 12 + 1
-        return date(y, m, 1)
-
-    month_starts = []
-
-    if range_key in ("3", "6", "12"):
-        n = int(range_key)
-        start = add_months(anchor_month_start, -(n - 1))
-        cur = start
-        while cur <= anchor_month_start:
-            month_starts.append(cur)
-            cur = add_months(cur, 1)
-    elif range_key == "ytd":
-        start = date(anchor_month_start.year, 1, 1)
-        cur = start
-        while cur <= anchor_month_start:
-            month_starts.append(cur)
-            cur = add_months(cur, 1)
-    elif range_key == "prev_year":
-        prev_year = anchor_month_start.year - 1
-        cur = date(prev_year, 1, 1)
-        end = date(prev_year, 12, 1)
-        while cur <= end:
-            month_starts.append(cur)
-            cur = add_months(cur, 1)
-    elif range_key == "all":
-        earliest_income = (
-            Income.objects.filter(rental_unit__property=prop)
-            .order_by("date")
-            .values_list("date", flat=True)
-            .first()
-        )
-        earliest_expense = (
-            Expense.objects.filter(rental_unit__property=prop)
-            .order_by("date")
-            .values_list("date", flat=True)
-            .first()
-        )
-        earliest = earliest_income or earliest_expense
-        if earliest_income and earliest_expense:
-            earliest = min(earliest_income, earliest_expense)
-        start = date(earliest.year, earliest.month, 1) if earliest else anchor_month_start
-        cur = start
-        while cur <= anchor_month_start:
-            month_starts.append(cur)
-            cur = add_months(cur, 1)
-    else:
-        # default last 6 months
-        start = add_months(anchor_month_start, -5)
-        cur = start
-        while cur <= anchor_month_start:
-            month_starts.append(cur)
-            cur = add_months(cur, 1)
-
-    month_starts_chrono = sorted(month_starts)
-
-    # -----------------------
-    # Monthly cashflow + trend
-    # -----------------------
-    month_rows = []
-    trend_labels = []
-    trend_income = []
-    trend_expenses = []
-    trend_net = []
-
-    for m_start in month_starts_chrono:
-        start = date(m_start.year, m_start.month, 1)
-        end = date(m_start.year, m_start.month, monthrange(m_start.year, m_start.month)[1])
-
-        incomes_qs = (
-            Income.objects.filter(rental_unit__property=prop, date__range=(start, end))
-            .select_related("bank_account", "rental_unit", "income_category")
-            .order_by("-date", "-id")
-        )
-        expenses_qs = (
-            Expense.objects.filter(rental_unit__property=prop, date__range=(start, end))
-            .select_related("bank_account", "rental_unit", "category", "cra_category")
-            .order_by("-date", "-id")
-        )
-
-        income_total = incomes_qs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-        expense_total = expenses_qs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
-        net_total = income_total - expense_total
-
-        month_rows.append({
-            "month": m_start,
-            "incomes": incomes_qs,
-            "expenses": expenses_qs,
-            "income_total": income_total,
-            "expense_total": expense_total,
-            "net_total": net_total,
-        })
-
-        trend_labels.append(m_start.strftime("%b %Y"))
-        trend_income.append(float(income_total))
-        trend_expenses.append(float(expense_total))
-        trend_net.append(float(net_total))
-
-    month_rows = list(reversed(month_rows))
-
-    range_income_total = sum((r["income_total"] for r in month_rows), Decimal("0.00"))
-    range_expense_total = sum((r["expense_total"] for r in month_rows), Decimal("0.00"))
-    range_net_total = range_income_total - range_expense_total
-
-    range_options = [
-        ("3", "Last 3 months"),
-        ("6", "Last 6 months"),
-        ("12", "Last 12 months"),
-        ("ytd", "Year to date"),
-        ("prev_year", "Previous year"),
-        ("all", "All time"),
-    ]
-
-    # -----------------------
-    # Mortgage panels: YTD ledger + projections + history
-    # -----------------------
+def _mortgage_panels(prop, year, month):
+    """Each active mortgage's ledger (Jan 1 to the end of `month`), projections to the year's end, and history."""
     anchor_year = year
     anchor_month_end = date(year, month, monthrange(year, month)[1])
 
@@ -1411,28 +1149,79 @@ def rental_property_detail(request, property_id):
             "history_total_principal": history_total_principal,
             "history_pct_of_original": history_pct_of_original,
         })
+    return mortgage_panels
 
+
+def rental_property_detail(request, property_id):
+    """
+    One property (FF-61): a switch between the properties, a year picker and three tabs. Cash answers "is it paying its
+    way?" (home/property_page.py), Tax opens the tax summary, Mortgage has the balance, ledger and history.
+    """
+    today = date.today()
+    prop = get_object_or_404(RentalProperty.objects.prefetch_related("mortgages"), pk=property_id)
+    tab = request.GET.get("tab") if request.GET.get("tab") in ("cash", "mortgage") else "cash"
+    try:
+        year = int(request.GET.get("year") or today.year)
+    except ValueError:
+        year = today.year
+    year = min(max(year, 1990), today.year)
+    query = f"?year={year}&tab={tab}"
+
+    # --- Property value update (sale price / estimated value) ---
+    if request.method == "POST" and request.POST.get("action") == "update_property_value":
+        value_str = (request.POST.get("estimated_value") or "").strip()
+        valued_date_str = (request.POST.get("last_valued_date") or "").strip()
+
+        try:
+            prop.estimated_value = Decimal(value_str) if value_str else None
+        except (InvalidOperation, ValueError):
+            messages.error(request, "Could not parse estimated value. Please enter a valid number.")
+        else:
+            if valued_date_str:
+                try:
+                    prop.last_valued_date = date.fromisoformat(valued_date_str)
+                except ValueError:
+                    messages.error(request, "Could not parse valuation date. Please use YYYY-MM-DD.")
+            else:
+                prop.last_valued_date = None
+
+            prop.save()
+            messages.success(request, "Property value updated.")
+
+        # Redirect (PRG) so a refresh doesn't resubmit the form
+        return redirect(request.path + query)
+
+    start, end = property_page.year_range(year, today)
+    cash = property_page.Cash(prop, start, end)
+    mortgage_owing = prop.mortgage_balance_as_of(end)
+    value = prop.estimated_value
     context = {
         "property": prop,
-        "selected_month": f"{year:04d}-{month:02d}",
-        "selected_range": range_key,
-        "range_options": range_options,
-        "month_rows": month_rows,
-        "trend_labels": trend_labels,
-        "trend_income": trend_income,
-        "trend_expenses": trend_expenses,
-        "trend_net": trend_net,
-        "range_income_total": range_income_total,
-        "range_expense_total": range_expense_total,
-        "range_net_total": range_net_total,
-        "mortgage_panels": mortgage_panels,
+        "properties": RentalProperty.objects.filter(is_active=True).order_by("name"),
+        "tab": tab,
+        "year": year,
+        "year_label": property_page.year_label(year, today),
+        "this_year": year == today.year,
+        "year_options": property_page.year_options(prop, today, year),
+        "cash": cash,
+        "headline": cash.headline(property_page.is_home(prop)),
+        "bars": cash.bars(),
+        "months": cash.months(),
+        "chart": cash.chart(),
+        "value": value,
+        "mortgage_owing": mortgage_owing,
+        "yours": value - (mortgage_owing or 0) if value is not None else None,
     }
+    if tab == "mortgage":
+        month = end.month
+        panels = _mortgage_panels(prop, year, month)
+        for panel in panels:
+            panel["balance"] = panel["mortgage"].principal_balance_as_of(end)
+            panel["payment_words"] = property_page.payment_words(panel["mortgage"])
+            rate = panel["mortgage"].interest_rate_percent
+            panel["rate"] = f"{rate.normalize():f}" if rate else None
+        context.update(mortgage_panels=panels, selected_month=f"{year:04d}-{month:02d}")
     return render(request, "rental_property_detail.html", context)
-
-
-
-
-
 
 
 def rental_tax_summary(request, property_id):

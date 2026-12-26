@@ -19,6 +19,13 @@
     {% if field.name == "split_mode" %}
     {% include "parts/split_control.html" %}
     {% elif field.name in form.split_fields %}{# drawn by split_control.html #}
+    {% elif field.name == "is_one_time" %}
+    <div class="ui-pop-field ui-pop-wide ui-pop-rental ui-pop-check" data-field="is_one_time"
+         data-one-time-cra="{{ form.ONE_TIME_HINT.cra }}" data-one-time-over="{{ form.ONE_TIME_HINT.over }}">
+      <label>{{ field }} One-time cost</label>
+      <span class="ui-pop-hint">The property page shows it apart from running costs, like a new roof. Tax figures don't change.</span>
+      <span class="ui-pop-hint ui-pop-suggest" data-one-time-suggest hidden>A repair over $2,000: is this a one-time cost?</span>
+    </div>
     {% else %}
     <label class="ui-pop-field{% if field.name in form.wide %} ui-pop-wide{% endif %}{% if field.name in form.rental_only %} ui-pop-rental{% endif %}"
            data-field="{{ field.name }}">

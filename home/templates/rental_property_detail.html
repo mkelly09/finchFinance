@@ -1,723 +1,214 @@
-{% extends "base.html" %}
-{% load month_picker %}
-{% load finance_filters %}
-{% load humanize %}
+{% extends 'base.html' %}
+{% load finance_filters static %}
+{# FF-61: is the rental paying its way? Design: docs/ui/ff-61-property-cash.html. Figures: home/property_page.py. #}
+
+{% block body_attrs %} class="ui-body"{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-  <!-- Breadcrumb -->
-  <nav aria-label="breadcrumb" class="mb-3">
-    <ol class="breadcrumb finch-breadcrumb">
-      <li class="breadcrumb-item finch-breadcrumb-item"><a href="{% url 'rental_properties' %}?month={{ selected_month }}&range={{ selected_range }}">Owned Properties</a></li>
-      <li class="breadcrumb-item finch-breadcrumb-item active" aria-current="page">{{ property.name }}</li>
-    </ol>
-  </nav>
-
-  <h1 class="finch-page-header">🏠 {{ property.name }}</h1>
-  <p class="finch-page-subtitle">Complete financial snapshot for this owned property</p>
-
-  <!-- Summary Row -->
-  <div class="row g-3 mb-4">
-    <div class="col-md-8">
-      <div class="finch-summary-card h-100">
-        <div class="row text-center g-0">
-          <div class="col-4 border-end">
-            <div class="finch-summary-label">Rental Income</div>
-            <div class="finch-summary-value amount-income" style="font-size:1.3rem;">
-              {{ range_income_total|money }}
-            </div>
-          </div>
-          <div class="col-4 border-end">
-            <div class="finch-summary-label">Rental Expenses</div>
-            <div class="finch-summary-value amount-expense" style="font-size:1.3rem;">
-              {{ range_expense_total|money }}
-            </div>
-          </div>
-          <div class="col-4">
-            <div class="finch-summary-label">Net Profit</div>
-            <div class="finch-summary-value amount-net" style="font-size:1.3rem;">
-              {{ range_net_total|money }}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="col-md-4">
-      <div class="finch-summary-card h-100">
-        <div class="finch-summary-icon">🏦</div>
-        <div class="finch-summary-label">Equity (Est.)</div>
-        <div class="finch-summary-value amount-net">
-          {% if property.equity %}
-            {{ property.equity|money }}
-          {% else %}
-            —
-          {% endif %}
-        </div>
-        {% if property.ltv_pct %}
-        <div class="mt-1 text-muted small">
-          LTV: <strong>{{ property.ltv_pct|floatformat:1 }}%</strong>
-        </div>
-        {% endif %}
-      </div>
-    </div>
+<main class="ui ui-prop">
+{% if not property %}
+  <h1 class="ui-page-title">Properties</h1>
+  <section class="ui-card"><p class="ui-soft">No properties yet. Add one in the admin under Rental properties.</p></section>
+{% else %}
+  <div class="ui-prop-top">
+    <nav class="ui-toggle" aria-label="Properties">
+      {% for p in properties %}<a href="{% url 'rental_property_detail' p.pk %}?year={{ year }}&amp;tab={{ tab }}"{% if p.pk == property.pk %} aria-current="true"{% endif %}>{{ p.name }}</a>{% endfor %}
+    </nav>
+    <form method="get" class="ui-prop-year">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      <select name="year" aria-label="Year" onchange="this.form.submit()">
+        {% for y, label in year_options %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <noscript><button class="ui-btn">Show</button></noscript>
+    </form>
   </div>
 
-  <!-- Mortgage card -->
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-red">
-      <h5 class="mb-0">🏦 Mortgage Information</h5>
-    </div>
-      <p class="text-muted small mb-3">
-        Balances are tracked from your mortgage principal / prepayment expense categories.
-      </p>
-
-      {% if mortgage_panels %}
-        {% for panel in mortgage_panels %}
-          {% with m=panel.mortgage %}
-          <div class="border rounded p-2 mb-2">
-            <div class="d-flex flex-wrap justify-content-between align-items-end mb-2">
-              <div>
-                <div class="fw-semibold">
-                  {{ m.name }}
-                  {% if m.lender_name %}
-                    <span class="text-muted">— {{ m.lender_name }}</span>
-                  {% endif %}
-                </div>
-                <div class="text-muted small">
-                  {% if m.original_principal %}
-                    Original: {{ m.original_principal|money }}
-                    {% if m.origination_date %}
-                      ({{ m.origination_date|day }})
-                    {% endif %}
-                  {% else %}
-                    <span class="text-muted">Original principal not set</span>
-                  {% endif %}
-                </div>
-                <div class="text-muted small">
-                  YTD ({{ selected_month|slice:":4" }}):
-                  Principal:
-                  <strong>{{ panel.principal_ytd|money }}</strong>,
-                  Interest:
-                  <strong>{{ panel.interest_ytd|money }}</strong>
-                </div>
-              </div>
-              <div class="text-end">
-                <div class="small text-muted">Current balance</div>
-                <div class="fs-5 fw-semibold">
-                  {% if m.current_principal_balance is not None %}
-                    {{ m.current_principal_balance|money }}
-                  {% else %}
-                    <span class="text-muted">—</span>
-                  {% endif %}
-                </div>
-                <div class="mt-1">
-                  <button
-                    type="button"
-                    class="btn btn-outline-primary btn-sm"
-                    data-bs-toggle="collapse"
-                    data-bs-target="#mortgageDetails-{{ m.id }}"
-                    aria-expanded="false"
-                    aria-controls="mortgageDetails-{{ m.id }}">
-                    Toggle details
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div class="row small text-muted">
-              <div class="col-md-4 mb-1">
-                <div class="fw-semibold">Tracking start</div>
-                {% if m.tracking_start_principal and m.tracking_start_date %}
-                  <div>
-                    {{ m.tracking_start_principal|money }}
-                    on {{ m.tracking_start_date|day }}
-                  </div>
-                {% else %}
-                  <div>Not configured</div>
-                {% endif %}
-              </div>
-
-              <div class="col-md-4 mb-1">
-                <div class="fw-semibold">Rate &amp; term</div>
-                <div>
-                  {% if m.interest_rate_percent %}
-                    {{ m.interest_rate_percent|floatformat:3 }}%
-                  {% else %}
-                    <span class="text-muted">Rate not set</span>
-                  {% endif %}
-                  {% if m.term_start_date or m.term_end_date %}
-                    <br>
-                    {% if m.term_start_date %}From {{ m.term_start_date|day }}{% endif %}
-                    {% if m.term_end_date %}
-                      {% if m.term_start_date %}&nbsp;to{% else %}Term ends{% endif %}
-                      {{ m.term_end_date|day }}
-                    {% endif %}
-                  {% endif %}
-                </div>
-                {% if m.compounding_frequency %}
-                  <div>Compounding: {{ m.get_compounding_frequency_display }}</div>
-                {% endif %}
-              </div>
-
-              <div class="col-md-4 mb-1">
-                <div class="fw-semibold">Amortization progress</div>
-                {% if m.amortization_time_progress_pct %}
-                  <div>Time: {{ m.amortization_time_progress_pct|floatformat:1 }}%</div>
-                {% else %}
-                  <div>Time: <span class="text-muted">n/a</span></div>
-                {% endif %}
-
-                {% if m.principal_progress_pct %}
-                  <div>Principal: {{ m.principal_progress_pct|floatformat:1 }}%</div>
-                {% else %}
-                  <div>Principal: <span class="text-muted">n/a</span></div>
-                {% endif %}
-
-                {% if m.amortization_years_total %}
-                  <div>
-                    Total amortization: {{ m.amortization_years_total }} year{% if m.amortization_years_total != 1 %}s{% endif %}
-                    {% if m.amortization_months_extra %}
-                      + {{ m.amortization_months_extra }} month{% if m.amortization_months_extra != 1 %}s{% endif %}
-                    {% endif %}
-                  </div>
-                {% endif %}
-              </div>
-            </div>
-
-            <!-- Collapsible details: balance chart, prepayment, ledger, history -->
-            <div class="collapse mt-2" id="mortgageDetails-{{ m.id }}">
-              <hr class="my-2">
-
-              {% if panel.chart_labels %}
-                <h6 class="mb-2">Balance timeline ({{ selected_month|slice:":4" }})</h6>
-                <div class="mb-3 ui-chart ui-chart-small">
-                  <canvas
-                    id="mortgageBalanceChart-{{ m.id }}"
-                    data-labels="{{ panel.chart_labels|join:',' }}"
-                    data-balances="{{ panel.chart_balances|join:',' }}">
-                  </canvas>
-                </div>
-              {% endif %}
-
-              {% if m.regular_payment_amount and m.interest_rate_percent %}
-                <div class="border rounded p-2 mb-3 small">
-                  <div class="fw-semibold mb-1">Prepayment impact (per payment)</div>
-                  <div class="row g-2 align-items-center">
-                    <div class="col-md-4">
-                      <label class="form-label mb-1">Extra principal per payment ($)</label>
-                      <input
-                        type="number"
-                        step="10"
-                        min="0"
-                        class="form-control form-control-sm prepay-input"
-                        data-mortgage-id="{{ m.id }}"
-                        data-current-balance="{% if m.current_principal_balance %}{{ m.current_principal_balance }}{% else %}0{% endif %}"
-                        data-rate="{{ m.interest_rate_percent }}"
-                        data-payment="{{ m.regular_payment_amount }}"
-                        data-frequency="{{ m.payment_frequency }}">
-                    </div>
-                    <div class="col-md-8">
-                      <div id="prepaySummary-{{ m.id }}" class="text-muted">
-                        Enter an extra amount to see how it changes payoff timing and interest.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              {% endif %}
-
-              <h6 class="mb-2">Payment ledger ({{ selected_month|slice:":4" }})</h6>
-              <p class="text-muted small mb-2">
-                Actual payments from January 1, {{ selected_month|slice:":4" }} up to the end of the selected anchor month.
-                Projected rows show the remaining payments for this year, based on your rate and regular payment.
-              </p>
-
-              {% if panel.ledger_rows %}
-                <div class="table-responsive mb-2">
-                  <table class="table finch-table table-sm align-middle mb-0">
-                    <thead>
-                      <tr>
-                        <th style="width: 120px;">Date</th>
-                        <th style="width: 140px;">Type</th>
-                        <th style="width: 140px;">Payment</th>
-                        <th style="width: 140px;">Principal</th>
-                        <th style="width: 140px;">Interest</th>
-                        <th style="width: 160px;">Balance after</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {% for row in panel.ledger_rows %}
-                        <tr>
-                          <td>{{ row.date|day }}</td>
-                          <td>{{ row.payment_type }}</td>
-                          <td>
-                            {% if row.payment_total %}
-                              {{ row.payment_total|money }}
-                            {% else %}
-                              <span class="text-muted">—</span>
-                            {% endif %}
-                          </td>
-                          <td>
-                            {% if row.principal %}
-                              {{ row.principal|money }}
-                            {% else %}
-                              <span class="text-muted">—</span>
-                            {% endif %}
-                          </td>
-                          <td>
-                            {% if row.interest %}
-                              {{ row.interest|money }}
-                            {% else %}
-                              <span class="text-muted">—</span>
-                            {% endif %}
-                          </td>
-                          <td>
-                            {% if row.balance_after is not None %}
-                              {{ row.balance_after|money }}
-                            {% else %}
-                              <span class="text-muted">n/a</span>
-                            {% endif %}
-                          </td>
-                        </tr>
-                      {% endfor %}
-                    </tbody>
-                  </table>
-                </div>
-              {% else %}
-                <p class="text-muted mb-2">
-                  No mortgage principal/interest transactions found for this year (or tracking configuration is incomplete).
-                </p>
-              {% endif %}
-
-              {% if panel.projected_rows %}
-                <hr class="my-2">
-                <h6 class="mb-2">Projected payments (rest of {{ selected_month|slice:":4" }})</h6>
-                <div class="table-responsive mb-3">
-                  <table class="table finch-table table-sm align-middle mb-0">
-                    <thead>
-                      <tr>
-                        <th style="width: 120px;">Date</th>
-                        <th style="width: 140px;">Type</th>
-                        <th style="width: 140px;">Payment</th>
-                        <th style="width: 140px;">Principal</th>
-                        <th style="width: 140px;">Interest</th>
-                        <th style="width: 160px;">Balance after</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {% for row in panel.projected_rows %}
-                        <tr>
-                          <td>{{ row.date|day }}</td>
-                          <td>{{ row.payment_type }}</td>
-                          <td>{{ row.payment_total|money }}</td>
-                          <td>{{ row.principal|money }}</td>
-                          <td>{{ row.interest|money }}</td>
-                          <td>{{ row.balance_after|money }}</td>
-                        </tr>
-                      {% endfor %}
-                    </tbody>
-                  </table>
-                </div>
-              {% endif %}
-
-              {% if panel.history_years %}
-                <hr class="my-2">
-                <h6 class="mb-2">Mortgage history (all years)</h6>
-                <p class="text-muted small mb-1">
-                  Principal and interest paid per calendar year across all recorded transactions.
-                </p>
-                <div class="mb-2 ui-chart ui-chart-small">
-                  <canvas
-                    id="mortgageHistoryChart-{{ m.id }}"
-                    data-years="{{ panel.history_years|join:',' }}"
-                    data-principal="{{ panel.history_principal|join:',' }}"
-                    data-interest="{{ panel.history_interest|join:',' }}">
-                  </canvas>
-                </div>
-                <p class="text-muted small mb-0">
-                  Total principal repaid:
-                  <strong>{{ panel.history_total_principal|money }}</strong>
-                  {% if panel.history_pct_of_original %}
-                    ({{ panel.history_pct_of_original|floatformat:1 }}% of original principal)
-                  {% endif %}
-                </p>
-              {% endif %}
-            </div>
-          </div>
-          {% endwith %}
-        {% endfor %}
+  <div class="ui-prop-head">
+    <div>
+      {% if cash.empty %}
+        <p class="ui-prop-label">Nothing recorded for {{ property.name }} in {{ year }} yet.</p>
       {% else %}
-        <p class="text-muted mb-0">
-          No mortgage configured for this property yet. You can add one in the admin under
-          <em>Property mortgages</em> or inline on the property record.
-        </p>
+        <p class="ui-prop-label">{{ headline }}</p>
+        <div class="ui-prop-big ui-num">{{ cash.left|abs|money0 }}</div>
+        {% if cash.covered is not None %}
+          <p class="ui-prop-label">Rent covered {{ cash.covered }}% of running costs{% if cash.has_mortgage %} and the mortgage{% endif %}.</p>
+        {% endif %}
       {% endif %}
-  </div>
-
-  <!-- Property value & equity card -->
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-purple">
-      <div class="d-flex justify-content-between align-items-center">
-        <div>
-          <h5 class="mb-0">💎 Property Value &amp; Equity</h5>
-        </div>
-        <div>
-          <button
-            type="button"
-            class="btn btn-light btn-sm finch-btn-sm"
-            data-bs-toggle="modal"
-            data-bs-target="#editValueModal">
-            ✏️ Edit Value
-          </button>
-        </div>
-      </div>
     </div>
-      <p class="text-muted small mb-3">
-        Used for equity and LTV calculations. This does not affect any income/expense numbers.
-      </p>
-
-      <div class="row small mt-2">
-        <div class="col-md-4 mb-1">
-          <div class="fw-semibold">Estimated value</div>
-          {% if property.estimated_value %}
-            <div>{{ property.estimated_value|money0 }}</div>
-            {% if property.last_valued_date %}
-              <div class="text-muted">(as of {{ property.last_valued_date|day }})</div>
-            {% endif %}
-          {% else %}
-            <div class="text-muted">Not set</div>
-          {% endif %}
-        </div>
-        <div class="col-md-4 mb-1">
-          <div class="fw-semibold">Total mortgage balance</div>
-          {% if property.total_mortgage_balance %}
-            <div>{{ property.total_mortgage_balance|money }}</div>
-          {% else %}
-            <div class="text-muted">No active mortgages / balance n/a</div>
-          {% endif %}
-        </div>
-        <div class="col-md-4 mb-1">
-          <div class="fw-semibold">Equity &amp; LTV</div>
-          {% if property.equity %}
-            <div>Equity: {{ property.equity|money }}</div>
-            {% if property.ltv_pct %}
-              <div>LTV: {{ property.ltv_pct|floatformat:1 }}%</div>
-            {% endif %}
-          {% else %}
-            <div class="text-muted">Set value and mortgage tracking to see equity.</div>
-          {% endif %}
-        </div>
-      </div>
+    <nav class="ui-toggle" aria-label="Show">
+      <a href="?year={{ year }}&amp;tab=cash"{% if tab == "cash" %} aria-current="true"{% endif %}>Cash</a>
+      <a href="{% url 'rental_tax_summary' property.pk %}?year={{ year }}">Tax</a>
+      <a href="?year={{ year }}&amp;tab=mortgage"{% if tab == "mortgage" %} aria-current="true"{% endif %}>Mortgage</a>
+    </nav>
   </div>
 
-  <!-- Cashflow card -->
-  {{ trend_labels|json_script:"rp-trend-labels" }}
-  {{ trend_income|json_script:"rp-trend-income" }}
-  {{ trend_expenses|json_script:"rp-trend-expenses" }}
-  {{ trend_net|json_script:"rp-trend-net" }}
-
-  <div class="finch-card mb-4">
-    <div class="finch-card-header gradient-green">
-      <div class="d-flex flex-wrap justify-content-between align-items-center">
-        <div>
-          <h5 class="mb-0">📈 Cashflow Over Time</h5>
-          <div class="mt-1">
-            Net for range: <strong>{{ range_net_total|money }}</strong>
-          </div>
-        </div>
-        <div class="mt-2 mt-md-0 d-flex flex-wrap gap-2 align-items-end">
-          {% month_picker selected_month "Up to" %}
-          <form method="get" class="row g-1 align-items-end">
-            <div class="col-auto">
-              <label for="range" class="form-label mb-0 small">Range</label>
-              <select name="range" id="range" class="form-select form-select-sm" onchange="this.form.submit()">
-                {% for key,label in range_options %}
-                  <option value="{{ key }}" {% if selected_range == key %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-              </select>
+  {% if tab == "cash" %}
+    {% if not cash.empty %}
+      <section class="ui-card ui-prop-bars" aria-label="Rent, running costs and the mortgage">
+        {% for b in bars %}
+          {% if b.rows %}
+            <button type="button" class="ui-prop-w ui-prop-open" aria-expanded="false" aria-controls="bar-{{ b.key }}">
+          {% else %}
+            <div class="ui-prop-w">
+          {% endif %}
+              <span class="ui-prop-name{% if b.rows %} ui-nw-open-name{% endif %}">{{ b.name }}</span>
+              <span class="ui-prop-t" aria-hidden="true"><i class="ui-prop-{{ b.key }}" style="left: {{ b.left }}%; width: {{ b.width }}%"></i>{% if b.zero is not None %}<u style="left: {{ b.zero }}%"></u>{% endif %}</span>
+              <b class="ui-num">{% if b.key == "left" %}{{ b.amount|money0:"+" }}{% else %}{{ b.amount|money0 }}{% endif %}</b>
+          {% if b.rows %}
+            </button>
+            <div class="ui-prop-in" id="bar-{{ b.key }}" hidden>
+              {% for name, amount in b.rows %}
+                <div class="ui-prop-r"><span>{{ name }}</span><span class="ui-num">{{ amount|money0 }}</span></div>
+              {% endfor %}
             </div>
-            <noscript><div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Show</button></div></noscript>
-          </form>
-        </div>
-      </div>
+          {% else %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </section>
+      <p class="ui-prop-note">Click Rent, Running costs or Mortgage for what's in it.{% if cash.one_time %} One-time costs aren't in these bars: they're below.{% endif %}</p>
+
+      {% for o in cash.one_time %}
+        <section class="ui-card ui-prop-one">
+          <div>
+            <b>One-time: {{ o.name }}</b>
+            <small>{% if o.items|length == 1 %}{{ o.items.0.vendor_name }}, {{ o.items.0.date|day }}{% else %}{{ o.items|length }} payments, {{ o.first|day }} to {{ o.last|day }}{% endif %}{% if o.buckets %}, paid from the {{ o.buckets|join:" and " }} bucket{% endif %}. Shown apart from running costs.</small>
+          </div>
+          <b class="ui-num">{{ o.amount|negate|money0 }}</b>
+        </section>
+      {% endfor %}
+    {% endif %}
+
+    <div class="ui-prop-three">
+      <section class="ui-card">
+        <small>{% if value is None %}Value{% elif property.last_valued_date %}Value, set {{ property.last_valued_date|month }}{% else %}Value, no valuation date{% endif %}</small>
+        <b class="ui-num">{% if value is None %}Not set{% else %}{{ value|money0 }}{% endif %}</b>
+      </section>
+      <section class="ui-card">
+        <small>Mortgage</small>
+        <b class="ui-num">{% if not cash.has_mortgage %}None{% elif mortgage_owing is None %}Not known{% else %}{{ mortgage_owing|money0 }}{% endif %}</b>
+      </section>
+      <section class="ui-card">
+        <small>Yours</small>
+        <b class="ui-num">{% if yours is None %}Set a value{% else %}{{ yours|money0 }}{% endif %}</b>
+      </section>
     </div>
-      <div class="ui-chart"><canvas id="rentalTrendChart"></canvas></div>
-  </div>
+    <details class="ui-prop-value">
+      <summary>Change the value</summary>
+      <form method="post" class="ui-prop-value-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_property_value">
+        <label class="ui-pop-field">Value ($)
+          <input type="number" step="0.01" min="0" name="estimated_value" value="{% if value is not None %}{{ value|stringformat:'s' }}{% endif %}">
+        </label>
+        <label class="ui-pop-field">As of
+          <input type="date" name="last_valued_date" value="{% if property.last_valued_date %}{{ property.last_valued_date|date:'Y-m-d' }}{% endif %}">
+        </label>
+        <button class="ui-btn ui-btn-go">Save</button>
+      </form>
+    </details>
 
-  <!-- Edit value modal -->
-  <div class="modal fade" id="editValueModal" tabindex="-1" aria-labelledby="editValueModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <form method="post">
-          {% csrf_token %}
-          <input type="hidden" name="action" value="update_property_value">
-          <input type="hidden" name="month" value="{{ selected_month }}">
-          <input type="hidden" name="range" value="{{ selected_range }}">
+    {% if not cash.empty %}
+      <section class="ui-card ui-prop-card">
+        <h2 class="ui-section-title">Month by month</h2>
+        <div class="ui-chart"><canvas id="propertyMonthsChart"></canvas></div>
+      </section>
 
-          <div class="modal-header">
-            <h5 class="modal-title" id="editValueModalLabel">Edit estimated value</h5>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-          </div>
-          <div class="modal-body">
-            <div class="mb-2">
-              <label class="form-label">Estimated value ($)</label>
-              <input type="number"
-                     step="1000"
-                     min="0"
-                     name="estimated_value"
-                     class="form-control"
-                     value="{% if property.estimated_value %}{{ property.estimated_value }}{% endif %}">
-            </div>
-            <div class="mb-0">
-              <label class="form-label">As of</label>
-              <input type="date"
-                     name="last_valued_date"
-                     class="form-control"
-                     value="{% if property.last_valued_date %}{{ property.last_valued_date|date:'Y-m-d' }}{% endif %}">
-            </div>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="submit" class="btn btn-primary">Save</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  {% include "parts/charts.html" %}
-  <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      const C = FinchCharts.color;
-      const read = (id) => JSON.parse(document.getElementById(id).textContent);
-      FinchCharts.line("rentalTrendChart", {
-        label: "Rental income, expenses and net by month", labels: read("rp-trend-labels"),
-        series: [
-          { name: "Rental Income", color: C.moneyIn, data: read("rp-trend-income") },
-          { name: "Rental Expenses", color: C.moneyOut, data: read("rp-trend-expenses") },
-          { name: "Net", color: C.total, data: read("rp-trend-net") },
-        ],
-      });
-
-      // Mortgage balance charts
-      document.querySelectorAll("canvas[id^='mortgageBalanceChart-']").forEach((canvas) => {
-        const labels = canvas.dataset.labels || "", balances = canvas.dataset.balances || "";
-        if (!labels || !balances) return;
-        FinchCharts.line(canvas, { small: true, label: "Mortgage balance", labels: labels.split(","),
-          series: [{ name: "Balance", color: C.debt, data: balances.split(",").map(parseFloat) }] });
-      });
-
-      // Mortgage history charts (principal and interest by year)
-      document.querySelectorAll("canvas[id^='mortgageHistoryChart-']").forEach((canvas) => {
-        const years = canvas.dataset.years || "", principal = canvas.dataset.principal || "";
-        const interest = canvas.dataset.interest || "";
-        if (!years || !principal) return;
-        FinchCharts.stackedBar(canvas, { label: "Principal and interest paid by year", labels: years.split(","),
-          total: "Paid",
-          series: [
-            { name: "Principal", color: C.homes, data: principal.split(",").map(parseFloat) },
-            { name: "Interest", color: C.debt, data: interest ? interest.split(",").map(parseFloat) : [] },
-          ] });
-      });
-
-      // Prepayment impact simulator
-      function amortize(balance, annualRate, paymentPerPeriod, paymentsPerYear, startDate) {
-        const ratePerPeriod = annualRate / paymentsPerYear;
-        let periods = 0;
-        let totalInterest = 0;
-        let date = new Date(startDate.getTime());
-
-        function nextDate(d) {
-          const nd = new Date(d.getTime());
-          if (paymentsPerYear === 12) {
-            nd.setMonth(nd.getMonth() + 1);
-          } else if (paymentsPerYear === 26) {
-            nd.setDate(nd.getDate() + 14);
-          } else if (paymentsPerYear === 52) {
-            nd.setDate(nd.getDate() + 7);
-          } else {
-            nd.setMonth(nd.getMonth() + 1);
-          }
-          return nd;
-        }
-
-        if (paymentPerPeriod <= balance * ratePerPeriod) {
-          return { periods: null, totalInterest: null, endDate: null };
-        }
-
-        while (balance > 0 && periods < 2000) {
-          const interest = balance * ratePerPeriod;
-          let principal = paymentPerPeriod - interest;
-          if (principal > balance) {
-            principal = balance;
-          }
-          totalInterest += interest;
-          balance -= principal;
-          periods += 1;
-          date = nextDate(date);
-        }
-
-        return { periods, totalInterest, endDate: date };
-      }
-
-      function paymentsPerYearForFrequency(freq) {
-        if (freq === "MONTHLY") return 12;
-        if (freq === "BIWEEKLY" || freq === "ACCEL_BIWEEKLY") return 26;
-        if (freq === "WEEKLY") return 52;
-        return 12;
-      }
-
-      document.querySelectorAll(".prepay-input").forEach((input) => {
-        const mortgageId = input.getAttribute("data-mortgage-id");
-        const summaryEl = document.getElementById("prepaySummary-" + mortgageId);
-        if (!summaryEl) return;
-
-        function recalc() {
-          const extra = parseFloat(input.value || "0");
-          const balance = parseFloat(input.getAttribute("data-current-balance") || "0");
-          const rate = parseFloat(input.getAttribute("data-rate") || "0") / 100.0;
-          const payment = parseFloat(input.getAttribute("data-payment") || "0");
-          const freq = input.getAttribute("data-frequency") || "MONTHLY";
-
-          if (!balance || !rate || !payment) {
-            summaryEl.textContent = "Configure balance, rate, and payment to see impact.";
-            return;
-          }
-
-          const paymentsPerYear = paymentsPerYearForFrequency(freq);
-          const today = new Date();
-
-          const base = amortize(balance, rate, payment, paymentsPerYear, today);
-          const withExtra = amortize(balance, rate, payment + extra, paymentsPerYear, today);
-
-          if (!base.periods || !withExtra.periods) {
-            summaryEl.textContent = "Payment is too small for this balance/rate.";
-            return;
-          }
-
-          const monthsBase = (base.periods / paymentsPerYear) * 12.0;
-          const monthsExtra = (withExtra.periods / paymentsPerYear) * 12.0;
-          const monthsSaved = monthsBase - monthsExtra;
-          const interestSaved = base.totalInterest - withExtra.totalInterest;
-
-          const options = { year: "numeric", month: "short" };
-          const baseDateStr = base.endDate.toLocaleDateString(undefined, options);
-          const extraDateStr = withExtra.endDate.toLocaleDateString(undefined, options);
-
-          summaryEl.innerHTML =
-            `Baseline payoff: <strong>${baseDateStr}</strong>. ` +
-            `With <strong>$${extra.toFixed(0)}</strong> extra per payment, payoff becomes ` +
-            `<strong>${extraDateStr}</strong> (about <strong>${monthsSaved.toFixed(1)}</strong> months sooner) ` +
-            `and saves roughly <strong>$${interestSaved.toFixed(0)}</strong> in interest (approximate).`;
-        }
-
-        input.addEventListener("change", recalc);
-        input.addEventListener("keyup", recalc);
-      });
-    });
-  </script>
-
-  <!-- Monthly drilldown cards (unchanged) -->
-  {% for row in month_rows %}
-    <div class="card shadow-sm mb-3">
-      <div class="card-body">
-        <div class="d-flex justify-content-between align-items-end">
-          <h5 class="mb-0">{{ row.month|month }}</h5>
-          <div class="text-muted">
-            Rental Income: <strong>{{ row.income_total|money }}</strong>
-            &nbsp;•&nbsp;
-            Rental Expenses: <strong>{{ row.expense_total|money }}</strong>
-            &nbsp;•&nbsp;
-            Net: <strong>{{ row.net_total|money }}</strong>
-          </div>
+      <details class="ui-card ui-prop-card ui-nw-table">
+        <summary>Every month in numbers</summary>
+        <div class="ui-nw-scroll">
+          <table>
+            <thead><tr><th>Month</th><th>Rent</th><th>Running costs</th><th>Mortgage</th><th>Left over</th>{% if cash.one_time %}<th>One-time</th>{% endif %}</tr></thead>
+            <tbody>
+              {% for m in months %}
+                <tr><td>{{ m.month|month }}</td><td>{{ m.rent|money0 }}</td><td>{{ m.running|money0 }}</td><td>{{ m.mortgage|money0 }}</td>
+                  <td><b>{{ m.left|money0:"+" }}</b></td>{% if cash.one_time %}<td>{% if m.one_time %}{{ m.one_time|money0 }}{% endif %}</td>{% endif %}</tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    {% endif %}
+  {% else %}
+    {% for panel in mortgage_panels %}
+      {% with m=panel.mortgage %}
+      <section class="ui-card ui-prop-card">
+        <h2 class="ui-section-title">{{ m.name }}</h2>
+        {% if m.lender_name %}<small class="ui-prop-note">{{ m.lender_name }}</small>{% endif %}
+        <div class="ui-prop-facts">
+          <div class="ui-prop-r"><span>Balance {% if this_year %}today{% else %}at the end of {{ year }}{% endif %}</span><b class="ui-num">{% if panel.balance is not None %}{{ panel.balance|money }}{% else %}Not known{% endif %}</b></div>
+          <div class="ui-prop-r"><span>Rate</span><b class="ui-num">{% if m.interest_rate_percent %}{{ panel.rate }}%{% else %}Not set{% endif %}</b></div>
+          <div class="ui-prop-r"><span>Payment</span><b class="ui-num">{% if m.regular_payment_amount %}{{ m.regular_payment_amount|money }} {{ panel.payment_words }}{% else %}Not set{% endif %}</b></div>
+          <div class="ui-prop-r"><span>Paid down in {{ year_label }}</span><b class="ui-num">{{ panel.principal_ytd|money }}</b></div>
+          <div class="ui-prop-r"><span>Interest in {{ year_label }}</span><b class="ui-num">{{ panel.interest_ytd|money }}</b></div>
+          {% if m.term_end_date %}<div class="ui-prop-r"><span>Term ends</span><b>{{ m.term_end_date|day }}</b></div>{% endif %}
+          {% if m.original_principal %}<div class="ui-prop-r"><span>Borrowed</span><b class="ui-num">{{ m.original_principal|money0 }}{% if m.origination_date %}, {{ m.origination_date|day }}{% endif %}</b></div>{% endif %}
         </div>
 
-        <hr>
-
-        <h6 class="mb-2">Rental Income</h6>
-        {% if row.incomes %}
-          <div class="table-responsive mb-3">
-            <table class="table finch-table table-sm align-middle mb-0">
-              <thead>
-                <tr>
-                  <th style="width: 120px;">Date</th>
-                  <th style="width: 220px;">Source</th>
-                  <th style="width: 160px;">Unit</th>
-                  <th style="width: 140px;">Amount</th>
-                  <th style="width: 160px;">Account</th>
-                  <th>Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for inc in row.incomes %}
-                  <tr>
-                    <td>{{ inc.date|day }}</td>
-                    <td>{{ inc.source }}</td>
-                    <td>
-                      {% if inc.rental_unit %}
-                        {{ inc.rental_unit.name }}
-                      {% else %}
-                        <span class="text-muted">—</span>
-                      {% endif %}
-                    </td>
-                    <td class="amount-income">{{ inc.amount|money:"+" }}</td>
-                    <td>{% if inc.bank_account %}{{ inc.bank_account.name }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                    <td>{{ inc.notes }}</td>
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
+        {% if panel.chart_labels %}
+          <h3 class="ui-nw-small-title">Balance through {{ year }}</h3>
+          <div class="ui-chart ui-chart-small">
+            <canvas id="mortgageBalanceChart-{{ m.id }}" data-labels="{{ panel.chart_labels|join:',' }}" data-balances="{{ panel.chart_balances|join:',' }}"></canvas>
           </div>
-        {% else %}
-          <p class="text-muted">No rental income transactions found for this month.</p>
         {% endif %}
 
-        <h6 class="mb-2">Rental Expenses</h6>
-        {% if row.expenses %}
-          <div class="table-responsive">
-            <table class="table finch-table table-sm align-middle mb-0">
-              <thead>
-                <tr>
-                  <th style="width: 120px;">Date</th>
-                  <th style="width: 220px;">Vendor</th>
-                  <th style="width: 160px;">Unit</th>
-                  <th style="width: 160px;">CRA Category</th>
-                  <th style="width: 140px;">Amount</th>
-                  <th style="width: 160px;">Account</th>
-                  <th>Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for exp in row.expenses %}
-                  <tr>
-                    <td>{{ exp.date|day }}</td>
-                    <td>{{ exp.vendor_name }}</td>
-                    <td>
-                      {% if exp.rental_unit %}
-                        {{ exp.rental_unit.name }}
-                      {% else %}
-                        <span class="text-muted">—</span>
-                      {% endif %}
-                    </td>
-                    <td>
-                      {% if exp.cra_category %}
-                        {{ exp.cra_category.name }}
-                      {% else %}
-                        <span class="text-muted">—</span>
-                      {% endif %}
-                    </td>
-                    <td>{{ exp.amount|money }}</td>
-                    <td>{% if exp.bank_account %}{{ exp.bank_account.name }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
-                    <td>{{ exp.notes }}</td>
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
+        {% if m.regular_payment_amount and m.interest_rate_percent %}
+          <div class="ui-prop-prepay">
+            <label class="ui-pop-field">Extra principal each payment ($)
+              <input type="number" step="10" min="0" class="prepay-input" data-mortgage-id="{{ m.id }}"
+                     data-current-balance="{% if m.current_principal_balance %}{{ m.current_principal_balance|stringformat:'s' }}{% else %}0{% endif %}"
+                     data-rate="{{ m.interest_rate_percent|stringformat:'s' }}" data-payment="{{ m.regular_payment_amount|stringformat:'s' }}"
+                     data-frequency="{{ m.payment_frequency }}">
+            </label>
+            <p id="prepaySummary-{{ m.id }}" class="ui-prop-note">Type an extra amount to see how much sooner it's paid off and the interest saved.</p>
           </div>
-        {% else %}
-          <p class="text-muted mb-0">No rental expense transactions found for this month.</p>
         {% endif %}
-      </div>
-    </div>
-  {% endfor %}
-</div>
+
+        <details class="ui-nw-table ui-prop-sub">
+          <summary>Payments in {{ year }}</summary>
+          {% if panel.ledger_rows or panel.projected_rows %}
+            <div class="ui-nw-scroll">
+              <table>
+                <thead><tr><th>Date</th><th>Type</th><th>Payment</th><th>Principal</th><th>Interest</th><th>Balance after</th></tr></thead>
+                <tbody>
+                  {% for row in panel.ledger_rows %}
+                    <tr><td>{{ row.date|day }}</td><td>{{ row.payment_type }}</td><td>{{ row.payment_total|money }}</td>
+                      <td>{{ row.principal|money }}</td><td>{{ row.interest|money }}</td>
+                      <td>{% if row.balance_after is not None %}{{ row.balance_after|money }}{% endif %}</td></tr>
+                  {% endfor %}
+                  {% for row in panel.projected_rows %}
+                    <tr class="ui-prop-projected"><td>{{ row.date|day }}</td><td>Expected</td><td>{{ row.payment_total|money }}</td>
+                      <td>{{ row.principal|money }}</td><td>{{ row.interest|money }}</td><td>{{ row.balance_after|money }}</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% if panel.projected_rows %}<small class="ui-prop-note">Grey rows are the payments still to come this year, from the rate and the regular payment.</small>{% endif %}
+          {% else %}
+            <p class="ui-prop-note">No principal or interest payments in {{ year }}, or the mortgage's categories aren't set.</p>
+          {% endif %}
+        </details>
+
+        {% if panel.history_years %}
+          <h3 class="ui-nw-small-title">Paid each year</h3>
+          <div class="ui-chart ui-chart-small">
+            <canvas id="mortgageHistoryChart-{{ m.id }}" data-years="{{ panel.history_years|join:',' }}"
+                    data-principal="{{ panel.history_principal|join:',' }}" data-interest="{{ panel.history_interest|join:',' }}"></canvas>
+          </div>
+          <small class="ui-prop-note">Principal repaid in all: {{ panel.history_total_principal|money0 }}{% if panel.history_pct_of_original %} ({{ panel.history_pct_of_original|floatformat:1 }}% of what was borrowed){% endif %}.</small>
+        {% endif %}
+      </section>
+      {% endwith %}
+    {% empty %}
+      <section class="ui-card ui-prop-card"><p class="ui-soft">No mortgage on {{ property.name }}. Add one in the admin under Property mortgages.</p></section>
+    {% endfor %}
+  {% endif %}
+{% endif %}
+</main>
+
+{% if property %}
+{{ chart|json_script:"property-months-data" }}
+{% include "parts/charts.html" %}
+<script src="{% static 'js/property-page.js' %}"></script>
+{% endif %}
 {% endblock %}

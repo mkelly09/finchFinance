@@ -16,7 +16,7 @@ class NavTests(TestCase):
 
     def current(self, url):
         """The tabs marked current, in the top bar and the phone's bar."""
-        html = self.client.get(url).content.decode()
+        html = self.client.get(url, follow=True).content.decode()   # /rental-properties/ opens the first property
         return re.findall(r'aria-current="page">([^<]+)<', html)
 
     def test_current_tab(self):

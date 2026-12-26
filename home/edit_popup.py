@@ -52,19 +52,22 @@ def _accounts():
 class ExpensePopupForm(SplitMixin, PopupForm):
     receipts = MultipleFileField(required=False, label="Receipt")
     wide = ()
-    rental_only = ("cra_category",)
+    rental_only = ("cra_category", "is_one_time")
+    # FF-61: suggest "One-time cost" for a repair this big (static/js/edit-popup.js shows the hint)
+    ONE_TIME_HINT = {"cra": "Maintenance & repairs", "over": 2000}
 
     class Meta:
         model = Expense
         fields = ["vendor_name", "amount", "category", "date", "bank_account", "withholding_category",
-                  "rental_unit", "cra_category", "location", "notes"]
+                  "rental_unit", "cra_category", "is_one_time", "location", "notes"]
         labels = {"vendor_name": "Vendor", "bank_account": "Account", "withholding_category": "Pay from bucket",
                   "rental_unit": "Rental unit", "cra_category": "CRA category", "notes": "Note"}
         widgets = {"date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
                    "notes": forms.TextInput(), "amount": forms.NumberInput(attrs={"step": "0.01"})}
 
     field_order = ["vendor_name", "amount", "category", "date", "bank_account", "withholding_category",
-                   "rental_unit", "receipts", "cra_category", *SplitMixin.split_fields, "location", "notes"]
+                   "rental_unit", "receipts", "cra_category", *SplitMixin.split_fields, "is_one_time", "location",
+                   "notes"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

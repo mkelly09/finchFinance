@@ -417,6 +417,9 @@ class Expense(models.Model):
     # 0 is a real value here, so test with "is not None".
     split_business_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     split_rental_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    # FF-61: a rental cost that doesn't come every year (a roof). Display only: the property page shows it apart from
+    # running costs. Tax totals and the tax package count it exactly as before.
+    is_one_time = models.BooleanField("One-time cost", default=False)
 
     @property
     def has_hand_split(self):

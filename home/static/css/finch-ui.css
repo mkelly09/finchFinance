@@ -1670,3 +1670,71 @@ td > .ui-nw-open { padding: 0; }
 .ui-nw-movers-list small { color: var(--ui-soft); }
 .ui-nw-movers-list .ui-nw-line { padding: 6px 0; }
 .ui-nw-movers-list small + .ui-nw-line { border-top: 0; }
+
+/* ----- Property page (FF-61): docs/ui/ff-61-property-cash.html ----- */
+.ui-toggle a { display: inline-flex; align-items: center; min-height: 38px; padding: 0 15px; border-radius: 8px;
+    font: 500 15px var(--ui-font); color: var(--ui-ink); text-decoration: none; }
+.ui-toggle a[aria-current="true"] { background: var(--ui-card); font-weight: 600; box-shadow: 0 1px 2px #1d2a2f26; }
+.ui-toggle a:hover { color: var(--ui-ink); text-decoration: underline; }
+.ui-toggle a[aria-current="true"]:hover { text-decoration: none; }
+.ui-prop { max-width: 960px; margin: 0 auto; padding: 22px 24px 30px; }
+.ui-prop-top, .ui-prop-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ui-prop-head { margin-top: 18px; }
+.ui-prop-year select { font: 500 15px var(--ui-font); min-height: 44px; padding: 0 10px; border: 1px solid var(--ui-edge);
+    border-radius: 10px; background: var(--ui-card); color: var(--ui-ink); }
+.ui-prop-label { font-size: 15px; color: var(--ui-soft); margin: 0; }
+.ui-prop-big { font-size: 42px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+.ui-prop-note { display: block; color: var(--ui-soft); font-size: 13px; margin: 6px 0 0; }
+.ui-prop .ui-card { margin-top: 14px; }
+.ui-prop-bars { padding: 4px 20px; }
+.ui-prop-w { display: grid; grid-template-columns: 170px minmax(0, 1fr) 110px; gap: 16px; align-items: center; width: 100%;
+    min-height: 50px; border: 0; border-top: 1px solid var(--ui-line); background: none; color: inherit;
+    font: 600 16px var(--ui-font); text-align: left; padding: 0; }
+.ui-prop-bars > .ui-prop-w:first-child { border-top: 0; }
+.ui-prop-w > b { text-align: right; }
+button.ui-prop-w { cursor: pointer; }
+button.ui-prop-w:hover { background: var(--ui-hover); box-shadow: -10px 0 0 var(--ui-hover), 10px 0 0 var(--ui-hover); }
+.ui-prop-t { position: relative; height: 18px; }
+.ui-prop-t i { position: absolute; top: 0; height: 18px; border-radius: 3px; }
+.ui-prop-t u { position: absolute; top: -16px; bottom: -16px; width: 1px; background: var(--ui-soft); }
+.ui-prop-rent { background: var(--ui-go); }
+.ui-prop-running, .ui-prop-mortgage { background: #8aa39b; }
+.ui-prop-left { background: #e5b53a; }
+.ui-prop-in { padding: 0 0 10px 18px; color: var(--ui-soft); }
+.ui-prop-r { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-top: 1px solid var(--ui-line);
+    font-size: 15px; }
+.ui-prop-in > .ui-prop-r:first-child, .ui-prop-facts > .ui-prop-r:first-child { border-top: 0; }
+.ui-prop-one { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.ui-prop-one small { display: block; color: var(--ui-soft); font-size: 13px; margin-top: 2px; }
+.ui-prop-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ui-prop-three small { display: block; color: var(--ui-soft); font-size: 13px; }
+.ui-prop-three b { display: block; font-size: 20px; }
+.ui-prop-value { margin-top: 8px; font-size: 14px; }
+.ui-prop-value summary { cursor: pointer; color: var(--ui-go); display: inline-block; padding: 6px 0; }
+.ui-prop-value-form { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-top: 6px; }
+.ui-prop-value-form input, .ui-prop-prepay input { display: block; min-height: 44px; margin-top: 2px; padding: 0 10px;
+    border: 1px solid var(--ui-edge); border-radius: 10px; font: 16px var(--ui-font); background: var(--ui-card); }
+.ui-prop-facts { margin-top: 8px; }
+.ui-prop-prepay { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--ui-line); }
+.ui-prop-prepay input { width: 220px; max-width: 100%; }
+.ui-prop-sub { margin-top: 14px; }
+.ui-prop-sub summary { cursor: pointer; font-weight: 600; }
+.ui-prop-projected td { color: var(--ui-soft); }
+@media (max-width: 640px) {
+    .ui-prop { padding: 16px 14px; }
+    .ui-prop .ui-card { padding: 12px 14px; }
+    .ui-prop-w { grid-template-columns: 1fr auto; gap: 6px 12px; padding: 10px 0; }
+    .ui-prop-t { grid-column: 1 / -1; grid-row: 2; }
+    .ui-prop-t u { top: -3px; bottom: -3px; }
+    .ui-prop-big { font-size: 34px; }
+    .ui-prop-three { gap: 8px; }
+    .ui-prop-three .ui-card { padding: 10px; }
+    .ui-prop-three b { font-size: 16px; }
+}
+/* FF-61: the pop-up's "One-time cost" tick */
+.ui-pop-check label { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; color: var(--ui-ink);
+    cursor: pointer; }
+.ui-pop-check input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--ui-go); }
+.ui-pop-hint { display: block; font-size: 13px; color: var(--ui-soft); }
+.ui-pop-hint[hidden] { display: none; }
+.ui-pop-suggest { color: var(--ui-warn); font-weight: 600; margin-top: 2px; }

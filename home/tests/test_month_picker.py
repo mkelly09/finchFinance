@@ -88,8 +88,7 @@ class CarryOverTests(TestCase):
 
     def test_picker_checks_closed_months_and_keeps_other_settings(self):
         MonthEndClose.objects.create(month=date(2026, 8, 1), total_income=0, total_expenses=0, net_savings=0)
-        prop = make_property("Cottage")
-        html = self.client.get(f"/rental-properties/{prop.pk}/?month=2026-09&range=12").content.decode()
+        html = self.client.get("/withholdings/?month=2026-09&range=12").content.decode()
         self.assertIn('aria-label="August 2026, closed"', html)
         self.assertIn('aria-label="September 2026"', html)
         self.assertIn('href="?month=2026-10&amp;range=12"', html)  # the next month keeps the range

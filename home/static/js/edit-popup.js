@@ -96,6 +96,20 @@
     if (unit) { unit.addEventListener('change', rental); rental(); }
     if (window.finchSplit) window.finchSplit.refresh(form);
 
+    // FF-61: suggest "One-time cost" for a big repair (the size and CRA category: home/edit_popup.py)
+    const oneTime = form.querySelector('[data-field=is_one_time]');
+    if (oneTime) {
+      const tick = oneTime.querySelector('input[type=checkbox]'), suggest = oneTime.querySelector('[data-one-time-suggest]');
+      const cra = form.querySelector('select[name=cra_category]'), amount = form.querySelector('input[name=amount]');
+      const hint = function () {
+        const picked = cra && cra.selectedIndex >= 0 ? cra.options[cra.selectedIndex].text : '';
+        suggest.hidden = tick.checked || picked !== oneTime.dataset.oneTimeCra ||
+          !(parseFloat(amount && amount.value) > parseFloat(oneTime.dataset.oneTimeOver));
+      };
+      [tick, cra, amount].forEach(function (el) { if (el) { el.addEventListener('change', hint); el.addEventListener('input', hint); } });
+      hint();
+    }
+
     form.addEventListener('submit', function (e) { e.preventDefault(); send(form); });
     form.querySelector('[data-edit-cancel]').addEventListener('click', close);
     const del = form.querySelector('[data-edit-delete]');

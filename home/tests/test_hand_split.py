@@ -89,10 +89,10 @@ class FourPagesTests(TestCase):
         self.assertEqual((t["raw"], t["jenna"], t["personal"], t["rental"]), self.expected)
         self.assertContains(page, "Set by hand")
 
-    def test_properties_page(self):
-        page = self.client.get(reverse("rental_properties") + f"?year={YEAR}")
-        row = next(r for r in page.context["rows"] if r["property"] == self.prop)
-        self.assertEqual((row["alloc_jenna"], row["alloc_personal"], row["alloc_rental"]), self.expected[1:])
+    def test_property_page(self):
+        # The property page (FF-61) counts what was paid; the split is the tax summary's job.
+        page = self.client.get(reverse("rental_property_detail", args=[self.prop.pk]) + f"?year={YEAR}")
+        self.assertEqual(page.context["cash"].running, self.expected[0])
 
     def test_export(self):
         response = self.client.get(reverse("rental_tax_export", args=[self.prop.pk]) + f"?year={YEAR}")
