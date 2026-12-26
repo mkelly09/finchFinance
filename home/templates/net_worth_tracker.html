@@ -13,7 +13,7 @@
         <h1 class="ui-nw-label">Net worth at the end of {{ p.latest_name }}</h1>
         <div class="ui-nw-big ui-num">{{ p.latest.total|money0 }}</div>
         {% if p.change is not None %}
-          <p class="ui-nw-chg"><b>{{ p.change|money0:"+" }}</b> in {{ p.latest.month|date:"F" }}{% if p.six_change is not None %}, <b>{{ p.six_change|money0:"+" }}</b> {{ p.six_label }}{% endif %}</p>
+          <p class="ui-nw-chg"><b>{{ p.change|money0:"+" }}</b> in {{ p.latest.month|date:"F" }}{% for n, s in p.spans.items %}<span data-span="{{ n }}"{% if n != 12 %} hidden{% endif %}>, <b>{{ s.change|money0:"+" }}</b> {{ s.label }}</span>{% endfor %}</p>
         {% endif %}
         <small class="ui-nw-live">Today so far: {{ current_net_worth|money0 }}</small>
       {% else %}
@@ -42,11 +42,22 @@
         <section class="ui-card ui-nw-card">
           <h2 class="ui-section-title">What changed in {{ p.latest.month|date:"F" }}</h2>
           <div class="ui-nw-lines">
-            {% for name, amount in p.changes %}
-              <div class="ui-nw-line"><span>{{ name }}</span><b class="ui-num">{{ amount|money0:"+" }}</b></div>
+            {% for c in p.changes %}
+              {% if c.detail %}
+                <button type="button" class="ui-nw-line ui-nw-open" aria-expanded="false" aria-controls="chg-{{ forloop.counter }}">
+                  <span class="ui-nw-open-name">{{ c.name }}</span><b class="ui-num">{{ c.amount|money0:"+" }}</b></button>
+                <div class="ui-nw-behind" id="chg-{{ forloop.counter }}" hidden>
+                  {% for name, amount in c.detail %}
+                    <div class="ui-nw-line"><span>{{ name }}</span><span class="ui-num">{{ amount|money0:"+" }}</span></div>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <div class="ui-nw-line"><span>{{ c.name }}</span><b class="ui-num">{{ c.amount|money0:"+" }}</b></div>
+              {% endif %}
             {% endfor %}
             <div class="ui-nw-line ui-nw-line-total"><b>Total</b><b class="ui-num">{{ p.change|money0:"+" }}</b></div>
           </div>
+          <small class="ui-nw-note">Click a line for the accounts and homes behind it.</small>
         </section>
       {% endif %}
 
@@ -111,13 +122,26 @@
   {% if p.rows %}
     <details class="ui-card ui-nw-card ui-nw-table">
       <summary>Every month in numbers</summary>
+      <small class="ui-nw-note">Click a month for its biggest moves.</small>
       <div class="ui-nw-scroll">
         <table>
           <thead><tr><th>Month</th><th>Cash</th><th>Investments</th><th>Homes, after mortgages</th><th>Net worth</th><th>Change</th></tr></thead>
           <tbody>
             {% for row in p.rows %}
-              <tr><td>{{ row.m.label }}</td><td>{{ row.m.cash|money0 }}</td><td>{{ row.m.investments|money0 }}</td><td>{{ row.m.homes|money0 }}</td>
+              <tr{% if row.movers %} class="ui-nw-month"{% endif %}>
+                <td>{% if row.movers %}<button type="button" class="ui-nw-open" aria-expanded="false" aria-controls="mov-{{ forloop.counter }}">{{ row.m.label }}</button>{% else %}{{ row.m.label }}{% endif %}</td>
+                <td>{{ row.m.cash|money0 }}</td><td>{{ row.m.investments|money0 }}</td><td>{{ row.m.homes|money0 }}</td>
                 <td><b>{{ row.m.total|money0 }}</b></td><td>{% if row.change is not None %}{{ row.change|money0:"+" }}{% endif %}</td></tr>
+              {% if row.movers %}
+                <tr class="ui-nw-movers" id="mov-{{ forloop.counter }}" hidden><td colspan="6">
+                  <div class="ui-nw-movers-list">
+                    <small>Biggest moves in {{ row.m.label }}</small>
+                    {% for name, amount in row.movers %}
+                      <div class="ui-nw-line"><span>{{ name }}</span><span class="ui-num">{{ amount|money0:"+" }}</span></div>
+                    {% endfor %}
+                  </div>
+                </td></tr>
+              {% endif %}
             {% endfor %}
           </tbody>
         </table>
@@ -134,8 +158,9 @@
   (function () {
     var C = FinchCharts.color, data = JSON.parse(document.getElementById('net-worth-data').textContent) || {};
     var homes = JSON.parse(document.getElementById('property-charts-data').textContent) || [];
+    // A range of n months shows n + 1 closes, so the graphs start where the change at the top is measured from.
     var charts = [], shown = 12;
-    function last(list) { return shown ? (list || []).slice(-shown) : (list || []); }
+    function last(list) { return shown ? (list || []).slice(-(shown + 1)) : (list || []); }
     function draw() {
       charts.forEach(function (c) { if (c) c.destroy(); });
       charts = [];
@@ -166,11 +191,20 @@
         pick(b.dataset);
       });
     }
-    toggle(document.querySelector('[data-nw-range]'), function (d) { shown = +d.n; draw(); });
+    toggle(document.querySelector('[data-nw-range]'), function (d) {
+      shown = +d.n;
+      document.querySelectorAll('[data-span]').forEach(function (s) { s.hidden = s.dataset.span !== d.n; });
+      draw();
+    });
     var own = document.querySelector('[data-nw-own]');
     toggle(document.querySelector('[data-nw-mode]'), function (d) { own.dataset.mode = d.m; });
-    if (own) own.addEventListener('click', function (e) {
-      var row = e.target.closest('.ui-nw-own');
+    // Rows that open to what's behind them: the owned rows, the change lines, and each month in the table.
+    document.querySelector('.ui-nw').addEventListener('click', function (e) {
+      var row = e.target.closest('.ui-nw-own, .ui-nw-open');
+      if (!row) {
+        var month = e.target.closest('.ui-nw-month');
+        row = month && month.querySelector('.ui-nw-open');
+      }
       if (!row) return;
       var open = row.getAttribute('aria-expanded') !== 'true';
       row.setAttribute('aria-expanded', String(open));

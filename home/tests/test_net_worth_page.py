@@ -41,8 +41,8 @@ class NetWorthPageTests(TestCase):
         before = NetWorthSnapshot.objects.get(month_close__month=date(2026, 7, 1)).total_net_worth
         change = c.net_worth_snapshot.first().total_net_worth - before
         self.assertEqual(page["change"], change)
-        self.assertEqual(sum(amount for _, amount in page["changes"]), change)
-        self.assertEqual(dict(page["changes"]), {"Cash saved": D(-2000), "Investments": D(-1500),
+        self.assertEqual(sum(r["amount"] for r in page["changes"]), change)
+        self.assertEqual({r["name"]: r["amount"] for r in page["changes"]}, {"Cash saved": D(-2000), "Investments": D(-1500),
                                                  "Mortgages paid down": D(1000), "Home values": D(20000),
                                                  "Card debt": D(-1500)})
 
@@ -56,12 +56,67 @@ class NetWorthPageTests(TestCase):
             self.assertEqual(chart["homes"][i], float(snap.property_value - snap.property_mortgage))
         self.assertIsNone(chart["other"])
 
-    def test_six_months(self):
+    def test_change_over_each_range(self):
         self.with_a_home()
         page = net_worth_page.build(date(2026, 12, 1))
         months = list(NetWorthSnapshot.objects.order_by("month_close__month").values_list("total_net_worth", flat=True))
-        self.assertEqual(page["six_change"], months[-1] - months[0])   # July against January
-        self.assertEqual(page["six_label"], "in six months")
+        spans = page["spans"]
+        self.assertEqual((spans[6]["change"], spans[6]["label"]), (months[-1] - months[0], "in six months"))
+        # Seven months of history: a year and "All" both go back to the first close, and say so.
+        self.assertEqual((spans[12]["change"], spans[12]["label"]), (months[-1] - months[0], "since Jan 2026"))
+        self.assertEqual(spans[0]["label"], "since Jan 2026")
+        self.assertEqual(page["span"], spans[12])
+        html = self.client.get("/net-worth/").content.decode()
+        self.assertIn('data-span="6" hidden>', html)
+        self.assertIn('data-span="12">', html)
+
+    def test_what_changed_opens_to_the_accounts_and_homes(self):
+        months = self.with_a_home()
+        chequing = make_account("Test Chequing")
+        savings = make_account("Test Savings")
+        tfsa = make_account("Test TFSA", account_type=BankAccountType.TFSA)
+        for c, cheq, sav, tf in ((months[-2], 12000, 4000, 53000), (months[-1], 11000, 6000, 53500)):
+            AccountSnapshot.objects.create(month_close=c, bank_account=chequing, balance=D(cheq))
+            AccountSnapshot.objects.create(month_close=c, bank_account=savings, balance=D(sav))
+            AccountSnapshot.objects.create(month_close=c, bank_account=tfsa, balance=D(tf))
+        page = net_worth_page.build(date(2026, 12, 1))
+        rows = {r["name"]: r for r in page["changes"]}
+        # Cash rose 1,000 in July: savings +2,000 and chequing -1,000, biggest first.
+        self.assertEqual(rows["Cash saved"]["detail"], [("Test Savings", D(2000)), ("Test Chequing", D(-1000))])
+        self.assertEqual(rows["Investments"]["detail"], [("Test TFSA", D(500))])
+        self.assertEqual(rows["Mortgages paid down"]["detail"], [("Test Lakeside", D(1000))])
+        for r in page["changes"]:
+            self.assertEqual(sum(a for _, a in r["detail"]), r["amount"])
+        html = self.client.get("/net-worth/").content.decode()
+        self.assertIn('aria-controls="chg-1"', html)
+
+    def test_detail_says_what_it_cannot_tie_to_an_account(self):
+        months = self.with_a_home()
+        chequing = make_account("Test Chequing")
+        AccountSnapshot.objects.create(month_close=months[-1], bank_account=chequing, balance=D(400))
+        cash = {r["name"]: r for r in net_worth_page.build(date(2026, 12, 1))["changes"]}["Cash saved"]
+        self.assertEqual(cash["detail"], [("Test Chequing", D(400)), ("Not tied to one account", D(600))])
+
+    def test_each_month_has_its_biggest_moves(self):
+        months = self.with_a_home()
+        chequing = make_account("Test Chequing")
+        tfsa = make_account("Test TFSA", account_type=BankAccountType.TFSA)
+        for i, c in enumerate(months):
+            AccountSnapshot.objects.create(month_close=c, bank_account=chequing, balance=D(11000 + i * 1000))
+            AccountSnapshot.objects.create(month_close=c, bank_account=tfsa, balance=D(50500 + i * 500))
+        rows = net_worth_page.build(date(2026, 12, 1))["rows"]
+        self.assertEqual(rows[-1]["movers"], [])                       # the first close has nothing to compare with
+        self.assertEqual(rows[0]["movers"], [("Test Chequing", D(1000)), ("Test Lakeside mortgage paid down", D(1000)),
+                                             ("Test TFSA", D(500))])
+        self.assertEqual(sum(a for _, a in rows[0]["movers"]), rows[0]["change"])
+        html = self.client.get("/net-worth/").content.decode()
+        self.assertIn("Biggest moves in Jul 2026", html)
+        self.assertNotIn("Biggest moves in Jan 2026", html)
+
+    def test_movers_keep_the_top_five(self):
+        rows = [{"name": "Cash saved", "amount": D(21), "detail": [(f"A{i}", D(i)) for i in range(1, 7)]}]
+        self.assertEqual(net_worth_page.movers(rows), [("A6", D(6)), ("A5", D(5)), ("A4", D(4)), ("A3", D(3)),
+                                                       ("A2", D(2)), ("Everything else", D(1))])
 
     def test_the_page(self):
         self.with_a_home()
