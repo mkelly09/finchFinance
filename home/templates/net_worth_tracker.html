@@ -108,10 +108,10 @@
           <div class="ui-nw-figs">
             <div><small>Value, {% if pc.valued_on %}set {{ pc.valued_on|month }}{% else %}no valuation date{% endif %}</small><b class="ui-num">{{ pc.current_market_value|money0 }}</b></div>
             <div><small>Mortgage left</small><b class="ui-num">{{ pc.current_mortgage|money0 }}</b></div>
-            <div><small>Yours</small><b class="ui-num">{{ pc.current_equity|money0 }}</b></div>
+            <div><small>Equity</small><b class="ui-num">{{ pc.current_equity|money0 }}</b></div>
           </div>
           <div class="ui-nw-two">
-            <div><h3 class="ui-nw-small-title">Yours, after the mortgage</h3><div class="ui-chart ui-chart-small"><canvas id="equityChart{{ forloop.counter }}"></canvas></div></div>
+            <div><h3 class="ui-nw-small-title">Equity</h3><div class="ui-chart ui-chart-small"><canvas id="equityChart{{ forloop.counter }}"></canvas></div></div>
             <div><h3 class="ui-nw-small-title">Mortgage left</h3><div class="ui-chart ui-chart-small"><canvas id="propertyChart{{ forloop.counter }}"></canvas></div></div>
           </div>
         </section>
@@ -176,8 +176,8 @@
           labels: last(data.labels), total: 'Net worth', series: parts }));
       }
       homes.forEach(function (pc, i) {
-        charts.push(FinchCharts.line('equityChart' + (i + 1), { small: true, label: pc.name + ': yours, after the mortgage',
-          labels: last(pc.labels), series: [{ name: 'Yours', color: C.homes, data: last(pc.equity) }] }));
+        charts.push(FinchCharts.line('equityChart' + (i + 1), { small: true, label: pc.name + ': equity',
+          labels: last(pc.labels), series: [{ name: 'Equity', color: C.homes, data: last(pc.equity) }] }));
         charts.push(FinchCharts.line('propertyChart' + (i + 1), { small: true, label: pc.name + ': mortgage left',
           labels: last(pc.labels), series: [{ name: 'Mortgage left', color: C.debt, data: last(pc.mortgage) }] }));
       });

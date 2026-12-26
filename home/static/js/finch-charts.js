@@ -146,8 +146,10 @@
     return chart;
   }
 
+  // opts.dots: false for long ranges (the point you hover still shows). A series with dash: true is drawn dashed,
+  // for what's expected rather than recorded.
   function line(canvas, opts) {
-    var r = opts.small ? 3 : 4.5;
+    var r = opts.dots === false ? 0 : opts.small ? 3 : 4.5;
     return make(canvas, {
       type: "line",
       data: {
@@ -155,7 +157,8 @@
         datasets: opts.series.map(function (s) {
           return {
             label: s.name, data: s.data, borderColor: s.color, backgroundColor: s.color, borderWidth: 2,
-            tension: 0, fill: false, spanGaps: true, pointRadius: r, pointHoverRadius: r + 2.5,
+            tension: 0, fill: false, spanGaps: true, pointRadius: r, pointHoverRadius: r ? r + 2.5 : 5,
+            borderDash: s.dash ? [6, 5] : [],
             pointBorderColor: card, pointBorderWidth: opts.small ? 0 : 2, pointHoverBorderWidth: opts.small ? 0 : 2,
           };
         }),

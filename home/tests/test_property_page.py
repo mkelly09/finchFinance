@@ -5,8 +5,9 @@ from decimal import Decimal as D
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from home import property_page
 from home.models import Category, MonthEndClose, PropertyMortgage, RentalProperty
-from home.property_page import Cash
+from home.property_page import Cash, MortgagePlan
 from home.tests.factories import (PLAIN_STORAGES, cra_category, log_in, make_account, make_bucket, make_category,
                                   make_expense, make_income, make_property, make_rule, make_unit)
 
@@ -52,14 +53,25 @@ class PropertyPageTests(TestCase):
                    mortgage=[(self.interest, 7610), (self.principal, 9790)])
         cash = Cash(self.prop, START, END)
         self.assertEqual((cash.rent, cash.running, cash.mortgage, cash.left), (D(33000), D(6140), D(17400), D(9460)))
-        self.assertEqual(cash.rent_rows, [("Upper", D(18600)), ("Lower", D(14400))])
-        self.assertEqual(cash.mortgage_rows, [("Interest", D(7610)), ("Principal", D(9790))])
+        self.assertEqual([r[:2] for r in cash.rent_rows], [("Upper", D(18600)), ("Lower", D(14400))])
+        self.assertEqual([r[:2] for r in cash.mortgage_rows], [("Interest", D(7610)), ("Principal", D(9790))])
         self.assertEqual(cash.covered, 140)
         html = self.page().content.decode()
         self.assertIn("Test Lakeside paid for itself, with this left over", html)
         self.assertIn("$9,460", html)
         self.assertIn("Rent covered 140% of running costs and the mortgage.", html)
         self.assertIn("Value, set June 2025", html)
+        self.assertIn("<small>Equity</small>", html)
+
+    def test_each_line_opens_its_transactions(self):
+        self.money(rent=[(self.upper, 1000)], running=[(self.tax, 400)], mortgage=[(self.interest, 300)])
+        cash = Cash(self.prop, START, END)
+        dates = "from=2025-01-01&to=2025-12-31"
+        self.assertEqual(cash.rent_rows[0][2], f"/activity/?{dates}&type=income&unit=u{self.upper.pk}")
+        self.assertEqual(cash.running_rows[0][2], f"/activity/?{dates}&type=spending&cat=e{self.tax.pk}&unit=p{self.prop.pk}")
+        self.assertEqual(cash.mortgage_rows[0][2], f"/activity/?{dates}&type=spending&cat=e{self.interest.pk}")
+        listed = self.client.get(cash.running_rows[0][2]).context["tx"]
+        self.assertEqual([r.amount for r in listed.rows], [D(400)])
 
     def test_the_bars_line_up(self):
         self.money(rent=[(self.upper, 12100)], running=[(self.tax, 12360)], mortgage=[(self.interest, 22670)])
@@ -124,10 +136,14 @@ class PropertyPageTests(TestCase):
     def test_mortgage_tab(self):
         self.money(mortgage=[(self.interest, 800), (self.principal, 650)])
         html = self.page(tab="mortgage").content.decode()
-        self.assertIn("$1,450.00 a month", html)
-        self.assertIn("Paid down in 2025", html)
+        self.assertIn("Payment, a month", html)
+        self.assertIn("$1,450.00", html)
+        self.assertIn("Paid down", html)
         self.assertIn("$650.00", html)
         self.assertIn('id="mortgageHistoryChart-', html)
+        self.assertIn('id="mortgagePlanChart-', html)
+        self.assertIn('aria-label="Years ahead"', html)
+        self.assertIn("At today's payments it's paid off around", html)
 
     def test_switch_years_and_tabs(self):
         other = make_property("Test Maple")
@@ -177,3 +193,44 @@ class OneTimeTickTests(TestCase):
         self.roof.refresh_from_db()
         self.assertTrue(self.roof.is_one_time)
         self.assertEqual(self.roof.amount, D(6000))
+
+
+class MortgagePlanTests(TestCase):
+    """The mortgage tab's balance graph: the months so far and where it's going at today's payment."""
+
+    def setUp(self):
+        self.principal = Category.objects.create(name="Plan Principal", monthly_limit=0)
+        self.home = make_property("Test Plan")
+        self.loan = PropertyMortgage.objects.create(
+            owned_property=self.home, name="Loan", origination_date=date(2026, 1, 1), original_principal=D(12000),
+            tracking_start_date=date(2026, 1, 1), tracking_start_principal=D(12000), interest_rate_percent=D("0"),
+            regular_payment_amount=D(1000), payment_frequency="MONTHLY", compounding_frequency="MONTHLY",
+            amortization_start_date=date(2026, 1, 1), amortization_years_total=2, principal_category=self.principal)
+        for month in (2, 3):
+            make_expense(1000, self.principal, date(2026, month, 1))
+
+    def test_rate_compounds_twice_a_year(self):
+        self.loan.interest_rate_percent, self.loan.compounding_frequency = D("5"), "SEMI_ANNUAL"
+        self.assertAlmostEqual(property_page.period_rate(self.loan), (1 + 0.05 / 2) ** (2 / 12) - 1)
+        self.loan.payment_frequency = "ACCEL_BIWEEKLY"
+        self.assertAlmostEqual(property_page.period_rate(self.loan), (1 + 0.05 / 2) ** (2 / 26) - 1)
+
+    def test_history_then_paid_off(self):
+        plan = MortgagePlan(self.loan, date(2026, 3, 20))
+        self.assertEqual([round(b) for _, b in plan.history], [12000, 11000, 10000])
+        # 10,000 left at 1,000 a month: ten more payments, the last on Jan 1, 2027
+        self.assertEqual(plan.paid_off, date(2027, 1, 1))
+        self.assertEqual(plan.left_words, "10 months")
+        self.assertEqual(plan.ahead, 12)     # the 2-year schedule ends in January 2028
+        chart = plan.chart()
+        self.assertEqual(chart["labels"][:3], ["Jan 2026", "Feb 2026", "Mar 2026"])
+        self.assertEqual(chart["labels"][-1], "Jan 2027")
+        self.assertEqual(chart["expected"][2], chart["actual"][2])   # the dashed line starts at the last real point
+        self.assertEqual(chart["expected"][-1], 0)
+        self.assertIsNone(chart["actual"][-1])
+
+    def test_a_payment_that_does_not_cover_the_interest(self):
+        self.loan.interest_rate_percent, self.loan.regular_payment_amount = D("200"), D(10)
+        plan = MortgagePlan(self.loan, date(2026, 3, 20))
+        self.assertIsNone(plan.paid_off)
+        self.assertEqual(plan.points, [])

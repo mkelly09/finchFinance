@@ -1217,6 +1217,9 @@ def rental_property_detail(request, property_id):
         panels = _mortgage_panels(prop, year, month)
         for panel in panels:
             panel["balance"] = panel["mortgage"].principal_balance_as_of(end)
+            panel["plan"] = property_page.MortgagePlan(panel["mortgage"], today)
+            panel["chart"] = panel["plan"].chart()
+            panel["chart_id"] = f"mortgage-plan-{panel['mortgage'].pk}"
             panel["payment_words"] = property_page.payment_words(panel["mortgage"])
             rate = panel["mortgage"].interest_rate_percent
             panel["rate"] = f"{rate.normalize():f}" if rate else None
