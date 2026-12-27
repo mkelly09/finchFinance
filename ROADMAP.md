@@ -4,7 +4,7 @@
 > recorded here. Coding sessions (PyCharm / Claude Code) read this file to know what to work on and
 > update it when something ships. Keep entries short; link commits or PRs when done.
 >
-> Last updated: 2026-12-23 (all 20 UI review ideas added, FF-42 to FF-65; build order added to section 3).
+> Last updated: 2026-12-27 (UI Day 4 done: FF-57, FF-58, FF-61, FF-59, FF-60, FF-65; all four UI days finished).
 
 ---
 
@@ -31,20 +31,22 @@ and a few management commands.
 
 | Area | What exists | Main views/URLs |
 |---|---|---|
-| Home | Category targets vs spending, progress bars, withholding bucket balances, monthly health card | `/` (`category_progress`) |
+| Home | Category targets vs spending, progress bars, bucket balances, monthly health card | `/` (`category_progress`) |
 | Activity | One list of expenses, income and transfers with search, filters (including by vendor), sorting, CSV and saved views; a one-line add form behind Add (`home/add_form.py`); receipt uploads; highlighted new row | `/activity/` (`dashboard`), `home/transaction_list.py`, `/activity/csv/` |
 | Edit pop-up | One pop-up edits or deletes any expense, income, transfer (with split) or balance adjustment from any list | `/edit/<kind>/<id>/` (`home/edit_popup.py`) |
 | Categories and limits | Spending, Income and Buckets tabs; each limit saves in place beside the 3-month average (`home/limits.py`); rename, group, archive, pin in a pop-up; links to Profile and Vendors | `/categories/` (`home/categories_page.py`) |
+| Category pages | An expense category: total, full-month average and limit, a bar a month, and where the money went by vendor (join or separate spellings in place). An income source: the same top and graph with its target, then each payment (`home/category_page.py`) | `/category-expenses/<name>/`, `/income-category/<id>/` |
 | Vendors | One vendor per business, however the bank spells it (`home/vendors.py`); join two with "Same as", rename; each links to its expenses on Activity | `/vendors/` |
 | Accounts | Bank/credit accounts in Everyday, Savings and Investments with totals; closed accounts and ones that only label transfers are hidden (`home/accounts_page.py`); each account's page has one balance, when it last matched the bank, Reconcile (match, or an adjustment for the difference) and its transactions in the shared list with a running balance | `/bank-accounts/`, `/accounts/<id>/`, `/accounts/<id>/reconcile/` |
 | Import | TD chequing / TD Aeroplan Visa CSV import (several files at once), or pasted screenshots of bank ledgers across several accounts read by Claude Haiku (also a tab on Activity; hidden without `ANTHROPIC_API_KEY`); category rules learned from your picks (`CategoryRule`, `home/category_rules.py`), transfer detection, review sorted into Needs you / Sorted for you / Already entered, import batches; the old unassigned-transaction cleanup is off the menu | `/import-transactions/`, `/unassigned-transactions/` |
-| Withholdings | Bucket balances derived from transfers and bucket-funded expenses (one function, `home/buckets.py`), bucket-to-bucket transfers, per-bucket detail | `/withholdings/` |
+| Buckets | Bucket balances derived from transfers and bucket-funded expenses (one function, `home/buckets.py`), bucket-to-bucket transfers; each bucket's page has its balance, goal bar, this month and the Activity list locked to it, signed by what each row does to the bucket | `/withholdings/`, `/withholdings/category/<id>/` |
 | Month-end close | Pick a month, then 1. Check (what needs a look, `home/month_check.py`), 2. Totals and balances (investment balances typed in here), 3. Lock; what was open is saved on the month; closed months are locked and can be reopened. Saves `MonthEndClose`, account/category/withholding/income snapshots, gross net worth + per-property snapshots, and a zipped backup | `/month-end-close/` |
 | Month forecast | Ephemeral "what if" worksheet for the current month, actual-to-date vs estimate; off the menu, replaced by FF-18 | `/month-forecast/` |
-| Net worth | Live net worth, history from close snapshots, 1M/3M/6M/YTD/1Y trend tiles, per-property mortgage paydown and equity charts | `/net-worth/` |
-| Rental properties | Properties, units, mortgages (amortization, historical balance by year), CRA expense categories, three-way allocation rules (business / personal / rental), or a split set by hand on one expense, tax summary, CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
+| Net worth | Net worth at the last close with its change over 6 months / 1 year / All, the trend line, what changed (opens to accounts and homes), what you own, what it is made of each month, each home, and every month in numbers | `/net-worth/` |
+| Rental properties | One page per property with Cash (is it paying its way; one-time costs apart), Tax and Mortgage (projected balance, extra-payment payoff) tabs; units, mortgages, CRA expense categories, three-way allocation rules (business / personal / rental), or a split set by hand on one expense, tax summary with missing receipts grouped by biller (one file can cover many bills), CRA category drilldown, ZIP/Excel export with receipts | `/rental-properties/...` |
 | Menu | Home, Activity, Buckets, More and Add: a top bar on desktop, a bar at the bottom on a phone (`home/context_processors.py`) | `/more/` |
 | Auth & profile | Login required everywhere, passkeys, user profile | `/profile/`, `/webauthn/...` |
+| Look | One style everywhere (`docs/ui/STYLE.md`, `finch-ui.css`), one graph theme (`js/finch-charts.js`, Chart.js 4.4.7 in the repo), sortable tables (`js/sort-table.js`); `home/tests/test_look.py` keeps gradients, page colours, emoji titles and "Withholding" out | |
 | Mobile | Responsive tables, PWA install, camera capture for receipts | |
 | Backups | Month-end zips (`BACKUP_DIR`); encrypted off-server copy to Cloudflare R2 every two weeks, last 26 kept, status on Profile and a warning banner (`BACKUPS.md`) | `manage.py backup_offsite`, `restore_offsite` |
 | Tests | `home/tests/`, one file per area, with `factories.py` for test data; GitHub runs them on every PR | `python manage.py test home` |
@@ -68,7 +70,7 @@ builds on wrong or missing data. The others save rework but can slip.
 | 1 | ~~FF-10~~, ~~FF-56~~, ~~FF-14~~, ~~FF-13~~, ~~FF-41~~ (done) | **Day 1, Home and Buckets:** ~~FF-64~~, ~~FF-52~~, ~~FF-51~~, ~~FF-44~~, ~~FF-42~~, ~~FF-43~~, ~~FF-46~~ (done) |
 | 2 | ~~FF-35~~, ~~FF-37~~, ~~FF-12~~, ~~FF-15~~ (done) | **Day 2, Transactions and accounts:** ~~FF-54~~, ~~FF-50~~, ~~FF-55~~, ~~FF-49~~, ~~FF-62~~ (done) |
 | 3 | ~~FF-39~~, ~~FF-19~~ (done) | **Day 3, Import, settings, close and menu:** ~~FF-48~~, ~~FF-16~~, ~~FF-63~~, ~~FF-53~~, ~~FF-47~~ (done) |
-| 4 | ~~FF-36~~ (done) | **Day 4, Graphs and reports:** FF-57, FF-58, FF-61, FF-59, FF-60, FF-65 |
+| 4 | ~~FF-36~~ (done) | **Day 4, Graphs and reports:** ~~FF-57~~, ~~FF-58~~, ~~FF-61~~, ~~FF-59~~, ~~FF-60~~, ~~FF-65~~ (done) |
 | 5 | | Next, in its own order: FF-18, FF-27, FF-21, then Later |
 
 Why each one comes first:
@@ -147,95 +149,8 @@ and after each item.
 
 **Day 4: Graphs and reports**
 
-- [ ] **FF-57 One theme for every graph.** *(UI)* Small. The app has 9 graphs across four templates, each set up by hand with its own
-  colours and pop-ups. Put the theme in one file, `home/static/js/finch-charts.js`, that sets the Chart.js defaults and
-  offers a line and a stacked-bar helper, then use it for all of them: net worth, rental property (cash flow, mortgage
-  balance, principal and interest), income category and expense category. The rules are in `docs/ui/STYLE.md` under Graphs.
-  *Every graph gets:* a marker on each data point and a pop-up when you hover anywhere near a month (tap on a phone, arrow
-  keys on the keyboard) with the month, the amount and the change from the month before.
-  *Watch out:* load one pinned Chart.js version everywhere; today net worth uses 3.9.1 and the others whatever is newest.
-  *Done when:* no template sets graph colours, fonts or pop-ups of its own, and every graph shows the same figures as
-  before. Mike's request, with idea 14. *Design:* `docs/ui/ff-58-net-worth.html` (hover the graphs) and `.png`.
-
-- [ ] **FF-58 Net worth page: the number, the trend, and why.** *(UI)* Medium. **Needs FF-36 first** (FF-37 is done), which fixes the figures it
-  shows, and FF-57 for the graphs. Rebuild `net_worth_tracker.html` in this order:
-  *Top:* net worth at the last month-end, the change that month and over six months, and today's live total in small
-  text. One switch, 6 months / 1 year / All, sets the range of every graph over time.
-  *Net worth graph:* one line with a marker and pop-up for each month.
-  *What changed:* cash, investments, mortgages paid down, plus property value or card debt when they moved. The lines add
-  up to the month's change. They are the differences between two snapshots; FF-27 later splits investments into
-  contributions and market return.
-  *What you own:* bars in place of the asset allocation pie, with dollars and percent, switched between "After mortgages"
-  and "Full value". Clicking a row opens the accounts or homes behind it, which replaces the breakdown tables.
-  *What it is made of:* the asset breakdown over time as one stacked bar a month. Homes count after mortgages, so each
-  bar adds up to that month's net worth. Card debt, once FF-12 tracks it, comes off cash.
-  *Each home:* value with the date it was set, mortgage left and what's yours, with today's two graphs side by side.
-  *Every month in numbers:* today's history table, folded away. *Goes away:* the trend cards and coloured header bars.
-  *Done when:* tests cover the lines adding up to the change, bars matching each snapshot, one closed month only, and no
-  properties. Idea 14 in the Dec 2026 UI review. *Design:* `docs/ui/ff-58-net-worth.html` and `.png`.
-- [ ] **FF-61 Properties: is the rental paying its way?** *(UI)* Medium. **Needs FF-54** (edit pop-up) and FF-57 (graphs) first.
-  Arnprior shows a net loss of $25,265 because the $30,000 roof and the mortgage principal are mixed in with everyday
-  costs. Combine `rental_properties.html` and `rental_property_detail.html` into one page: a switch between the properties, a
-  year picker, and three tabs. *Cash* opens first.
-  *Cash:* one answer on top, "Lakeside paid for itself, with this left over: $4,020" or "Maple Street cost you this, after
-  rent: $22,930", then "Rent covered 114% of running costs and the mortgage". Below, one bar each for Rent, Running costs,
-  Mortgage and Left over (or From you). Click a bar for the categories in it. One-time costs sit apart underneath. Then the
-  value with the date it was set, the mortgage and what's yours, and today's monthly graph in FF-57's theme.
-  *Tax:* today's tax summary with nothing changed. *Mortgage:* balance, rate, payment, paid down, and today's graph, ledger
-  and history.
-  *One-time costs:* a "One-time cost" tick on `Expense` with a migration, in FF-54's pop-up once a rental unit is picked. Off by
-  default; suggest it for Maintenance & repairs items over $2,000. Mike ticks past ones himself (the roof). Don't guess from
-  "paid from a bucket": property tax is paid from a bucket too.
-  *Mortgage payments* are the categories set on `PropertyMortgage` (interest, principal and prepayment).
-  *Watch out:* display only. Tax totals and the tax package count one-time costs exactly as before. Foxview is Mike's home
-  with a rented basement, so its line says what the home cost, never "loss". Old links to both pages still open.
-  *Done when:* tests cover a surplus, a shortfall, a one-time cost leaving the tax figures unchanged, and a property with no
-  mortgage. Idea 17 in the Dec 2026 UI review. *Design:* `docs/ui/ff-61-property-cash.html` and `.png`.
-- [ ] **FF-59 Category page: which vendors the money went to.** *(UI)* Medium. **Needs FF-15 first**, for one name per vendor, and
-  FF-57 for the graph. `category_expense_list.html` charts the total but doesn't say what it was spent on. Rebuild it for
-  every expense category:
-  *Top:* the total for the period, the average of the full months, and the limit or "Set a limit". Switch between This
-  year, Last 12 months and earlier years at once, with no Apply button.
-  *Each month:* one bar per month with a dashed average line (and the limit, when there is one). The current month is left
-  out of the average. Clicking a month shows only that month below; clicking it again goes back.
-  *Where it went:* vendors, biggest first, with a bar, the amount and the number of items. The top 8 show and the rest
-  fold into "9 more vendors, $2,240". Clicking a vendor opens its transactions, and a click on one opens FF-54's pop-up.
-  An e-transfer is listed by its note ("E-transfer: hedge trimming"), since the name says nothing.
-  *Names:* an open vendor shows the spellings it includes and "Same as another vendor?", which saves an FF-15 alias. Each
-  saved spelling can be separated again. Bank entries keep their original text.
-  *No AI and no made-up groups:* Mike decided this on 2026-12-23. In Miscellaneous, vendor names already explain most of
-  the money. Something worth tracking every month becomes a real category instead (FF-28).
-  *Goes away:* the date card and the stack of monthly tables. *Done when:* tests cover vendors adding up to the total, two
-  spellings as one vendor, separating them again, e-transfers with and without a note, a single month and an empty year.
-  Idea 15 in the Dec 2026 UI review. *Design:* `docs/ui/ff-59-category-page.html` (click a month or a vendor) and `.png`.
-- [ ] **FF-60 Missing receipts, grouped by who sends the bill.** *(UI)* Medium. **Needs FF-15 first**, for one name per biller.
-  The Missing receipts section of `rental_tax_summary.html` lists every expense on its own row, so 56 rows look like 56
-  jobs. Group them: one row per biller with the number of bills, the total and one button. Mortgage interest is its own
-  group, and vendors with a single bill share a "One-time bills" group. Clicking a name shows its bills. On top: how many
-  are missing, how many are done, and the existing tax package download as "Export for accountant".
-  *One file for many:* a yearly statement can cover all of a biller's payments: "Add one file for 22". The button says this
-  for mortgage interest; for other billers pick "All of them" when adding a file.
-  *Several files at once:* choose them together, then say which bill each is for. A month in the file name
-  (`bill_2026-02.pdf`) picks the bill; otherwise you choose. No AI.
-  *Needs:* today an `ExpenseAttachment` belongs to one expense. Move the file to its own table so several attachments can
-  point to it, with a migration that keeps every existing receipt and its web address.
-  *Watch out:* removing a receipt from one expense must not delete a file others still use; delete the file with its last
-  link. In the tax package zip, put a shared file in once, named after the biller and what it covers. Receipts can still
-  be added in closed months. The list keeps its current rule: the selected property and year, CRA category set, no file.
-  *Before filing:* Mike checks with an accountant that a yearly lender statement is enough for the interest.
-  *Done when:* tests cover one file for many, several files at once, undo, deleting one of several links, the zip, and
-  existing receipts after the migration. Idea 16 in the Dec 2026 UI review.
-  *Design:* `docs/ui/ff-60-receipts.html` (the buttons work with sample files) and `.png`.
-- [ ] **FF-65 Finish the look: the pages nothing else touches.** *(UI)* Medium. Do it last. Rebuild what is left from parts that exist by
-  now, with no new design. *Bucket page* (`withholding_category_detail.html`): balance and goal bar from FF-44, then FF-50's
-  list locked to the bucket. *Income category page*: FF-59's page, with who paid instead of vendors. *Rental tax drilldown and
-  allocation rules, import batch, profile, login and lockout pages*: cards, rows and plain titles from FF-64.
-  *Names:* Buckets everywhere (never Withholdings, or Set Aside as a heading), Home (never Dashboard or Category Progress).
-  *Remove:* the gradient styles, emoji in titles, and templates no view uses (`add_expense`, `update_expense`, `expenses`;
-  check `pdf` and `register`). Unassigned Transactions goes with FF-47 and Forecast with FF-18.
-  *Done when:* no template has a gradient or its own colours, a search for "Withholding" in the templates finds no visible
-  text, and FF-64's figures check matches. Second half of idea 20 in the Dec 2026 UI review. *Design:* `docs/ui/STYLE.md`,
-  `ff-44-bucket-bars.png`, `ff-50-activity-list.png` and `ff-59-category-page.png` in `docs/ui/`.
+- **Still in the old look:** Forecast (`/month-forecast/`, replaced by FF-18) and Unassigned Transactions
+  (`/unassigned-transactions/`, off the menu since FF-47). Both are exempt in `home/tests/test_look.py` until then.
 
 ### Later: insight
 
@@ -279,6 +194,34 @@ and after each item.
 
 ## 4. Recently done
 
+- 2026-12 **FF-65** The pages nothing else touched are in the new look. A bucket's page has its balance, goal bar and this
+  month, then the Activity list locked to it ("From TD CHEQUINGS, Into the bucket"), signed by what each row does to the
+  bucket. An income source's page is the category page with its target, then each payment (income has no payer, so
+  there is no "who paid"). Rebuilt in cards, rows and plain titles: the tax summary, its CRA drilldown and allocation
+  rules, Import and an import batch, Profile, sign-in and lockout, and the four full-page edit screens; tables sort by
+  column (`js/sort-table.js`). Seven templates no view used are gone, Buckets everywhere, and `test_look.py` keeps it so.
+  Forecast and Unassigned keep the old look (`ea04f2c`, `97653da`, `adc874b`, `c7b55cc`, `94f8030`).
+- 2026-12 **FF-60** Missing receipts on the tax summary are one row per biller (mortgage interest its own group, single
+  bills in "One-time bills") with the count, total and one button; on top, missing and done, and "Export for accountant".
+  One file can cover many bills, several files can be added at once (a month in the file name picks the bill), with Undo.
+  Files moved to their own table so several expenses share one; a file is deleted with its last link, and the zip puts
+  a shared file in once. Migration 0054 keeps every receipt and its address (`c888fe0`).
+- 2026-12 **FF-59** Every expense category's page: total, full-month average and limit (set in place), a bar a month
+  with the average and limit, and where it went by vendor, top 8 then "N more"; a vendor opens to its expenses and its
+  spellings, which can be joined ("Same as another vendor?") or separated. The edit pop-up's title says Money out, Money
+  in, Money moved or Balance fix (`16e9b73`, `1c5ae9d`, `c446fcd`).
+- 2026-12 **FF-61** One page per property with a switch, a year picker and Cash, Tax and Mortgage tabs. Cash says whether
+  the rental paid for itself (a home "cost you this, after rent"), with Rent, Running costs, Mortgage and Left over / From
+  you, each line opening its transactions on Activity; one-time costs (a tick on the expense, migration 0053) sit apart
+  and don't change the tax figures. Mortgage shows the balance projected to payoff and what an extra payment saves.
+  "Yours" is now "Equity" (`5fd920d`, `f905a04`).
+- 2026-12 **FF-58** The net worth page rebuilt: the last month-end figure and its change over 6 months / 1 year / All,
+  the trend line, what changed (adding up to the month's change, each line opening to its accounts or homes), what you
+  own, what it is made of each month, each home, and every month in numbers with its biggest moves (`7f34cdc`,
+  `7a1b4bb`, `8e96423`).
+- 2026-12 **FF-57** One graph theme in `js/finch-charts.js` for all 9 graphs, with markers and a pop-up for the nearest
+  month (pointer, tap or arrow keys) showing the change from the month before; Chart.js 4.4.7 kept in the repo
+  (`1d812ea`).
 - 2026-12 **FF-36** The January 2026 close counts Foxview: its mortgage starts Jan 30 (was Feb 1), January's net worth
   adds its $950,000 value and $650,000 mortgage ($995,700.02), so February's change is +$49,682 instead of +$349,682.
   January's TFSA and retirement accounts moved from Liquid to Investments. The Mar to Jul "$1,150 too high" was only
